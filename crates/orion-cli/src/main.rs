@@ -30,12 +30,16 @@ fn run() -> Result<(), String> {
         }
     };
 
-    let file = File::open(&path).map_err(|error| format!("no se pudo abrir el archivo: {error}"))?;
+    let file =
+        File::open(&path).map_err(|error| format!("no se pudo abrir el archivo: {error}"))?;
     let mut reader =
         OrxReader::open(file).map_err(|error| format!("contenedor ORX inválido: {error}"))?;
 
     let header = reader.header();
-    println!("ORX {}.{}.{}", header.version.major, header.version.minor, header.version.patch);
+    println!(
+        "ORX {}.{}.{}",
+        header.version.major, header.version.minor, header.version.patch
+    );
     println!("Tamaño: {} bytes", header.file_size);
     println!("Bloques: {}", reader.entries().len());
 
