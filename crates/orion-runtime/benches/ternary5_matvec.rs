@@ -22,8 +22,7 @@ fn main() -> Result<(), Ternary5Error> {
         })
         .collect();
 
-    let groups_per_row =
-        ternary5_encoded_len(COLUMNS).ok_or(Ternary5Error::InvalidLength)?;
+    let groups_per_row = ternary5_encoded_len(COLUMNS).ok_or(Ternary5Error::InvalidLength)?;
     let mut packed_matrix = vec![0_u8; ROWS * groups_per_row];
 
     for (row_index, row_values) in matrix.chunks(COLUMNS).enumerate() {
