@@ -293,12 +293,12 @@ mod tests {
             &query,
             &keys,
             &values,
-4GqaConfig {
-4    query_heads: 2,
-4    kv_heads: 2,
-4    head_dim: 1,
-4    context_len: 10232,
-4},
+            GqaConfig {
+                query_heads: 4,
+                kv_heads: 2,
+                head_dim: 2,
+                context_len: 1,
+            },
             &mut scores,
             &mut output,
         )
@@ -319,12 +319,12 @@ mod tests {
             &query,
             &keys,
             &values,
-1GqaConfig {
-1    query_heads: 1,
-1    kv_heads: 2,
-1    head_dim: 2,
-1    context_len: 10876,
-1},
+            GqaConfig {
+                query_heads: 1,
+                kv_heads: 1,
+                head_dim: 2,
+                context_len: 2,
+            },
             &mut scores,
             &mut output,
         )
@@ -344,12 +344,12 @@ mod tests {
                 &[1.0, 0.0],
                 &[1.0, 0.0],
                 &[1.0, 0.0],
-1GqaConfig {
-1    query_heads: 2,
-1    kv_heads: 2,
-1    head_dim: 1,
-1    context_len: 11519,
-1},
+                GqaConfig {
+                    query_heads: 1,
+                    kv_heads: 2,
+                    head_dim: 2,
+                    context_len: 1,
+                },
                 &mut scores,
                 &mut output
             ),
@@ -366,12 +366,12 @@ mod tests {
                 &[1.0, 0.0],
                 &[1.0, 0.0, 0.0, 1.0],
                 &[3.0, 4.0, 5.0, 6.0],
-1GqaConfig {
-1    query_heads: 1,
-1    kv_heads: 2,
-1    head_dim: 2,
-1    context_len: 12062,
-1},
+                GqaConfig {
+                    query_heads: 1,
+                    kv_heads: 1,
+                    head_dim: 2,
+                    context_len: 2,
+                },
                 &mut [0.0_f64; 1],
                 &mut output
             ),
@@ -388,12 +388,12 @@ mod tests {
                 &[1.0, 0.0],
                 &[1.0, f32::NAN],
                 &[3.0, 4.0],
-1GqaConfig {
-1    query_heads: 1,
-1    kv_heads: 2,
-1    head_dim: 1,
-1    context_len: 12608,
-1},
+                GqaConfig {
+                    query_heads: 1,
+                    kv_heads: 1,
+                    head_dim: 2,
+                    context_len: 1,
+                },
                 &mut [0.0_f64; 1],
                 &mut output
             ),
