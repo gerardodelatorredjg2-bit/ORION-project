@@ -7,3 +7,7 @@ description = "Offline byte-level BPE tokenizer for ORION"
 
 [lib]
 path = "src/lib.rs"
+
+[[bench]]
+name = "encode"
+harness = false
