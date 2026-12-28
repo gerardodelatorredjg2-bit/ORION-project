@@ -8,6 +8,7 @@
 
 pub mod kernels;
 pub mod memory;
+pub mod manifest;
 pub mod ops;
 pub mod simd;
 
