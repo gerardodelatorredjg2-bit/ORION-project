@@ -21,8 +21,6 @@ pub enum KvCacheError {
     TensorLengthMismatch,
     /// Una clave o valor contiene NaN o infinito.
     NonFiniteInput,
-    /// El token actual ya se empezó y debe finalizarse o descartarse.
-    PendingToken,
 }
 
 impl core::fmt::Display for KvCacheError {
@@ -34,7 +32,7 @@ impl core::fmt::Display for KvCacheError {
 impl std::error::Error for KvCacheError {}
 
 /// Vista de solo lectura del prefijo K/V de una capa, incluido el token actual.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KvLayerView<'a> {
     /// Claves con layout [context_len, kv_heads, head_dim].
     pub keys: &'a [f32],
@@ -114,6 +112,7 @@ impl<'a> KvCache<'a> {
         head_dim: usize,
     ) -> Result<Self, KvCacheError> {
         let required = kv_cache_required_elements(layers, max_context, kv_heads, head_dim)?;
+        kv_cache_required_bytes(layers, max_context, kv_heads, head_dim)?;
         if keys.len() != required || values.len() != required {
             return Err(KvCacheError::BufferLengthMismatch);
         }
