@@ -4,7 +4,7 @@
 
 Construir un modelo generalista pequeño que pueda ejecutarse en dispositivos de recursos limitados. El escenario mínimo de investigación es un equipo con 2 GiB de RAM física.
 
-Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1.4 ya pueda ejecutar un modelo neuronal en ese hardware.
+Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1.6 ya pueda ejecutar un modelo neuronal en ese hardware.
 
 ## Reglas
 
@@ -108,7 +108,7 @@ Este resultado no representa un teléfono ni demuestra que el sistema completo v
 
 ## Operaciones vectoriales básicas
 
-ORION Runtime contiene operaciones escalares de referencia para RMSNorm, SiLU×Up, softmax, suma residual, embedding lookup y argmax. Todas usan slices del llamador; las operaciones in-place no necesitan tensores temporales.
+ORION Runtime contiene operaciones de referencia para RMSNorm, SiLU×Up, softmax, suma residual, embedding lookup y argmax. La suma residual selecciona AVX2/NEON cuando están disponibles. Todas usan slices del llamador; las operaciones in-place no necesitan tensores temporales.
 
 Ejecuta:
 
@@ -117,3 +117,12 @@ cargo bench -p orion-runtime --bench core_ops
 ~~~
 
 El benchmark registra elementos procesados por segundo para operaciones aisladas. No mide un bloque Transformer completo, carga de pesos, tokenizer ni generación de tokens. No debe utilizarse como estimación directa de tokens/s.
+
+
+## Memoria temporal y SIMD — ORION 0.0.1.6
+
+La arena ScratchArena permite medir capacidad utilizada y high-water mark sin asignaciones durante cada reserva. Los perfiles 2 GiB y 4 GiB son puntos de partida configurables; no sustituyen una medición RSS del proceso en un dispositivo real.
+
+El microbenchmark core_ops imprime el backend seleccionado para ResidualAdd. Una ejecución en un runner virtualizado no demuestra la velocidad en un teléfono ni la ventaja energética de NEON. Hasta registrar mediciones reproducibles en CPU física, la revisión no publica una cifra de speedup SIMD.
+
+La ruta TERNARY5 matrix-vector permanece escalar, y el benchmark anterior sigue siendo la referencia de comparación. No se deben interpretar los resultados de operaciones vectoriales aisladas como tokens por segundo.
