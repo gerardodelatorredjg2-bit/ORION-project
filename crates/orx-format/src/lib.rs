@@ -632,8 +632,7 @@ mod tests {
         bytes
     }
 
-    fn write_entry(
-        bytes: &mut [u8],
+    struct EntrySpec {
         offset: u64,
         stored_length: u64,
         unpacked_length: u64,
@@ -642,15 +641,17 @@ mod tests {
         quantization: u8,
         alignment: u32,
         checksum: Option<[u8; 32]>,
-    ) {
-        bytes[0..2].copy_from_slice(&block_kind.to_le_bytes());
-        bytes[2] = codec;
-        bytes[3] = quantization;
-        bytes[8..16].copy_from_slice(&offset.to_le_bytes());
-        bytes[16..24].copy_from_slice(&stored_length.to_le_bytes());
-        bytes[24..32].copy_from_slice(&unpacked_length.to_le_bytes());
-        bytes[32..36].copy_from_slice(&alignment.to_le_bytes());
-        if let Some(value) = checksum {
+    }
+
+    fn write_entry(bytes: &mut [u8], spec: EntrySpec) {
+        bytes[0..2].copy_from_slice(&spec.block_kind.to_le_bytes());
+        bytes[2] = spec.codec;
+        bytes[3] = spec.quantization;
+        bytes[8..16].copy_from_slice(&spec.offset.to_le_bytes());
+        bytes[16..24].copy_from_slice(&spec.stored_length.to_le_bytes());
+        bytes[24..32].copy_from_slice(&spec.unpacked_length.to_le_bytes());
+        bytes[32..36].copy_from_slice(&spec.alignment.to_le_bytes());
+        if let Some(value) = spec.checksum {
             bytes[36..38].copy_from_slice(&1_u16.to_le_bytes());
             bytes[40..72].copy_from_slice(&value);
         }
@@ -663,14 +664,16 @@ mod tests {
         bytes[64..67].copy_from_slice(b"abc");
         write_entry(
             &mut bytes[72..144],
-            64,
-            3,
-            3,
-            BLOCK_MANIFEST,
-            CODEC_RAW,
-            0,
-            1,
-            Some(sha256(b"abc")),
+            EntrySpec {
+                offset: 64,
+                stored_length: 3,
+                unpacked_length: 3,
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 1,
+                checksum: Some(sha256(b"abc")),
+            },
         );
         bytes
     }
