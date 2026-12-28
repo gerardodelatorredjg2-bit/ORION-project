@@ -11,7 +11,7 @@ use core::fmt;
 pub mod codec;
 
 /// Magic de un contenedor ORX.
-pub const MAGIC: [u8; 4] = *b"ORX\\0";
+pub const MAGIC: [u8; 4] = *b"ORX\0";
 /// Tamaño fijo mínimo del encabezado ORX 0.0.1.
 pub const HEADER_LEN: usize = 64;
 /// Tamaño mínimo de una entrada del directorio ORX 0.0.1.
