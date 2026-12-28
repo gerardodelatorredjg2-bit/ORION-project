@@ -35,7 +35,7 @@ impl<R: Read + Seek> OrxReader<R> {
     ///
     /// Los checksums de los bloques se verifican de forma diferida cuando se
     /// lee cada bloque mediante read_block_into.
-    pub fn open(mut source: R) -> Result<Self, ParseError> {
+    pub fn open(source: R) -> Result<Self, ParseError> {
         Self::open_with_limits(source, ParseLimits::default())
     }
 
