@@ -24,9 +24,6 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [x] Rechazar códigos reservados y padding no neutro.
 - [x] Añadir microbenchmark CPU para el codec.
 - [x] Conectar la validación ORX al runtime.
-- [x] Mantener CI de formato, lint y pruebas.
-- [ ] Definir y validar el esquema interno del MANIFEST.
-- [ ] Añadir fuzzing sostenido y vectores de archivos adversariales.
 
 ## 0.0.1.2 — Lectura por bloques y memoria controlada
 
@@ -40,23 +37,56 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [ ] Medir RSS y asignaciones en dispositivos ARM de poca memoria.
 - [ ] Añadir herramienta CLI para inspeccionar archivos ORX.
 
-## 0.0.1.3 — Núcleo matemático escalar
+## 0.0.1.3 — Primer kernel matemático
 
 - [x] Crear tabla compacta de decodificación TERNARY5.
 - [x] Implementar kernel TERNARY5 matriz-vector sin expandir pesos.
 - [x] Escribir el resultado en buffer del llamador sin asignaciones.
-- [x] Añadir pruebas de dimensiones, padding y resultados matemáticos.
+- [x] Alinear el layout de la matriz con empaquetado row-major continuo.
+- [x] Añadir pruebas de dimensiones, padding, filas que cruzan grupos y resultados matemáticos.
 - [x] Añadir benchmark contra una referencia i8.
+- [x] Registrar primera línea base de CI con hardware identificado.
 - [ ] Medir el benchmark escalar en ARM y x86 físicos.
 - [ ] Implementar kernels SIMD NEON y x86 con equivalencia numérica.
+
+## 0.0.1.4 — Separación de formato y runtime
+
+- [x] Mantener TERNARY5 encoder/decoder dentro de orx-format.
+- [x] Mover el kernel escalar matriz-vector a orion-runtime.
+- [x] Exponer grupos TERNARY5 decodificados mediante una API pequeña.
+- [x] Separar benchmarks de codec y operaciones matemáticas.
+- [x] Documentar la frontera entre formato y motor.
+- [x] Ejecutar codec y runtime benchmarks en CI.
+
+## 0.0.1.5 — Operaciones vectoriales básicas
+
+- [x] Implementar RMSNorm con buffers del llamador.
+- [x] Implementar SiLU por Up fusionado in-place.
+- [x] Implementar softmax estable in-place.
+- [x] Implementar suma residual in-place con comprobación de overflow.
+- [x] Implementar embedding lookup row-major.
+- [x] Implementar argmax determinista.
+- [x] Añadir pruebas de valores, dimensiones, NaN, infinito y overflow.
+- [x] Añadir microbenchmark de operaciones vectoriales.
+- [x] Ejecutar tests, Clippy y microbenchmarks en CI.
+
+## 0.0.1.6 — SIMD y perfiles de memoria
+
+- [ ] Medir operaciones básicas y matvec en ARM físico.
+- [ ] Añadir ruta NEON opcional con equivalencia frente a referencia escalar.
+- [ ] Añadir ruta AVX2 opcional con equivalencia frente a referencia escalar.
+- [ ] Detectar capacidades de CPU en runtime sin exigirlas para arrancar.
+- [ ] Medir RSS, asignaciones y latencia con buffers persistentes.
+- [ ] Añadir perfiles de memoria para 2 GiB, 4 GiB y equipos de escritorio.
 
 ## 0.0.2 — Primer prototipo neuronal
 
 - [ ] Definir y validar el esquema interno del MANIFEST.
 - [ ] Elegir arquitectura experimental con benchmarks comparativos.
 - [ ] Definir tokenizer multilingüe.
+- [ ] Definir estado recurrente/contexto y memoria de conversación.
+- [ ] Implementar capas y operaciones necesarias para el bucle de generación.
 - [ ] Construir el primer modelo pequeño de prueba.
-- [ ] Añadir capas y operaciones necesarias para el bucle de generación.
 - [ ] Publicar métricas completas de memoria, velocidad y calidad.
 
 ## Después del prototipo
