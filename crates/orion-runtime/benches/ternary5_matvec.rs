@@ -12,7 +12,7 @@ use orx_format::codec::{encode_ternary5, ternary5_encoded_len, Ternary5Error};
 fn main() -> Result<(), Ternary5Error> {
     const ROWS: usize = 512;
     const COLUMNS: usize = 256;
-    const ITERATIONS: usize = 30;
+    const ITERATIONS: usize = 200;
 
     let matrix: Vec<i8> = (0..ROWS * COLUMNS)
         .map(|index| match index % 7 {
