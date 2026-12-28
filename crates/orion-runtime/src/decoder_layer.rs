@@ -102,8 +102,6 @@ pub enum DecoderLayerError {
     InvalidPosition,
     /// Pesos o scratch con longitudes incorrectas.
     BufferLengthMismatch,
-    /// Algún tensor de pesos contiene NaN o infinito.
-    NonFiniteWeights,
     /// Falló una proyección densa.
     Linear(LinearError),
     /// Falló una operación vectorial.
@@ -247,23 +245,6 @@ pub fn decoder_layer_forward(
         return Err(DecoderLayerError::BufferLengthMismatch);
     }
 
-    let all_weights = [
-        weights.attention_norm,
-        weights.query_projection,
-        weights.key_projection,
-        weights.value_projection,
-        weights.ffn_norm,
-        weights.attention_output,
-        weights.gate_projection,
-        weights.up_projection,
-        weights.down_projection,
-    ];
-    if all_weights
-        .iter()
-        .any(|tensor| tensor.iter().any(|value| !value.is_finite()))
-    {
-        return Err(DecoderLayerError::NonFiniteWeights);
-    }
     if hidden.iter().any(|value| !value.is_finite()) {
         return Err(DecoderLayerError::Math(MathError::NonFiniteInput));
     }
