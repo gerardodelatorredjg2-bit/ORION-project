@@ -89,20 +89,74 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 
 La ruta TERNARY5 matrix-vector sigue siendo escalar. La comprobación cruzada de AArch64 valida compilación, no sustituye la ejecución de pruebas en hardware ARM real.
 
-## 0.0.2 — Primer prototipo neuronal
+## 0.0.1.7 — Manifiesto ORX y herramientas de inspección
 
-- [ ] Definir y validar el esquema interno del MANIFEST.
-- [ ] Elegir arquitectura experimental con benchmarks comparativos.
-- [ ] Definir tokenizer multilingüe.
-- [ ] Definir estado recurrente/contexto y memoria de conversación.
-- [ ] Implementar capas y operaciones necesarias para el bucle de generación.
-- [ ] Construir el primer modelo pequeño de prueba.
-- [ ] Publicar métricas completas de memoria, velocidad y calidad.
+- [ ] Definir un esquema MANIFEST versionado, estricto y documentado.
+- [ ] Validar arquitectura, vocabulario, dimensiones, tipos de tensor, escalas y bloques.
+- [ ] Rechazar referencias a bloques inexistentes, tensores duplicados y tamaños inconsistentes.
+- [ ] Añadir CLI orion-inspect para mostrar versión, metadatos y mapa de bloques.
+- [ ] Añadir muestras ORX mínimas y pruebas de corrupción.
+- [ ] Definir reglas de compatibilidad hacia delante y hacia atrás.
 
-## Después del prototipo
+## 0.0.1.8 — Tokenizador reproducible y multilingüe
 
-- Entrenamiento y destilación propios.
-- Modelo generalista equilibrado en español y otros idiomas.
-- Paquetes de conocimiento local, fechados y verificables.
-- Optimizaciones para ARM, x86 y otras plataformas.
-- Herramientas de conversión y entrenamiento documentadas.
+- [ ] Elegir tokenización después de comparar BPE byte-level y Unigram en español e inglés.
+- [ ] Documentar normalización Unicode y conservación de acentos, emojis y código.
+- [ ] Implementar encode/decode deterministas sin depender de servicios.
+- [ ] Definir formato versionado del vocabulario y tokens especiales.
+- [ ] Probar round-trip UTF-8, texto mixto, signos, secuencias largas y entradas adversarias.
+- [ ] Publicar procedencia, licencia y hash del vocabulario.
+
+## 0.0.1.9 — Bucle de ejecución y generación
+
+- [ ] Definir un grafo de capas versionado y validado antes de ejecutar.
+- [ ] Conectar embedding, proyección, normalización, capas recurrentes/atención y salida.
+- [ ] Implementar estado de sesión y memoria de contexto con límites explícitos.
+- [ ] Añadir sampler reproducible: greedy y top-k/top-p con semilla.
+- [ ] Añadir detención EOS, límites de tokens y cancelación.
+- [ ] Ejecutar un modelo matemático de prueba end-to-end, todavía sin afirmar calidad conversacional.
+
+## 0.0.2 — Primera edición de modelo ejecutable
+
+- [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
+- [ ] Cargarlo mediante el lector ORX por bloques.
+- [ ] Generar texto token a token completamente offline en CPU.
+- [ ] Publicar pruebas golden de entrada/salida y evaluación de no regresión.
+- [ ] Medir RSS, TTFT, tokens/s, contexto y uso de CPU en hardware identificado.
+- [ ] Documentar limitaciones de calidad, idioma, seguridad y conocimiento.
+
+## 0.0.3 — Calidad del modelo y entrenamiento reproducible
+
+- [ ] Crear corpus con procedencia y derechos de uso documentados.
+- [ ] Preparar pipeline reproducible de limpieza, deduplicación y mezcla de datos.
+- [ ] Comparar entrenamiento desde cero, destilación y fine-tuning con criterios medibles.
+- [ ] Evaluar español, inglés, conocimientos generales, razonamiento, matemáticas, código y seguimiento de instrucciones.
+- [ ] Medir pérdida, contaminación de benchmarks, factualidad y tasa de respuestas no sustentadas.
+- [ ] Publicar pesos, configuración, tokenizer, hashes y receta de evaluación cuando las licencias lo permitan.
+
+## 0.0.4 — Optimización y compatibilidad
+
+- [ ] Optimizar TERNARY5 matvec con comparación real frente a INT8/INT4.
+- [ ] Medir NEON en ARM físico y AVX2 en x86 físico.
+- [ ] Optimizar memoria de contexto, carga por bloques y reutilización de activaciones.
+- [ ] Medir consumo energético, latencia sostenida y temperatura en dispositivos móviles.
+- [ ] Añadir empaquetado, instalación, CLI de chat y documentación de usuario.
+- [ ] Auditar formato, parser, dependencias, licencias y superficie de ataque.
+
+## 0.1.0-beta.1 — Criterios de entrada a beta pública
+
+No se publicará esta beta solo por alcanzar un número de versión. Deben cumplirse todos estos criterios:
+
+- [ ] El modelo genera conversaciones útiles y estables; no es una demo de operaciones matemáticas.
+- [ ] Evaluación pública y reproducible en español, inglés y tareas generales.
+- [ ] Sin dependencias de API, cuenta o conexión para inferencia.
+- [ ] Instalación limpia y carga de modelo documentadas en plataformas soportadas.
+- [ ] Memoria máxima, TTFT y tokens/s publicados en dispositivos reales.
+- [ ] El objetivo de 2 GiB se declara alcanzado solo si una medición de proceso completo lo demuestra.
+- [ ] Procedencia y licencias del código, datos, tokenizer y pesos revisadas.
+- [ ] Pruebas de regresión, compatibilidad ORX y seguridad aprobadas.
+
+## 0.1.0 — Primera versión estable
+
+Se considerará después de la beta cuando los problemas bloqueantes estén resueltos, los formatos y APIs estén estabilizados y se mantenga una política de versiones y compatibilidad.
+
