@@ -490,21 +490,27 @@ mod tests {
         let identity = [1.0_f32, 0.0, 0.0, 1.0];
         let norm = [1.0_f32, 1.0];
         let weights = make_weights(&identity, &norm, &identity);
-        let mut hidden0 = [1.0_f32, 0.0];
-        let mut hidden1 = [1.0_f32, 0.0];
-        let mut scratch_buffers = [[0.0_f32; 2]; 8];
+        let mut hidden = [1.0_f32, 0.0];
+        let mut residual = [0.0_f32; 2];
+        let mut normalized = [0.0_f32; 2];
+        let mut query = [0.0_f32; 2];
+        let mut key = [0.0_f32; 2];
+        let mut value = [0.0_f32; 2];
+        let mut attention = [0.0_f32; 2];
         let mut scores = [0.0_f64; 2];
-        let mut scratch = DecoderLayerScratch {
-            residual: &mut scratch_buffers[0],
-            normalized: &mut scratch_buffers[1],
-            query: &mut scratch_buffers[2],
-            key: &mut scratch_buffers[3],
-            value: &mut scratch_buffers[4],
-            attention: &mut scratch_buffers[5],
-            scores: &mut scores,
-            gate: &mut scratch_buffers[6],
-            up: &mut scratch_buffers[7],
-        };
+        let mut gate = [0.0_f32; 2];
+        let mut up = [0.0_f32; 2];
+        let mut scratch = make_scratch(
+            &mut residual,
+            &mut normalized,
+            &mut query,
+            &mut key,
+            &mut value,
+            &mut attention,
+            &mut scores,
+            &mut gate,
+            &mut up,
+        );
         let mut keys = [0.0_f32; 8];
         let mut values = [0.0_f32; 8];
         let mut cache = KvCache::new(&mut keys, &mut values, 2, 2, 1, 2).expect("KV cache");
@@ -514,7 +520,7 @@ mod tests {
             0,
             0,
             weights,
-            &mut hidden0,
+            &mut hidden,
             &mut scratch,
             &mut cache,
         )
@@ -527,13 +533,14 @@ mod tests {
             1,
             0,
             weights,
-            &mut hidden1,
+            &mut hidden,
             &mut scratch,
             &mut cache,
         )
         .expect("second layer");
         assert_eq!(cache.context_len(), 1);
         assert!(!cache.has_pending_token());
+        assert!(hidden.iter().all(|value| value.is_finite()));
     }
 
     #[test]
