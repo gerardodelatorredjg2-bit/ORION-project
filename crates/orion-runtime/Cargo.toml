@@ -15,3 +15,7 @@ harness = false
 [[bench]]
 name = "core_ops"
 harness = false
+
+[[bench]]
+name = "sampling"
+harness = false
