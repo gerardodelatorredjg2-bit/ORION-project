@@ -127,3 +127,10 @@ Para comparaciones de BPE y Unigram se requiere el mismo corpus permitido, tama�
 - Tiempo de la región medida: 106.087 ms.
 
 Es una referencia de un runner virtualizado, no de un teléfono ni de ARM/NEON. El vocabulario es diminuto y entrenado sobre un corpus de ejemplo, así que 0.7571 tokens/byte no representa una medición de eficiencia para una colección multilingüe de producción. Las comparaciones futuras deben mantener fijo el corpus, tamaño de vocabulario, hardware y preprocesamiento. No se incluye el tiempo de entrenamiento, serialización o parsing en el throughput.
+
+
+## ORION 0.0.1.9 — Sampling de generación
+
+El benchmark `cargo bench -p orion-runtime --bench sampling` utiliza logits precalculados de tamaño 32 000, preasigna el scratch, y mide 64 selecciones Greedy, TopK (k=40) y TopP (p=0.9). El coste del modelo se excluye: prefill construye logits una sola vez y advance no ejecuta una red neuronal.
+
+Se informa sampler_tokens/s, no model tokens/s. Este benchmark permite detectar regresiones en la selección de tokens, pero no estima rendimiento conversacional ni memoria de KV cache.
