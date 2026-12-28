@@ -109,7 +109,7 @@ code = d0 + 3*d1 + 9*d2 + 27*d3 + 81*d4
 
 Los códigos de 0 a 242 son válidos. Los códigos de 243 a 255 están reservados y deben rechazarse.
 
-El último grupo incompleto se rellena con el valor neutro 0 (dígito 1). El decodificador valida también que ese relleno sea neutro. El tamaño almacenado es ceil(unpacked_length / 5).
+Los valores de cada tensor se empaquetan como un flujo lineal en el orden row-major definido por el manifiesto. Los grupos de cinco valores pueden cruzar límites entre filas; no se inserta padding por fila. Solo el último grupo incompleto del tensor se rellena con el valor neutro 0 (dígito 1), y el decodificador valida que ese relleno sea neutro. El tamaño almacenado es ceil(unpacked_length / 5).
 
 Las escalas por bloque o canal se almacenan en metadatos aparte; no están incluidas en los 1,6 bits/peso. TERNARY5 define almacenamiento, no el kernel matemático: decodificar a i8 es una ruta de referencia, no necesariamente la ruta rápida de inferencia.
 
