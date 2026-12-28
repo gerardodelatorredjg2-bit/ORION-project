@@ -97,3 +97,10 @@ Un benchmark de lectura debe declarar tamaño del archivo, cantidad de bloques, 
 El codec TERNARY5 vive en orx-format y se encarga de codificar, decodificar y exponer un grupo de cinco pesos. El kernel matriz-vector vive en orion-runtime y ejecuta la operación directamente sobre esos grupos. Esta separación permite cambiar el formato de almacenamiento sin acoplarlo a las operaciones matemáticas.
 
 El benchmark de codec se ejecuta con cargo bench -p orx-format --bench ternary5. El benchmark del kernel se ejecuta con cargo bench -p orion-runtime --bench ternary5_matvec. Ambos deben reportarse por separado.
+
+
+## Línea base medida
+
+El primer registro reproducible de CI está en [BENCHMARKS.md](BENCHMARKS.md). En una VM x86_64 Intel Xeon 6975P-C con 4 vCPU, el almacenamiento TERNARY5 fue 5× menor que i8. El kernel escalar alcanzó aproximadamente la mitad de la velocidad de la referencia i8, con error máximo cero en la matriz de prueba.
+
+Este resultado no representa un teléfono ni demuestra que el sistema completo vaya a caber en 2 GiB. Es una línea base para orientar kernels SIMD y medir futuras mejoras.
