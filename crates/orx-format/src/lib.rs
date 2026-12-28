@@ -334,11 +334,9 @@ impl<'a> Container<'a> {
     }
 
     /// Analiza y valida el contenedor sin copiar los datos de los bloques.
-    pub fn parse_with_limits(
-        bytes: &'a [u8],
-        limits: ParseLimits,
-    ) -> Result<Self, ParseError> {
-        let actual_len = u64::try_from(bytes.len()).map_err(|_| ParseError::AddressSpaceExceeded)?;
+    pub fn parse_with_limits(bytes: &'a [u8], limits: ParseLimits) -> Result<Self, ParseError> {
+        let actual_len =
+            u64::try_from(bytes.len()).map_err(|_| ParseError::AddressSpaceExceeded)?;
         if actual_len > limits.max_file_size {
             return Err(ParseError::LimitExceeded);
         }
@@ -353,8 +351,8 @@ impl<'a> Container<'a> {
             return Err(ParseError::MissingManifest);
         }
 
-        let directory_offset =
-            usize::try_from(header.directory_offset).map_err(|_| ParseError::AddressSpaceExceeded)?;
+        let directory_offset = usize::try_from(header.directory_offset)
+            .map_err(|_| ParseError::AddressSpaceExceeded)?;
         let entry_size = usize::try_from(header.directory_entry_size)
             .map_err(|_| ParseError::AddressSpaceExceeded)?;
         let count = usize::try_from(header.directory_count)
@@ -382,7 +380,9 @@ impl<'a> Container<'a> {
             let end = start
                 .checked_add(entry_size)
                 .ok_or(ParseError::DirectoryOutOfBounds)?;
-            let entry_bytes = bytes.get(start..end).ok_or(ParseError::DirectoryOutOfBounds)?;
+            let entry_bytes = bytes
+                .get(start..end)
+                .ok_or(ParseError::DirectoryOutOfBounds)?;
             let entry = DirectoryEntry::parse(entry_bytes, &header)?;
 
             if entry.stored_length == 0 || entry.unpacked_length == 0 {
@@ -429,14 +429,16 @@ impl<'a> Container<'a> {
             }
 
             if entry.checksum_kind == 1 {
-                let block_start = usize::try_from(entry.offset)
-                    .map_err(|_| ParseError::AddressSpaceExceeded)?;
+                let block_start =
+                    usize::try_from(entry.offset).map_err(|_| ParseError::AddressSpaceExceeded)?;
                 let block_len = usize::try_from(entry.stored_length)
                     .map_err(|_| ParseError::AddressSpaceExceeded)?;
                 let block_end = block_start
                     .checked_add(block_len)
                     .ok_or(ParseError::BlockOutOfBounds)?;
-                let block = bytes.get(block_start..block_end).ok_or(ParseError::BlockOutOfBounds)?;
+                let block = bytes
+                    .get(block_start..block_end)
+                    .ok_or(ParseError::BlockOutOfBounds)?;
                 if sha256(block) != entry.checksum {
                     return Err(ParseError::ChecksumMismatch);
                 }
@@ -544,7 +546,9 @@ pub fn sha256(input: &[u8]) -> [u8; 32] {
     tail[..remainder.len()].copy_from_slice(remainder);
     tail[remainder.len()] = 0x80;
     let padded_len = if remainder.len() < 56 { 64 } else { 128 };
-    let bit_len = u64::try_from(input.len()).unwrap_or(u64::MAX).wrapping_mul(8);
+    let bit_len = u64::try_from(input.len())
+        .unwrap_or(u64::MAX)
+        .wrapping_mul(8);
     tail[padded_len - 8..padded_len].copy_from_slice(&bit_len.to_be_bytes());
 
     sha256_compress(&mut state, &tail[..64], &K);
