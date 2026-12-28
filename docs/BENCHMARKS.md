@@ -58,3 +58,25 @@ cargo bench -p orion-runtime --bench ternary5_matvec
 ~~~
 
 CI registra la arquitectura, el sistema y la versión de Rust antes de ejecutar los microbenchmarks. Para publicar una nueva comparación, conserva el commit, el dispositivo, el sistema operativo, la configuración y el conjunto de prueba.
+
+## Core operations — ORION 0.0.1.5
+
+- CI run: 101 (GitHub Actions).
+- Commit: 328913d3ddb55e3ef84714bc5d919adb58a4dba9.
+- Compilador: rustc 1.101.0, LLVM 23.1.8.
+- Host: Linux x86_64, 4 vCPU virtualizados, KVM.
+- CPU reportada: Intel Xeon 6975P-C.
+- Vectores principales: 16 384 elementos; 500 iteraciones. Embedding lookup usa dimensión 256 y 500 consultas.
+
+| Operación | Rendimiento medido |
+|---|---:|
+| RMSNorm | 1.15 mil millones de elementos/s |
+| SiLU×Up | 423 millones de elementos/s |
+| Softmax | 230 millones de elementos/s |
+| Residual add | 1.09 mil millones de elementos/s |
+| Embedding lookup | 6.20 mil millones de elementos/s |
+| Argmax | 1.86 mil millones de elementos/s |
+
+Estas cifras proceden de microbenchmarks con buffers ya reservados. En el caso de softmax y SiLU×Up se mide también el coste de las operaciones matemáticas no lineales. Embedding lookup informa elementos copiados, no tokens generados. No son comparaciones contra bibliotecas SIMD ni medidas de inferencia completa.
+
+Los resultados pueden variar por carga del runner, frecuencia, caché y compilador. No representan rendimiento en ARM, Android ni equipos con 2 GiB de RAM. Son una primera referencia para futuras implementaciones SIMD.
