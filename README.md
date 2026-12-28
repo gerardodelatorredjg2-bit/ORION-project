@@ -65,6 +65,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo bench -p orx-format --bench ternary5
 cargo bench -p orion-runtime --bench ternary5_matvec
 cargo bench -p orion-runtime --bench core_ops
+rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
