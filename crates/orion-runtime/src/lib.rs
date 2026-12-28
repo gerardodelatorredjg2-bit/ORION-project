@@ -30,6 +30,13 @@ pub fn parse_orx_container(
     orx_format::Container::parse(bytes)
 }
 
+/// Abre un archivo ORX mediante lectura aleatoria sin cargarlo completo en RAM.
+pub fn open_orx_reader<R: std::io::Read + std::io::Seek>(
+    source: R,
+) -> Result<orx_format::reader::OrxReader<R>, orx_format::ParseError> {
+    orx_format::reader::OrxReader::open(source)
+}
+
 /// Error al calcular un presupuesto de memoria.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BudgetError {
