@@ -112,17 +112,34 @@ pub fn rope_apply_in_place(
 /// Esta API calcula un único token de consulta, no un bloque de prefill. Para
 /// respetar causalidad, el llamador debe pasar solo K/V de posiciones anteriores
 /// y actuales, nunca posiciones futuras. No modifica la KV cache ni asigna RAM.
+/// Dimensiones de una operación GQA incremental.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GqaConfig {
+    /// Número de cabezas de consulta.
+    pub query_heads: usize,
+    /// Número de cabezas de clave/valor.
+    pub kv_heads: usize,
+    /// Dimensión por cabeza.
+    pub head_dim: usize,
+    /// Número de posiciones en el prefijo KV activo.
+    pub context_len: usize,
+}
+
 pub fn grouped_query_attention_f32(
     query: &[f32],
     keys: &[f32],
     values: &[f32],
-    query_heads: usize,
-    kv_heads: usize,
-    head_dim: usize,
-    context_len: usize,
+    config: GqaConfig,
     scores: &mut [f64],
     output: &mut [f32],
 ) -> Result<(), AttentionError> {
+    let GqaConfig {
+        query_heads,
+        kv_heads,
+        head_dim,
+        context_len,
+    } = config;
+
     if query_heads == 0
         || kv_heads == 0
         || head_dim == 0
@@ -272,7 +289,14 @@ mod tests {
         let mut scores = [0.0_f64; 1];
         let mut output = [0.0_f32; 8];
 
-        grouped_query_attention_f32(&query, &keys, &values, 4, 2, 2, 1, &mut scores, &mut output)
+        grouped_query_attention_f32(
+            &query,
+            &keys,
+            &values,
+            GqaConfig { query_heads: 4, kv_heads: 2, head_dim: 2, context_len: 1 },
+            &mut scores,
+            &mut output,
+        )
             .expect("GQA");
 
         assert_eq!(output, [10.0, 20.0, 10.0, 20.0, 30.0, 40.0, 30.0, 40.0]);
@@ -286,7 +310,14 @@ mod tests {
         let mut scores = [0.0_f64; 2];
         let mut output = [0.0_f32; 2];
 
-        grouped_query_attention_f32(&query, &keys, &values, 1, 1, 2, 2, &mut scores, &mut output)
+        grouped_query_attention_f32(
+            &query,
+            &keys,
+            &values,
+            GqaConfig { query_heads: 1, kv_heads: 1, head_dim: 2, context_len: 2 },
+            &mut scores,
+            &mut output,
+        )
             .expect("GQA");
         assert!(output[0].is_finite());
         assert!(output[1].is_finite());
@@ -303,10 +334,7 @@ mod tests {
                 &[1.0, 0.0],
                 &[1.0, 0.0],
                 &[1.0, 0.0],
-                1,
-                2,
-                2,
-                1,
+                GqaConfig { query_heads: 1, kv_heads: 2, head_dim: 2, context_len: 1 },
                 &mut scores,
                 &mut output
             ),
@@ -323,10 +351,7 @@ mod tests {
                 &[1.0, 0.0],
                 &[1.0, 0.0, 0.0, 1.0],
                 &[3.0, 4.0, 5.0, 6.0],
-                1,
-                1,
-                2,
-                2,
+                GqaConfig { query_heads: 1, kv_heads: 1, head_dim: 2, context_len: 2 },
                 &mut [0.0_f64; 1],
                 &mut output
             ),
@@ -343,10 +368,7 @@ mod tests {
                 &[1.0, 0.0],
                 &[1.0, f32::NAN],
                 &[3.0, 4.0],
-                1,
-                1,
-                2,
-                1,
+                GqaConfig { query_heads: 1, kv_heads: 1, head_dim: 2, context_len: 1 },
                 &mut [0.0_f64; 1],
                 &mut output
             ),
