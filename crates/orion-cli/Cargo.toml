@@ -1,0 +1,14 @@
+[package]
+name = "orion-tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Offline command-line inspection tools for ORION and ORX"
+
+[[bin]]
+name = "orion-inspect"
+path = "src/main.rs"
+
+[dependencies]
+orx-format = { path = "../orx-format" }
+orion-runtime = { path = "../orion-runtime" }

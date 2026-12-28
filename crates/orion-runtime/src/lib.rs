@@ -7,6 +7,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod kernels;
+pub mod manifest;
 pub mod memory;
 pub mod ops;
 pub mod simd;

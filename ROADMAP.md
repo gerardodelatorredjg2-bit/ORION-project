@@ -91,12 +91,21 @@ La ruta TERNARY5 matrix-vector sigue siendo escalar. La comprobación cruzada de
 
 ## 0.0.1.7 — Manifiesto ORX y herramientas de inspección
 
-- [ ] Definir un esquema MANIFEST versionado, estricto y documentado.
-- [ ] Validar arquitectura, vocabulario, dimensiones, tipos de tensor, escalas y bloques.
-- [ ] Rechazar referencias a bloques inexistentes, tensores duplicados y tamaños inconsistentes.
-- [ ] Añadir CLI orion-inspect para mostrar versión, metadatos y mapa de bloques.
-- [ ] Añadir muestras ORX mínimas y pruebas de corrupción.
-- [ ] Definir reglas de compatibilidad hacia delante y hacia atrás.
+- [x] Definir ORMF v1 binario, versionado, little-endian y documentado.
+- [x] Validar identificador de arquitectura, vocabulario, dimensiones y contadores.
+- [x] Validar tipos de tensor, cuantización, longitudes y cantidad de parámetros.
+- [x] Validar índices de bloque, tipos TENSOR_DATA, bloques tokenizer/vocab y referencias a escalas F32.
+- [x] Rechazar bloques compartidos por varios tensores, IDs duplicados y dimensiones inconsistentes.
+- [x] Añadir parsing prestado sin copiar los datos de pesos ni crear mapas dinámicos.
+- [x] Añadir la herramienta CLI offline orion-inspect.
+- [x] Hacer que orion-inspect abra ORX por Read + Seek y lea solo el bloque MANIFEST con límite de 1 MiB.
+- [x] Añadir pruebas de esquema válido, versión futura, IDs duplicados, tamaños, formas, reservas, referencias y TERNARY5.
+- [x] Definir reglas explícitas de compatibilidad de ORMF v1.
+- [ ] Añadir un escritor/constructor de archivos ORX y fixtures de modelo completos reproducibles.
+- [ ] Verificar checksums de tokenizer, vocabulario y todos los bloques de pesos mediante carga incremental.
+- [ ] Definir la semántica interna de los tensores para una arquitectura concreta.
+
+ORMF v1 valida metadatos estructurales; no define un grafo neuronal ni demuestra que haya un modelo ejecutable.
 
 ## 0.0.1.8 — Tokenizador reproducible y multilingüe
 
