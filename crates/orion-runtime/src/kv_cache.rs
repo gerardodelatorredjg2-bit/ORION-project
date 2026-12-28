@@ -215,8 +215,12 @@ impl<'a> KvCache<'a> {
             self.next_layer += 1;
         }
 
-        let visible_len = (self.context_len + usize::from(self.next_layer != 0))
-            * self.kv_width;
+        let visible_context = if self.next_layer == 0 {
+            self.context_len
+        } else {
+            self.context_len + 1
+        };
+        let visible_len = visible_context * self.kv_width;
         let prefix_end = layer_base + visible_len;
 
         Ok(KvLayerView {
@@ -279,6 +283,10 @@ mod tests {
         );
         assert_eq!(
             kv_cache_required_elements(0, 1, 1, 1),
+            Err(KvCacheError::InvalidDimensions)
+        );
+        assert_eq!(
+            kv_cache_required_bytes(usize::MAX / 8 + 1, 1, 1, 1),
             Err(KvCacheError::InvalidDimensions)
         );
     }
