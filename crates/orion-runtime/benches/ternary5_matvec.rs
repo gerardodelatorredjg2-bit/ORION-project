@@ -22,8 +22,7 @@ fn main() -> Result<(), Ternary5Error> {
         })
         .collect();
 
-    let packed_len =
-        ternary5_encoded_len(matrix.len()).ok_or(Ternary5Error::InvalidLength)?;
+    let packed_len = ternary5_encoded_len(matrix.len()).ok_or(Ternary5Error::InvalidLength)?;
     let mut packed_matrix = vec![0_u8; packed_len];
     encode_ternary5(&matrix, &mut packed_matrix)?;
 
