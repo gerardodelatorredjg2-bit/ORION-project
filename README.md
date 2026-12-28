@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto de investigación para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.3 — primer kernel CPU TERNARY5**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
+> Estado: **0.0.1.4 — separación del kernel CPU y del formato ORX**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
 
 ## Objetivo
 
@@ -38,8 +38,10 @@ Investigar y construir un asistente conversacional que:
 ~~~text
 .
 ├── crates/
-│   ├── orion-runtime/   # presupuesto de memoria y runtime inicial
-│   └── orx-format/      # primitivas de lectura y validación ORX
+│   ├── orion-runtime/
+│   │   ├── src/kernels.rs  # kernels matemáticos CPU
+│   │   └── benches/        # benchmarks del runtime
+│   └── orx-format/         # contenedor, parser y codecs ORX
 ├── docs/
 ├── specifications/
 ├── .github/workflows/
@@ -58,17 +60,18 @@ cargo test --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo bench -p orx-format --bench ternary5
+cargo bench -p orion-runtime --bench ternary5_matvec
 ~~~
 
-## Alcance real de 0.0.1
+## Alcance real de 0.0.1.4
 
-Esta revisión añade parsing completo del directorio ORX, lectura por bloques, verificación SHA-256, codificación y decodificación TERNARY5 y un primer kernel CPU de matriz-vector que calcula directamente sobre pesos empaquetados sin expandir la matriz. Incluye pruebas y microbenchmark comparativo con una referencia i8. **No incluye todavía esquema interno de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
+La base incluye parsing del directorio ORX, lectura por bloques, verificación SHA-256, codificación y decodificación TERNARY5 y un kernel escalar de matriz-vector ubicado en el crate orion-runtime. El crate orx-format se limita al contenedor y a los codecs de almacenamiento. Hay pruebas y benchmarks independientes para codec y runtime. **Todavía no incluye esquema interno definitivo de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
 
 Lee la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [kernels CPU](docs/KERNELS.md), los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
 
 ## Rendimiento
 
-El microbenchmark TERNARY5 mide exclusivamente el coste de empaquetar y desempaquetar buffers de prueba. No es una medida de velocidad de inferencia. Las reglas para medir RSS, latencia, velocidad y calidad están en [PERFORMANCE.md](docs/PERFORMANCE.md).
+Los benchmarks están separados: el de orx-format mide empaquetado y desempaquetado; el de orion-runtime compara el kernel matriz-vector con una referencia i8. Ninguno representa velocidad de inferencia de un modelo completo. Las reglas para medir RSS, latencia, velocidad y calidad están en [PERFORMANCE.md](docs/PERFORMANCE.md) y el diseño del kernel está en [KERNELS.md](docs/KERNELS.md).
 
 ## Licencia
 
