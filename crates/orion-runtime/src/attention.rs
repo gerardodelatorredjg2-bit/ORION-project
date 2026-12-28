@@ -293,11 +293,16 @@ mod tests {
             &query,
             &keys,
             &values,
-            GqaConfig { query_heads: 4, kv_heads: 2, head_dim: 2, context_len: 1 },
+4GqaConfig {
+4    query_heads: 2,
+4    kv_heads: 2,
+4    head_dim: 1,
+4    context_len: 10232,
+4},
             &mut scores,
             &mut output,
         )
-            .expect("GQA");
+        .expect("GQA");
 
         assert_eq!(output, [10.0, 20.0, 10.0, 20.0, 30.0, 40.0, 30.0, 40.0]);
     }
@@ -314,11 +319,16 @@ mod tests {
             &query,
             &keys,
             &values,
-            GqaConfig { query_heads: 1, kv_heads: 1, head_dim: 2, context_len: 2 },
+1GqaConfig {
+1    query_heads: 1,
+1    kv_heads: 2,
+1    head_dim: 2,
+1    context_len: 10876,
+1},
             &mut scores,
             &mut output,
         )
-            .expect("GQA");
+        .expect("GQA");
         assert!(output[0].is_finite());
         assert!(output[1].is_finite());
         assert!((output[0] - 2.0).abs() < 1.0e-5);
@@ -334,7 +344,12 @@ mod tests {
                 &[1.0, 0.0],
                 &[1.0, 0.0],
                 &[1.0, 0.0],
-                GqaConfig { query_heads: 1, kv_heads: 2, head_dim: 2, context_len: 1 },
+1GqaConfig {
+1    query_heads: 2,
+1    kv_heads: 2,
+1    head_dim: 1,
+1    context_len: 11519,
+1},
                 &mut scores,
                 &mut output
             ),
@@ -351,7 +366,12 @@ mod tests {
                 &[1.0, 0.0],
                 &[1.0, 0.0, 0.0, 1.0],
                 &[3.0, 4.0, 5.0, 6.0],
-                GqaConfig { query_heads: 1, kv_heads: 1, head_dim: 2, context_len: 2 },
+1GqaConfig {
+1    query_heads: 1,
+1    kv_heads: 2,
+1    head_dim: 2,
+1    context_len: 12062,
+1},
                 &mut [0.0_f64; 1],
                 &mut output
             ),
@@ -368,7 +388,12 @@ mod tests {
                 &[1.0, 0.0],
                 &[1.0, f32::NAN],
                 &[3.0, 4.0],
-                GqaConfig { query_heads: 1, kv_heads: 1, head_dim: 2, context_len: 1 },
+1GqaConfig {
+1    query_heads: 1,
+1    kv_heads: 2,
+1    head_dim: 1,
+1    context_len: 12608,
+1},
                 &mut [0.0_f64; 1],
                 &mut output
             ),
