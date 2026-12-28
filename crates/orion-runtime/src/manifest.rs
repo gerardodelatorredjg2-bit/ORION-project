@@ -201,10 +201,7 @@ impl<'a> ModelManifest<'a> {
     ///
     /// directory debe proceder de un Container o OrxReader cuyo directorio ORX
     /// ya haya pasado la validación estructural.
-    pub fn parse(
-        bytes: &'a [u8],
-        directory: &[DirectoryEntry],
-    ) -> Result<Self, ManifestError> {
+    pub fn parse(bytes: &'a [u8], directory: &[DirectoryEntry]) -> Result<Self, ManifestError> {
         if bytes.len() < MANIFEST_HEADER_LEN {
             return Err(ManifestError::Truncated);
         }
@@ -621,7 +618,10 @@ mod tests {
         assert_eq!(manifest.parameter_count, 4);
         assert_eq!(manifest.tensor_count, 1);
         assert_eq!(manifest.tensor(0).expect("tensor").dimensions, [2, 2, 0, 0]);
-        assert_eq!(manifest.find_tensor(1).expect("tensor").dtype, TensorDType::F32);
+        assert_eq!(
+            manifest.find_tensor(1).expect("tensor").dtype,
+            TensorDType::F32
+        );
         assert!(manifest.find_tensor(99).is_none());
         assert!(manifest.tensor(1).is_none());
     }
@@ -742,7 +742,13 @@ mod tests {
         directory.push(directory_entry(BLOCK_TENSOR_DATA, CODEC_RAW, 0, 4, 4));
 
         let parsed = ModelManifest::parse(&bytes, &directory).expect("valid scale reference");
-        assert_eq!(parsed.find_tensor(1).expect("weight tensor").scale_tensor_id, 2);
+        assert_eq!(
+            parsed
+                .find_tensor(1)
+                .expect("weight tensor")
+                .scale_tensor_id,
+            2
+        );
 
         let mut wrong_dtype = bytes.clone();
         wrong_dtype[second + 8] = TensorDType::I8 as u8;
