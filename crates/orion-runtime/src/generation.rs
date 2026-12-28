@@ -780,7 +780,7 @@ mod tests {
     #[test]
     fn rejects_invalid_eos_prompt_output_logits_and_sampler_before_model_calls() {
         let mut model = ScriptedModel::new(4);
-        let mut output = [0_u32; 1];
+        let mut output = [0_u32; 4];
         let mut logits = [0.0_f32; 4];
         let mut scratch = SamplerScratch::new(4).expect("scratch");
         let cancellation = AtomicBool::new(false);
@@ -863,7 +863,7 @@ mod tests {
     #[test]
     fn rejects_short_sampler_scratch_and_non_finite_model_logits() {
         let mut model = ScriptedModel::new(4);
-        let mut output = [0_u32; 2];
+        let mut output = [0_u32; 4];
         let mut logits = [0.0_f32; 4];
         let mut scratch = SamplerScratch::new(2).expect("short scratch");
         let cancellation = AtomicBool::new(false);
