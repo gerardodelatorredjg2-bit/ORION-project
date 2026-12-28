@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto de investigación para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1 — base de investigación y especificaciones**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
+> Estado: **0.0.1.1 — parser ORX y codec ternario iniciales**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
 
 ## Objetivo
 
@@ -57,13 +57,18 @@ Requiere Rust estable y Cargo.
 cargo test --workspace
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
+cargo bench -p orx-format --bench ternary5
 ~~~
 
 ## Alcance real de 0.0.1
 
-Esta versión prepara el repositorio, establece reglas de rendimiento, define un primer borrador del contenedor ORX e introduce primitivas pequeñas de validación. **No incluye todavía entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
+Esta revisión añade parsing completo del directorio ORX con límites configurables, detección de solapamientos, verificación SHA-256, codificación y decodificación TERNARY5, pruebas de sus códigos válidos y un microbenchmark del codec. **No incluye todavía esquema interno de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
 
 Lee la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
+
+## Rendimiento
+
+El microbenchmark TERNARY5 mide exclusivamente el coste de empaquetar y desempaquetar buffers de prueba. No es una medida de velocidad de inferencia. Las reglas para medir RSS, latencia, velocidad y calidad están en [PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Licencia
 
