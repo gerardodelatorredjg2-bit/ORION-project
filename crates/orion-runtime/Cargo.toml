@@ -11,3 +11,7 @@ orx-format = { path = "../orx-format" }
 [[bench]]
 name = "ternary5_matvec"
 harness = false
+
+[[bench]]
+name = "core_ops"
+harness = false
