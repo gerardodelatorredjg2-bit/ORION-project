@@ -30,7 +30,6 @@ fn main() -> Result<(), KvCacheError> {
                 let view = cache.append_layer(layer, &key, &value)?;
                 black_box(view.keys);
                 black_box(view.values);
-                drop(view);
             }
         }
         black_box(cache.context_len());
