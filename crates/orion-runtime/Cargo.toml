@@ -19,3 +19,7 @@ harness = false
 [[bench]]
 name = "sampling"
 harness = false
+
+[[bench]]
+name = "linear"
+harness = false
