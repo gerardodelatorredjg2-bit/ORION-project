@@ -7,8 +7,8 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use orion_runtime::ops::{
-    argmax_f32, embedding_lookup_f32, residual_add_in_place, rms_norm_f32,
-    silu_mul_in_place, softmax_in_place, MathError,
+    argmax_f32, embedding_lookup_f32, residual_add_in_place, rms_norm_f32, silu_mul_in_place,
+    softmax_in_place, MathError,
 };
 
 fn report(name: &str, elements: usize, iterations: usize, elapsed: std::time::Duration) {
