@@ -4,6 +4,7 @@ members = [
     "crates/orx-format",
     "crates/orion-runtime",
     "crates/orion-cli",
+    "crates/orion-tokenizer",
 ]
 
 [workspace.package]
