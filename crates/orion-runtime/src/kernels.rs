@@ -36,8 +36,7 @@ pub fn ternary5_matvec_f32(
         return Err(Ternary5Error::InvalidLength);
     }
 
-    let groups_per_row =
-        ternary5_encoded_len(columns).ok_or(Ternary5Error::InvalidLength)?;
+    let groups_per_row = ternary5_encoded_len(columns).ok_or(Ternary5Error::InvalidLength)?;
     let expected_bytes = rows
         .checked_mul(groups_per_row)
         .ok_or(Ternary5Error::InvalidLength)?;
@@ -99,8 +98,7 @@ mod tests {
         let scales = [0.5_f32, 2.0];
         let mut output = [0.0_f32; 2];
 
-        ternary5_matvec_f32(&packed, 2, 5, &activations, &scales, &mut output)
-            .expect("matvec");
+        ternary5_matvec_f32(&packed, 2, 5, &activations, &scales, &mut output).expect("matvec");
 
         assert_eq!(output, [-1.5, -2.0]);
     }
@@ -116,8 +114,7 @@ mod tests {
         let scales = [1.0_f32, 0.5];
         let mut output = [0.0_f32; 2];
 
-        ternary5_matvec_f32(&packed, 2, 3, &activations, &scales, &mut output)
-            .expect("matvec");
+        ternary5_matvec_f32(&packed, 2, 3, &activations, &scales, &mut output).expect("matvec");
 
         assert_eq!(output, [1.0, -0.5]);
     }
