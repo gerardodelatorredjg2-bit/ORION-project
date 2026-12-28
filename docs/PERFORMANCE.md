@@ -1,0 +1,65 @@
+# Rendimiento y memoria
+
+## Objetivo
+
+Construir un modelo generalista pequeño que pueda ejecutarse en dispositivos de recursos limitados. El escenario mínimo de investigación es un equipo con 2 GiB de RAM física.
+
+Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1 ya pueda ejecutar un modelo en ese hardware.
+
+## Reglas
+
+- No confundir tamaño del archivo con RSS.
+- Medir el proceso completo, no solo la matriz de pesos.
+- Informar el contexto utilizado y el número de tokens generados.
+- Ejecutar pruebas en CPU y anotar modelo de CPU, frecuencia, número de hilos y sistema operativo.
+- Separar resultados de arranque en frío y ejecución con el modelo ya cargado.
+- Publicar tanto calidad como velocidad: un modelo rápido que responde mal no es una mejora.
+- Comparar modelos en el mismo dispositivo, con el mismo conjunto de pruebas y configuración equivalente.
+
+## Métricas obligatorias
+
+| Métrica | Qué representa |
+|---|---|
+| Archivo del modelo | Bytes en almacenamiento |
+| RSS máximo | Memoria residente máxima del proceso |
+| Memoria de pesos | Pesos cargados o mapeados |
+| Memoria de estado | Estado recurrente o caché de contexto |
+| Memoria temporal | Buffers, activaciones y scratch |
+| TTFT | Tiempo hasta el primer token |
+| Tokens/s | Velocidad de generación |
+| Calidad | Resultados en un conjunto de evaluación publicado |
+| Arranque | Tiempo desde apertura hasta primera respuesta |
+
+## Presupuesto
+
+El runtime deberá recibir un presupuesto explícito de memoria. Nunca debe asumir que toda la RAM física está libre.
+
+Los límites de pesos, contexto, estado y buffers se calcularán por separado. Cuando no sea posible ejecutar dentro del presupuesto, el motor deberá fallar con un error claro o reducir el contexto de forma explícita; no debe degradarse silenciosamente ni agotar toda la memoria del sistema.
+
+## Cuantización ternaria
+
+Para los valores {-1, 0, +1}, ORX propone un empaquetado experimental de cinco valores ternarios por byte:
+
+- Cada valor se transforma a un dígito {0, 1, 2}.
+- Los cinco dígitos se empaquetan como un entero en base 3.
+- Hay 3^5 = 243 códigos válidos, que caben en un byte.
+- El coste es 8/5 = 1,6 bits por peso, antes de escalas, índices y metadatos.
+
+El límite teórico de entropía de una fuente ternaria equiprobable es log2(3), aproximadamente 1,585 bits por símbolo. El empaquetado fijo de ORX no alcanza exactamente ese límite; prioriza decodificación sencilla y coste predecible.
+
+La reducción de almacenamiento puede aumentar el coste de decodificación. Por eso se medirán también instrucciones por peso, ancho de banda y tokens/s.
+
+## Publicación de benchmarks
+
+Cada resultado debe incluir:
+
+1. commit del código;
+2. hash del modelo;
+3. dispositivo y sistema operativo;
+4. configuración de hilos y contexto;
+5. comando exacto;
+6. conjunto de evaluación y su versión;
+7. RSS máximo y tiempo;
+8. resultados de calidad.
+
+No se aceptan cifras sin método reproducible.
