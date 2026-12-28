@@ -45,5 +45,7 @@ No incluye todavía SIMD, paralelismo, grafo neuronal, tokenizer ni generación 
 - Benchmark de orx-format limitado a encoder y decoder.
 - Benchmark independiente del runtime frente a una referencia i8.
 - Documentación y roadmap actualizados para reflejar la frontera entre formato y motor.
+- CI ejecuta benchmarks de codec y runtime y registra hardware del runner.
+- Publicada la primera línea base TERNARY5 con comparación frente a i8.
 
 La revisión sigue sin incluir un grafo neuronal completo, tokenizer, pesos entrenados ni generación de tokens.
