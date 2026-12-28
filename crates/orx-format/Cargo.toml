@@ -1,0 +1,9 @@
+[package]
+name = "orx-format"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Initial safe parsing primitives for the experimental ORX model container"
+
+[lib]
+path = "src/lib.rs"
