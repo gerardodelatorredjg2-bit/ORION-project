@@ -147,30 +147,20 @@ mod tests {
                         _ => 1,
                     })
                     .collect();
-                let packed_len =
-                    ternary5_encoded_len(total_weights).expect("packed length");
+                let packed_len = ternary5_encoded_len(total_weights).expect("packed length");
                 let mut packed = vec![0_u8; packed_len];
                 encode_ternary5(&weights, &mut packed).expect("encode matrix");
 
                 let activations: Vec<f32> =
                     (0..columns).map(|column| column as f32 + 0.5).collect();
-                let scales: Vec<f32> =
-                    (0..rows).map(|row| row as f32 * 0.25 + 1.0).collect();
+                let scales: Vec<f32> = (0..rows).map(|row| row as f32 * 0.25 + 1.0).collect();
                 let mut actual = vec![0.0_f32; rows];
                 let mut expected = vec![0.0_f32; rows];
 
-                ternary5_matvec_f32(
-                    &packed,
-                    rows,
-                    columns,
-                    &activations,
-                    &scales,
-                    &mut actual,
-                )
-                .expect("packed matvec");
+                ternary5_matvec_f32(&packed, rows, columns, &activations, &scales, &mut actual)
+                    .expect("packed matvec");
 
-                for (row, (expected_value, &scale)) in
-                    expected.iter_mut().zip(&scales).enumerate()
+                for (row, (expected_value, &scale)) in expected.iter_mut().zip(&scales).enumerate()
                 {
                     let start = row * columns;
                     let end = start + columns;
