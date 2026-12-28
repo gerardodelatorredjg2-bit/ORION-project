@@ -96,6 +96,15 @@ La memoria de pesos de esta referencia es `4 × parameter_count` bytes, antes de
 
 El estado de posición se reinicia por sesión. Si el prompt supera C tokens, la ejecución devuelve error antes de modificar el estado. La política de sliding-window queda fuera de v1.
 
+
+### Contrato de la KV cache incremental
+
+La implementación de referencia almacena dos buffers F32 prestados por el llamador, cada uno de tamaño exacto L × C × Nkv × D. Su layout físico es [layer, max_context, kv_heads, head_dim]. No reserva, amplía ni limpia los buffers.
+
+Para cada nuevo token, las capas deben llamar append_layer en orden 0, 1, ..., L-1. La vista devuelta contiene el prefijo de la capa incluyendo la posición actual, de modo que GQA pueda procesarlo inmediatamente. context_len global solo aumenta tras la escritura de la última capa. Si falla la ejecución entre capas, discard_pending_token vuelve a habilitar la misma posición para reescritura completa; reset vuelve a la posición cero y conserva la capacidad. Las posiciones fuera del prefijo confirmado no son datos válidos.
+
+La longitud del vector K y del vector V por append es exactamente Nkv × D. Se rechazan NaN e infinito antes de copiar. El llamador debe calcular kv_cache_required_bytes y comprobar el MemoryBudget total antes de asignar los buffers. La caché comprueba overflow aritmético y el tamaño exacto de los slices, pero no asigna memoria ni administra el presupuesto por sí sola.
+
 ## Compatibilidad y validación
 
 Un cargador conforme debe validar antes de ejecutar:

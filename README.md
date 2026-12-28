@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.11 — RoPE y atención causal GQA incremental**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
+> Estado: **0.0.1.12 — KV cache fija con memoria del llamador**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
 
 ## Objetivo
 
@@ -49,6 +49,7 @@ Construir un asistente conversacional que:
 │   │   ├── src/generation.rs # loop de generación, muestreo y EOS
 │   │   ├── src/linear.rs     # proyección densa f32 de referencia
 │   │   ├── src/attention.rs  # RoPE y atención incremental GQA
+│   │   ├── src/kv_cache.rs   # KV cache fija por capas
 │   │   └── src/simd.rs      # dispatch AVX2 / NEON
 │   ├── orion-cli/
 │   │   └── src/main.rs     # orion-inspect
@@ -78,21 +79,22 @@ cargo bench -p orion-runtime --bench core_ops
 cargo bench -p orion-runtime --bench sampling
 cargo bench -p orion-runtime --bench linear
 cargo bench -p orion-runtime --bench attention
+cargo bench -p orion-runtime --bench kv_cache
 cargo bench -p orion-tokenizer --bench encode
 cargo run -p orion-tools --bin orion-inspect -- ruta/al/modelo.orx
 rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
-## Alcance real de 0.0.1.11
+## Alcance real de 0.0.1.12
 
 La base incluye el contenedor ORX, el parser de manifiestos ORMF, el tokenizador byte-BPE OTK/OTV, operaciones matemáticas, TERNARY5, buffers de memoria acotados y dispatch residual AVX2/NEON.
 
-El runtime incluye ahora un bucle autoregresivo independiente de la arquitectura. Gestiona prefill, logits, muestreo Greedy/TopK/TopP, semillas reproducibles, límites de tokens, EOS y cancelación. La salida, los logits y el scratch pertenecen al llamador; el muestreador reutiliza buffers y no asigna memoria por token. Las implementaciones de modelo deben mantener su propio estado o KV cache dentro de límites explícitos.
+El runtime incluye ahora un bucle autoregresivo independiente de la arquitectura. Gestiona prefill, logits, muestreo Greedy/TopK/TopP, semillas reproducibles, límites de tokens, EOS y cancelación. La salida, los logits y el scratch pertenecen al llamador; el muestreador reutiliza buffers y no asigna memoria por token. El runtime también ofrece una KV cache fija por capas sobre buffers externos; cada implementación de modelo debe integrarla dentro de su estado de sesión y del presupuesto total de memoria.
 
-La revisión 0.0.1.10 añadió una proyección densa f32 row-major de referencia. La 0.0.1.11 añade RoPE intercalado y atención causal GQA para un token incremental, con scores f64, buffers del llamador, validaciones y pruebas. ORION Decoder Baseline v1 sigue siendo un candidato experimental, no una arquitectura final elegida.
+La revisión 0.0.1.10 añadió una proyección densa f32 row-major de referencia. La 0.0.1.11 añadió RoPE intercalado y atención causal GQA incremental. La 0.0.1.12 introduce una KV cache fija por capas: buffers K/V preasignados por el llamador, escrituras en orden, vistas de prefijo y confirmación de contexto cuando termina la última capa. Incluye cálculo checked de memoria, reset y descarte de tokens parciales.
 
-Esto todavía no conecta una arquitectura neuronal completa ni pesos entrenados. No existe un checkpoint ORION que genere conversaciones útiles; los tests del bucle siguen usando modelos simulados y no representan inteligencia del sistema. Siguen pendientes el grafo completo, escritura/lectura de KV cache, loader ORX de tensores y entrenamiento.
+Esto todavía no conecta una arquitectura neuronal completa ni pesos entrenados. No existe un checkpoint ORION que genere conversaciones útiles; los tests del bucle siguen usando modelos simulados y no representan inteligencia del sistema. La KV cache todavía no está conectada al grafo de un modelo ni a la interfaz de generación. Siguen pendientes el decoder completo, loader ORX de tensores, pesos entrenados y evaluación de calidad.
 
 Consulta la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [roadmap](ROADMAP.md).
 
