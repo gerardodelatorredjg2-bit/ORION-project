@@ -109,12 +109,23 @@ ORMF v1 valida metadatos estructurales; no define un grafo neuronal ni demuestra
 
 ## 0.0.1.8 — Tokenizador reproducible y multilingüe
 
-- [ ] Elegir tokenización después de comparar BPE byte-level y Unigram en español e inglés.
-- [ ] Documentar normalización Unicode y conservación de acentos, emojis y código.
-- [ ] Implementar encode/decode deterministas sin depender de servicios.
-- [ ] Definir formato versionado del vocabulario y tokens especiales.
-- [ ] Probar round-trip UTF-8, texto mixto, signos, secuencias largas y entradas adversarias.
-- [ ] Publicar procedencia, licencia y hash del vocabulario.
+- [x] Elegir byte-level BPE como primera referencia determinista con cobertura completa de bytes UTF-8.
+- [x] Definir normalización de identidad para conservar bytes, acentos, emojis, símbolos y código.
+- [x] Implementar encode/decode con buffers del llamador y BpeScratch reutilizable.
+- [x] Definir OTK v1 y OTV v1, versiones, tabla de merges, vocabulario y tokens especiales.
+- [x] Validar vocabulario base de 256 bytes, offsets contiguos y reconstrucción de cada merge.
+- [x] Validar orden/prioridad de merges, IDs, campos reservados y spelling de tokens especiales.
+- [x] Implementar entrenador byte-BPE offline con desempate determinista y límites entre documentos.
+- [x] Implementar serialización de OTK/OTV y pruebas de recarga/round-trip.
+- [x] Reservar los spellings de control para que el texto ordinario no pueda producir IDs BOS/EOS por accidente.
+- [x] Integrar orion-inspect con validación de OTK/OTV y checksums de los tres bloques de metadatos.
+- [x] Añadir benchmark aislado de encode y publicar tokens/byte junto al throughput.
+- [ ] Comparar BPE byte-level con Unigram sobre corpus español/inglés con licencia clara.
+- [ ] Medir memoria máxima real del scratch y optimizar sus bytes por token.
+- [ ] Crear corpus de entrenamiento multilingüe con deduplicación, mezcla y procedencia verificable.
+- [ ] Publicar un vocabulario de producción solo después de medir cobertura y eficiencia en tareas reales.
+
+El entrenador incluido es una herramienta experimental offline para pruebas y corpus pequeños; no es un pipeline de producción ni un entrenador de pesos neuronales. OTK/OTV es un formato propio y no importa directamente tokenizer.json o SentencePiece protobuf.
 
 ## 0.0.1.9 — Bucle de ejecución y generación
 
