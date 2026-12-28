@@ -6,6 +6,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
+use orion_runtime::simd::selected_backend;
 use orion_runtime::ops::{
     argmax_f32, embedding_lookup_f32, residual_add_in_place, rms_norm_f32, silu_mul_in_place,
     softmax_in_place, MathError,
@@ -61,6 +62,7 @@ fn main() -> Result<(), MathError> {
         residual_add_in_place(black_box(&mut residual), black_box(&residual_source))?;
     }
     report("ResidualAdd", ELEMENTS, ITERATIONS, start.elapsed());
+    println!("ResidualAdd backend: {:?}", selected_backend());
 
     const VOCABULARY: usize = 4_096;
     const EMBEDDING: usize = 256;
