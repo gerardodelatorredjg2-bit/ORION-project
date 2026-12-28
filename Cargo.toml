@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/orx-format",
     "crates/orion-runtime",
+    "crates/orion-cli",
 ]
 
 [workspace.package]
