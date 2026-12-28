@@ -97,6 +97,21 @@ La memoria de pesos de esta referencia es `4 × parameter_count` bytes, antes de
 El estado de posición se reinicia por sesión. Si el prompt supera C tokens, la ejecución devuelve error antes de modificar el estado. La política de sliding-window queda fuera de v1.
 
 
+## Ejecución incremental de una capa
+
+La referencia implementa decoder_layer_forward para un token y una capa. El orden es:
+
+1. Copiar hidden al buffer residual proporcionado por el llamador.
+2. RMSNorm pre-atención y proyecciones Q, K, V F32 row-major.
+3. Aplicar RoPE a Q y K en la posición absoluta del token.
+4. Escribir K/V en la capa correspondiente de la KV cache y obtener su vista de prefijo.
+5. Ejecutar GQA causal incremental sobre ese prefijo.
+6. Proyectar O y sumar el residual.
+7. Aplicar RMSNorm pre-MLP, proyectar Gate/Up, calcular SiLU(Gate)×Up, proyectar Down y sumar el segundo residual.
+8. Si se trata de la última capa, confirmar la posición KV después de completar el paso 7.
+
+El hidden visible para la siguiente capa se actualiza solo si todos los kernels de la capa actual terminan correctamente. Si se produce un error después de escribir K/V, el token queda pendiente y el llamador debe descartar esa escritura antes de reintentar. La última capa llama commit_token únicamente después del forward completo. Los buffers scratch son explícitos; no se asignan dentro de decoder_layer_forward.
+
 ### Contrato de la KV cache incremental
 
 La implementación de referencia almacena dos buffers F32 prestados por el llamador, cada uno de tamaño exacto L × C × Nkv × D. Su layout físico es [layer, max_context, kv_heads, head_dim]. No reserva, amplía ni limpia los buffers.
@@ -121,4 +136,4 @@ Los tensores desconocidos con IDs reservados de extensión se rechazan en esta r
 
 ## Fuera de alcance
 
-Esta especificación no contiene todavía una implementación completa de RoPE, GQA, KV cache, el grafo del decoder, cargador ORX de tensores ni entrenamiento. Tampoco define que un checkpoint generado artificialmente sea una IA útil. La siguiente fase de código debe implementar estas piezas, generar un fixture determinista ORX y conectar la clase resultante a `AutoregressiveModel`; solo después se puede medir TTFT, tokens/s y RSS de inferencia real.
+Esta especificación contiene primitivas de RoPE/GQA, KV cache fija y el forward incremental de una capa. Todavía no contiene el wrapper completo AutoregressiveModel para toda la pila, embedding inicial, RMSNorm final, cabeza LM, cargador ORX de tensores ni entrenamiento. Tampoco define que un checkpoint generado artificialmente sea una IA útil. La siguiente fase de código debe implementar estas piezas, generar un fixture determinista ORX y conectar la clase resultante a `AutoregressiveModel`; solo después se puede medir TTFT, tokens/s y RSS de inferencia real.
