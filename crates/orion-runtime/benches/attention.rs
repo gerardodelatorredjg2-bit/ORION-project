@@ -59,10 +59,15 @@ fn main() -> Result<(), AttentionError> {
     black_box(&output);
 
     println!("ORION RoPE + incremental GQA microbenchmark");
-    println!("query_heads={QUERY_HEADS}, kv_heads={KV_HEADS}, head_dim={HEAD_DIM}, context={CONTEXT}");
+    println!(
+        "query_heads={QUERY_HEADS}, kv_heads={KV_HEADS}, head_dim={HEAD_DIM}, context={CONTEXT}"
+    );
     println!("iterations={ITERATIONS}");
     println!("RoPE: {rope_elapsed:?}");
-    println!("GQA: {attention_elapsed:?}, tokens/s={:.0}", ITERATIONS as f64 / attention_elapsed.as_secs_f64());
+    println!(
+        "GQA: {attention_elapsed:?}, tokens/s={:.0}",
+        ITERATIONS as f64 / attention_elapsed.as_secs_f64()
+    );
     println!("note: primitive-only benchmark; excludes projections, KV writes, MLP, tokenizer and model loading");
 
     Ok(())
