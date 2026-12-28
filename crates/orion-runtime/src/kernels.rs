@@ -169,7 +169,9 @@ mod tests {
                 )
                 .expect("packed matvec");
 
-                for row in 0..rows {
+                for (row, (expected_value, &scale)) in
+                    expected.iter_mut().zip(&scales).enumerate()
+                {
                     let start = row * columns;
                     let end = start + columns;
                     let sum = weights[start..end]
@@ -178,7 +180,7 @@ mod tests {
                         .fold(0.0_f32, |acc, (&weight, &activation)| {
                             acc + f32::from(weight) * activation
                         });
-                    expected[row] = sum * scales[row];
+                    *expected_value = sum * scale;
                 }
 
                 for (actual_value, expected_value) in actual.iter().zip(&expected) {
