@@ -1,18 +1,18 @@
 # ORX — especificación de contenedor 0.0.1
 
-Estado: **borrador experimental**. Puede cambiar en revisiones 0.0.1.x. No es todavía un formato estable ni se garantiza compatibilidad hacia atrás.
+Estado: **borrador experimental**. El formato de contenedor se mantiene en 0.0.1 durante la revisión del proyecto ORION 0.0.1.1. No es todavía un formato estable y no se garantiza compatibilidad hacia atrás.
 
 ## 1. Objetivos
 
 ORX es un contenedor binario para modelos locales. El diseño prioriza:
 
-- lectura incremental;
-- acceso a bloques sin cargar el archivo completo;
+- lectura y validación incremental;
+- acceso a bloques sin copiar las matrices de pesos;
 - alineación explícita;
 - tamaños y offsets verificables;
 - metadatos extensibles;
 - cuantización compacta;
-- implementación posible sin dependencias externas.
+- parser de referencia sin dependencias de terceros.
 
 ORX es un contenedor. No define por sí solo una arquitectura neuronal ni garantiza calidad o velocidad.
 
@@ -24,6 +24,7 @@ ORX es un contenedor. No define por sí solo una arquitectura neuronal ni garant
 - Los campos reservados deben escribirse como cero y rechazarse si no son cero en esta revisión.
 - Los lectores deben comprobar overflow antes de sumar o multiplicar tamaños.
 - El lector no debe reservar memoria usando tamaños de archivo no validados.
+- Los bytes del bloque se mantienen prestados del archivo de entrada; el parser no copia sus contenidos.
 
 ## 3. Encabezado fijo
 
@@ -43,9 +44,11 @@ El encabezado ocupa 64 bytes.
 | 32 | 8 | file_size | Tamaño declarado del archivo |
 | 40 | 24 | reserved | Debe ser cero |
 
-Un lector debe validar magic, tamaño mínimo, campos reservados, versión soportada y que el tamaño declarado sea coherente con el tamaño real del archivo.
+El parser 0.0.1.1 admite versiones de formato con major=0, minor=0 y patch entre 0 y 1. Una versión mayor, minor no reconocido o patch futuro se rechaza.
 
-Cuando directory_count es mayor que cero, el rango completo de la tabla debe quedar dentro del archivo y comenzar después del encabezado. El producto directory_count * directory_entry_size y la suma con directory_offset deben comprobarse sin overflow.
+Un lector debe validar magic, tamaño mínimo, campos reservados, flags, versión soportada y que el tamaño declarado sea idéntico al tamaño real.
+
+Cuando directory_count es mayor que cero, el rango completo de la tabla debe quedar dentro del archivo y comenzar después del encabezado, con alineación de 8 bytes. El producto directory_count * directory_entry_size y la suma con directory_offset deben comprobarse sin overflow.
 
 ## 4. Entrada del directorio
 
@@ -56,18 +59,20 @@ Cada entrada tiene 72 bytes como mínimo. Las entradas de 0.0.1 usan exactamente
 | 0 | 2 | block_kind | Tipo de bloque |
 | 2 | 1 | codec | Codificación de almacenamiento |
 | 3 | 1 | quantization | Representación numérica |
-| 4 | 4 | flags | Flags de bloque |
+| 4 | 4 | flags | Flags de bloque; cero en 0.0.1 |
 | 8 | 8 | offset | Inicio de los datos |
 | 16 | 8 | stored_length | Bytes almacenados |
-| 24 | 8 | unpacked_length | Bytes después de decodificar |
+| 24 | 8 | unpacked_length | Longitud lógica tras decodificar |
 | 32 | 4 | alignment | Alineación requerida, potencia de dos |
 | 36 | 2 | checksum_kind | Algoritmo de checksum |
 | 38 | 2 | reserved | Debe ser cero |
 | 40 | 32 | checksum | SHA-256 o ceros según checksum_kind |
 
-Un lector 0.0.1 puede aceptar tamaños de entrada mayores o iguales a 72 para permitir futuras extensiones, pero debe interpretar solo los primeros 72 bytes.
+En codec RAW, unpacked_length se mide en bytes. En TERNARY5, unpacked_length es el número de valores ternarios, cada uno expandido a un i8.
 
-Los bloques deben estar alineados, estar completamente dentro del archivo y no solaparse con el encabezado, el directorio ni otros bloques.
+Un lector puede aceptar entradas mayores o iguales a 72 para permitir futuras extensiones, pero en esta revisión solo interpreta los primeros 72 bytes.
+
+Los bloques deben estar alineados, estar completamente dentro del archivo y no solaparse con el encabezado, el directorio ni otros bloques. Los bloques vacíos no están permitidos en 0.0.1.
 
 ## 5. Tipos iniciales de bloque
 
@@ -80,17 +85,17 @@ Los bloques deben estar alineados, estar completamente dentro del archivo y no s
 | 0x0005 | MODEL_STATE | Estado inicial o parámetros auxiliares |
 | 0x7FFF | EXTENSION | Bloque de extensión experimental |
 
-Un modelo ORX válido debe contener exactamente un MANIFEST. Las reglas completas de campos del manifiesto se definirán en una revisión posterior.
+Un contenedor de modelo válido debe contener exactamente un MANIFEST. El parser 0.0.1.1 verifica su presencia y unicidad, pero todavía no valida el esquema interno del manifiesto. Ese esquema se definirá antes de producir modelos ORX entrenados.
 
 ## 6. Codificaciones iniciales
 
 ### Codec 0 — RAW
 
-Los bytes del bloque se almacenan tal cual.
+Los bytes del bloque se almacenan tal cual. stored_length debe ser igual a unpacked_length.
 
 ### Codec 1 — TERNARY5
 
-Empaqueta cinco pesos ternarios en un byte.
+Empaqueta cinco pesos ternarios en un byte. En 0.0.1.1 se permite únicamente para bloques TENSOR_DATA y requiere quantization=1, que representa pesos ternarios expandidos como i8.
 
 Cada peso pertenece al conjunto {-1, 0, +1} y se transforma a un dígito:
 
@@ -104,41 +109,60 @@ code = d0 + 3*d1 + 9*d2 + 27*d3 + 81*d4
 
 Los códigos de 0 a 242 son válidos. Los códigos de 243 a 255 están reservados y deben rechazarse.
 
-El último grupo incompleto se describe en el manifiesto y se completa con el valor neutro 0. Las escalas por bloque o canal se almacenan en metadatos aparte; no están incluidas en los 1,6 bits/peso.
+El último grupo incompleto se rellena con el valor neutro 0 (dígito 1). El decodificador valida también que ese relleno sea neutro. El tamaño almacenado es ceil(unpacked_length / 5).
 
-Este codec define almacenamiento, no el kernel matemático. Un runtime puede decodificar a un buffer temporal o implementar operaciones ternarias fusionadas.
+Las escalas por bloque o canal se almacenan en metadatos aparte; no están incluidas en los 1,6 bits/peso. TERNARY5 define almacenamiento, no el kernel matemático: decodificar a i8 es una ruta de referencia, no necesariamente la ruta rápida de inferencia.
 
 ## 7. Checksum
 
 - 0: sin checksum; el campo checksum debe estar a cero.
 - 1: SHA-256 de los bytes almacenados del bloque.
 
-El checksum permite detectar corrupción accidental o cambios en el archivo. No autentica al autor ni sustituye firmas digitales.
+El parser de referencia verifica SHA-256 en 0.0.1.1 sin dependencias externas y sin copiar el bloque. El checksum detecta corrupción accidental o cambios en el archivo; no autentica al autor ni sustituye firmas digitales.
 
-## 8. Reglas de validación obligatorias
+## 8. Límites del parser de referencia
+
+Los valores predeterminados de ParseLimits en 0.0.1.1 son:
+
+| Límite | Valor |
+|---|---:|
+| Archivo | 8 GiB |
+| Entradas de directorio | 65 536 |
+| Bloque almacenado | 4 GiB |
+| Bloque expandido | 8 GiB |
+| Suma expandida | 16 GiB |
+
+Los consumidores pueden establecer límites menores. Los límites son protecciones de parsing, no una promesa de que el hardware tenga memoria suficiente para ejecutar el modelo.
+
+El parser crea una lista de entradas y una lista temporal de rangos para detectar solapamientos. Los bytes de los bloques no se copian. Las asignaciones de metadatos se hacen después de comprobar el límite de entradas.
+
+## 9. Validación obligatoria
 
 Un lector seguro debe:
 
 1. validar longitud antes de leer cualquier campo;
-2. comprobar el magic;
-3. rechazar versiones mayores no soportadas;
-4. comprobar campos reservados;
-5. comprobar multiplicaciones y sumas con operaciones checked;
-6. verificar que la tabla completa está dentro del archivo;
-7. comprobar alineación y límites de cada bloque;
-8. rechazar solapamientos;
+2. comprobar el magic y la versión;
+3. comprobar campos reservados y flags;
+4. comprobar multiplicaciones y sumas con operaciones checked;
+5. verificar que la tabla completa está dentro del archivo;
+6. comprobar alineación y límites de cada bloque;
+7. rechazar solapamientos;
+8. requerir exactamente un MANIFEST;
 9. validar el checksum cuando exista;
-10. no asignar memoria a partir de longitudes sin límites configurables.
+10. aplicar límites configurables antes de reservar memoria;
+11. validar las longitudes según el codec;
+12. rechazar codecs y códigos no soportados.
 
-## 9. Lo que queda fuera de 0.0.1
+## 10. Fuera de alcance
 
 - esquema completo del manifiesto;
 - catálogo formal de tipos de tensor y formas;
-- firmas y autenticidad de modelos;
+- autenticación mediante firma;
 - compresión general;
 - indexación de grandes vocabularios;
-- lectura memory-mapped;
-- decodificación SIMD;
+- lectura desde streams y archivos sin cargar el contenedor completo;
+- memory mapping;
+- kernels SIMD para TERNARY5;
 - compatibilidad estable entre versiones.
 
-Estos puntos se implementarán solo después de pruebas y benchmarks.
+Estos puntos se implementarán después de pruebas y benchmarks.
