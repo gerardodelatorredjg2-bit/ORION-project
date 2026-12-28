@@ -13,3 +13,15 @@ Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la
 - Especificación ORX y roadmap actualizados.
 
 La revisión no contiene todavía un modelo neuronal, un tokenizer ni generación de texto.
+
+## ORION 0.0.1.2
+
+- Añadido OrxReader basado en Read + Seek.
+- Apertura de encabezado y directorio sin cargar el archivo completo.
+- Lectura de un bloque en un buffer reutilizable del llamador.
+- Verificación SHA-256 diferida al leer cada bloque.
+- Límites predeterminados de bloque reducidos para dispositivos pequeños.
+- Integración del lector por bloques en el runtime.
+- Documentación de límites y métricas de lectura.
+
+La revisión aún no contiene un esquema interno definitivo de MANIFEST, tokenizer ni un modelo neuronal ejecutable.
