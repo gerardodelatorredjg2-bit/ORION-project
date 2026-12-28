@@ -1,0 +1,10 @@
+[package]
+name = "orion-model"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Reference CPU decoder architecture for the ORION inference engine"
+
+[dependencies]
+orion-runtime = { path = "../orion-runtime" }
+orx-format = { path = "../orx-format" }
