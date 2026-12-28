@@ -47,10 +47,12 @@ fn main() -> Result<(), AttentionError> {
             black_box(&query),
             black_box(&keys),
             black_box(&values),
-            QUERY_HEADS,
-            KV_HEADS,
-            HEAD_DIM,
-            CONTEXT,
+            GqaConfig {
+                query_heads: QUERY_HEADS,
+                kv_heads: KV_HEADS,
+                head_dim: HEAD_DIM,
+                context_len: CONTEXT,
+            },
             black_box(&mut scores),
             black_box(&mut output),
         )?;
