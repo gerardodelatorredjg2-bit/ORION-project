@@ -40,20 +40,23 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [ ] Medir RSS y asignaciones en dispositivos ARM de poca memoria.
 - [ ] Añadir herramienta CLI para inspeccionar archivos ORX.
 
-## 0.0.1.3 — Núcleo matemático
+## 0.0.1.3 — Núcleo matemático escalar
 
-- [ ] Implementar kernels de referencia para operaciones vectoriales.
-- [ ] Medir coste de decodificación TERNARY5 frente a codecs alternativos.
-- [ ] Evaluar kernels ternarios fusionados que eviten expandir a i8.
-- [ ] Añadir rutas SIMD opcionales con pruebas de equivalencia.
-- [ ] Crear benchmarks de CPU ARM y x86.
+- [x] Crear tabla compacta de decodificación TERNARY5.
+- [x] Implementar kernel TERNARY5 matriz-vector sin expandir pesos.
+- [x] Escribir el resultado en buffer del llamador sin asignaciones.
+- [x] Añadir pruebas de dimensiones, padding y resultados matemáticos.
+- [x] Añadir benchmark contra una referencia i8.
+- [ ] Medir el benchmark en ARM y x86 físicos.
+- [ ] Implementar kernels SIMD NEON y x86 con equivalencia numérica.
 
 ## 0.0.2 — Primer prototipo neuronal
 
+- [ ] Definir y validar el esquema interno del MANIFEST.
 - [ ] Elegir arquitectura experimental con benchmarks comparativos.
 - [ ] Definir tokenizer multilingüe.
 - [ ] Construir el primer modelo pequeño de prueba.
-- [ ] Añadir bucle de generación básico.
+- [ ] Añadir capas y operaciones necesarias para el bucle de generación.
 - [ ] Publicar métricas completas de memoria, velocidad y calidad.
 
 ## Después del prototipo
