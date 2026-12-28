@@ -287,9 +287,7 @@ impl<'a> ModelManifest<'a> {
         let mut computed_parameter_count = 0_u64;
 
         for index in 0..manifest.tensor_count as usize {
-            let tensor = manifest
-                .tensor(index)
-                .ok_or(ManifestError::InvalidManifestLength)?;
+            let tensor = manifest.tensor_at(index)?;
 
             if tensor.tensor_id == 0 || tensor.tensor_id <= previous_tensor_id {
                 return Err(ManifestError::TensorIdsNotCanonical);
@@ -347,13 +345,24 @@ impl<'a> ModelManifest<'a> {
 
     /// Obtiene un descriptor por su posición canónica.
     pub fn tensor(&self, index: usize) -> Option<TensorDescriptor> {
+        self.tensor_at(index).ok()
+    }
+
+    fn tensor_at(&self, index: usize) -> Result<TensorDescriptor, ManifestError> {
         if index >= self.tensor_count as usize {
-            return None;
+            return Err(ManifestError::InvalidManifestLength);
         }
-        let start = index.checked_mul(TENSOR_DESCRIPTOR_LEN)?;
-        let end = start.checked_add(TENSOR_DESCRIPTOR_LEN)?;
-        let record = self.tensor_records.get(start..end)?;
-        parse_tensor_descriptor(record).ok()
+        let start = index
+            .checked_mul(TENSOR_DESCRIPTOR_LEN)
+            .ok_or(ManifestError::InvalidManifestLength)?;
+        let end = start
+            .checked_add(TENSOR_DESCRIPTOR_LEN)
+            .ok_or(ManifestError::InvalidManifestLength)?;
+        let record = self
+            .tensor_records
+            .get(start..end)
+            .ok_or(ManifestError::InvalidManifestLength)?;
+        parse_tensor_descriptor(record)
     }
 
     /// Busca un tensor por ID mediante búsqueda binaria.
@@ -363,7 +372,7 @@ impl<'a> ModelManifest<'a> {
 
         while low < high {
             let middle = low + (high - low) / 2;
-            let tensor = self.tensor(middle)?;
+            let tensor = self.tensor_at(middle).ok()?;
             match tensor.tensor_id.cmp(&tensor_id) {
                 core::cmp::Ordering::Less => low = middle + 1,
                 core::cmp::Ordering::Greater => high = middle,
