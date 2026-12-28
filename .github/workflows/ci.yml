@@ -31,6 +31,14 @@ jobs:
       - name: Run tests
         run: cargo test --workspace
 
+      - name: Show benchmark environment
+        run: |
+          uname -a
+          rustc --version --verbose
+          if command -v lscpu >/dev/null 2>&1; then
+            lscpu
+          fi
+
       - name: Run ORX codec smoke benchmark
         run: cargo bench -p orx-format --bench ternary5
 
