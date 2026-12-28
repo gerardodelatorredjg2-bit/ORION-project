@@ -18,6 +18,11 @@ pub struct MemoryBudget {
     pub workspace_reserve_bytes: u64,
 }
 
+/// Valida el encabezado ORX antes de que el runtime reserve memoria o cargue bloques.
+pub fn parse_orx_header(bytes: &[u8]) -> Result<orx_format::Header, orx_format::ParseError> {
+    orx_format::Header::parse(bytes)
+}
+
 /// Error al calcular un presupuesto de memoria.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BudgetError {
