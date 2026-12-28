@@ -4,7 +4,7 @@
 
 Construir un modelo generalista pequeño que pueda ejecutarse en dispositivos de recursos limitados. El escenario mínimo de investigación es un equipo con 2 GiB de RAM física.
 
-Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1 ya pueda ejecutar un modelo en ese hardware.
+Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1.1 ya pueda ejecutar un modelo neuronal en ese hardware.
 
 ## Reglas
 
@@ -15,6 +15,7 @@ Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1 
 - Separar resultados de arranque en frío y ejecución con el modelo ya cargado.
 - Publicar tanto calidad como velocidad: un modelo rápido que responde mal no es una mejora.
 - Comparar modelos en el mismo dispositivo, con el mismo conjunto de pruebas y configuración equivalente.
+- Los microbenchmarks de codificación no se deben presentar como velocidad de inferencia.
 
 ## Métricas obligatorias
 
@@ -29,6 +30,8 @@ Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1 
 | Tokens/s | Velocidad de generación |
 | Calidad | Resultados en un conjunto de evaluación publicado |
 | Arranque | Tiempo desde apertura hasta primera respuesta |
+| Lectura ORX | Tiempo, RSS y asignaciones al validar el contenedor |
+| Codec | Pesos/s y bytes/s para encode/decode |
 
 ## Presupuesto
 
@@ -38,7 +41,7 @@ Los límites de pesos, contexto, estado y buffers se calcularán por separado. C
 
 ## Cuantización ternaria
 
-Para los valores {-1, 0, +1}, ORX propone un empaquetado experimental de cinco valores ternarios por byte:
+Para los valores {-1, 0, +1}, ORX utiliza un empaquetado experimental de cinco valores ternarios por byte:
 
 - Cada valor se transforma a un dígito {0, 1, 2}.
 - Los cinco dígitos se empaquetan como un entero en base 3.
@@ -47,14 +50,22 @@ Para los valores {-1, 0, +1}, ORX propone un empaquetado experimental de cinco v
 
 El límite teórico de entropía de una fuente ternaria equiprobable es log2(3), aproximadamente 1,585 bits por símbolo. El empaquetado fijo de ORX no alcanza exactamente ese límite; prioriza decodificación sencilla y coste predecible.
 
-La reducción de almacenamiento puede aumentar el coste de decodificación. Por eso se medirán también instrucciones por peso, ancho de banda y tokens/s.
+El codec de referencia ya está implementado. Escribe en buffers del llamador y no realiza asignaciones internas. La reducción de almacenamiento puede aumentar el coste de decodificación; por eso se medirán también instrucciones por peso, ancho de banda y tokens/s.
+
+Ejecuta el microbenchmark con:
+
+~~~bash
+cargo bench -p orx-format --bench ternary5
+~~~
+
+Este benchmark mide el codec TERNARY5 sobre buffers de prueba. No mide una inferencia neuronal ni demuestra que el formato sea más rápido que otros.
 
 ## Publicación de benchmarks
 
 Cada resultado debe incluir:
 
 1. commit del código;
-2. hash del modelo;
+2. hash del modelo o dataset;
 3. dispositivo y sistema operativo;
 4. configuración de hilos y contexto;
 5. comando exacto;
