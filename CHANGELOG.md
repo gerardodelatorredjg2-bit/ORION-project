@@ -25,3 +25,14 @@ La revisión no contiene todavía un modelo neuronal, un tokenizer ni generació
 - Documentación de límites y métricas de lectura.
 
 La revisión aún no contiene un esquema interno definitivo de MANIFEST, tokenizer ni un modelo neuronal ejecutable.
+
+## ORION 0.0.1.3
+
+- Tabla constante de decodificación TERNARY5 de 1 215 bytes.
+- Kernel escalar TERNARY5 matriz-vector sin expansión completa de pesos.
+- Buffers de activación, escala y salida proporcionados por el llamador.
+- Pruebas de filas completas, filas parciales, dimensiones y resultado matemático.
+- Benchmark comparativo entre la ruta empaquetada y una referencia i8.
+- Documentación del diseño y límites del kernel.
+
+No incluye todavía SIMD, paralelismo, grafo neuronal, tokenizer ni generación de tokens.
