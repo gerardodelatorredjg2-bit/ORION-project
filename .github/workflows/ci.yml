@@ -61,3 +61,6 @@ jobs:
 
       - name: Run ORION dense linear smoke benchmark
         run: cargo bench -p orion-runtime --bench linear
+
+      - name: Run ORION attention smoke benchmark
+        run: cargo bench -p orion-runtime --bench attention
