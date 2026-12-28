@@ -189,8 +189,8 @@ impl Header {
         if self.directory_count == 0 {
             return None;
         }
-        let length = u64::from(self.directory_count)
-            .checked_mul(u64::from(self.directory_entry_size))?;
+        let length =
+            u64::from(self.directory_count).checked_mul(u64::from(self.directory_entry_size))?;
         let end = self.directory_offset.checked_add(length)?;
         Some((self.directory_offset, end))
     }
