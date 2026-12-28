@@ -1,9 +1,12 @@
-//! Primitivas iniciales del runtime ORION.
+//! Primitivas y kernels de ejecución del runtime ORION.
 //!
-//! Este crate todavía no ejecuta redes neuronales. Su primera responsabilidad
-//! es hacer explícitos los límites de memoria antes de cargar un modelo.
+//! El runtime consume contenedores ORX, aplica presupuestos de memoria y
+//! ejecuta operaciones matemáticas propias. Todavía no incluye un grafo neuronal
+//! completo ni un bucle de generación de tokens.
 
 #![forbid(unsafe_code)]
+
+pub mod kernels;
 
 /// Presupuesto de memoria configurable para una ejecución.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
