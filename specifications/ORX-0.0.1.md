@@ -85,7 +85,7 @@ Los bloques deben estar alineados, estar completamente dentro del archivo y no s
 | 0x0005 | MODEL_STATE | Estado inicial o parámetros auxiliares |
 | 0x7FFF | EXTENSION | Bloque de extensión experimental |
 
-Un contenedor de modelo válido debe contener exactamente un MANIFEST. El parser 0.0.1.1 verifica su presencia y unicidad, pero todavía no valida el esquema interno del manifiesto. Ese esquema se definirá antes de producir modelos ORX entrenados.
+Un contenedor de modelo válido debe contener exactamente un MANIFEST. El parser orx-format verifica su presencia y unicidad y valida la estructura ORX. El runtime valida el esquema interno ORMF v1 descrito en specifications/ORION-MANIFEST-1.md y comprueba sus referencias al directorio.
 
 ## 6. Codificaciones iniciales
 
@@ -169,8 +169,8 @@ Un lector seguro debe:
 
 ## 10. Fuera de alcance
 
-- esquema completo del manifiesto;
-- catálogo formal de tipos de tensor y formas;
+- grafo de ejecución y semántica de arquitectura;
+- catálogo semántico completo de nombres e IDs de tensor por arquitectura;
 - autenticación mediante firma;
 - compresión general;
 - indexación de grandes vocabularios;
@@ -179,4 +179,4 @@ Un lector seguro debe:
 - kernels SIMD para TERNARY5;
 - compatibilidad estable entre versiones.
 
-Estos puntos se implementarán después de pruebas y benchmarks.
+Estos puntos se implementarán después de pruebas y benchmarks. ORMF v1 define los metadatos estructurales básicos, pero no constituye todavía una arquitectura de modelo completa.
