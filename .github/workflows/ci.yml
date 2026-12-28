@@ -64,3 +64,6 @@ jobs:
 
       - name: Run ORION attention smoke benchmark
         run: cargo bench -p orion-runtime --bench attention
+
+      - name: Run ORION fixed KV cache smoke benchmark
+        run: cargo bench -p orion-runtime --bench kv_cache
