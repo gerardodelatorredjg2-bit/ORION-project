@@ -2,6 +2,20 @@
 
 Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la versión del proyecto ORION y las versiones Cargo de cada crate son independientes.
 
+## ORION 0.0.1.8
+
+- Crate orion-tokenizer sin dependencias externas.
+- Tokenizador byte-level BPE con fallback de todos los 256 bytes e identidad UTF-8.
+- Parser de bloques OTK v1 y OTV v1 con validación estricta de IDs, offsets y fusiones.
+- Encode/decode sobre buffers del llamador y scratch preasignado para evitar crecimiento en inferencia.
+- Entrenador byte-BPE offline, determinista y con desempate por IDs.
+- Serialización de bloques del tokenizador y vocabulario.
+- Protección para que el texto del usuario no genere IDs de tokens de control automáticamente.
+- orion-inspect valida ahora MANIFEST, TOKENIZER y TOKEN_VOCAB, incluidos sus checksums.
+- Benchmark de codificación BPE y pruebas de round-trip español, símbolos y emojis.
+
+La elección BPE aún es una referencia de ingeniería; falta compararla cuantitativamente con Unigram. No se incluye corpus de producción, modelo neuronal ni generación de texto.
+
 ## ORION 0.0.1.7
 
 - Esquema binario ORMF v1 para metadatos de modelo, dimensiones y descriptores de tensor.
