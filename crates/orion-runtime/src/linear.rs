@@ -1,8 +1,8 @@
 //! Kernel CPU de proyección lineal densa para ORION.
- //!
- //! Los pesos se almacenan row-major como [rows, columns]. La función usa
- //! acumulación f64 para obtener una referencia numéricamente estable y escribe
- //! el resultado en un slice del llamador. No reserva memoria ni usa unsafe.
+//!
+//! Los pesos se almacenan row-major como [rows, columns]. La función usa
+//! acumulación f64 para obtener una referencia numéricamente estable y escribe
+//! el resultado en un slice del llamador. No reserva memoria ni usa unsafe.
 
 #![forbid(unsafe_code)]
 
@@ -118,8 +118,7 @@ mod tests {
         let activations = [1.0_f32, 0.5, -1.0];
         let mut output = [0.0_f32; 2];
 
-        dense_matvec_f32(&weights, 2, 3, &activations, &mut output)
-            .expect("dense matrix-vector");
+        dense_matvec_f32(&weights, 2, 3, &activations, &mut output).expect("dense matrix-vector");
 
         assert_eq!(output, [-1.0, 0.5]);
     }
@@ -131,15 +130,8 @@ mod tests {
         let bias = [0.25_f32, -0.25];
         let mut output = [0.0_f32; 2];
 
-        dense_matvec_f32_with_bias(
-            &weights,
-            2,
-            3,
-            &activations,
-            &bias,
-            &mut output,
-        )
-        .expect("dense matrix-vector with bias");
+        dense_matvec_f32_with_bias(&weights, 2, 3, &activations, &bias, &mut output)
+            .expect("dense matrix-vector with bias");
 
         assert_eq!(output, [-0.75, 0.25]);
     }
@@ -158,13 +150,7 @@ mod tests {
     fn rejects_non_finite_inputs_before_writing_output() {
         let mut output = [17.0_f32, 19.0];
         assert_eq!(
-            dense_matvec_f32(
-                &[1.0, 2.0, f32::NAN, 4.0],
-                2,
-                2,
-                &[1.0, 2.0],
-                &mut output
-            ),
+            dense_matvec_f32(&[1.0, 2.0, f32::NAN, 4.0], 2, 2, &[1.0, 2.0], &mut output),
             Err(LinearError::NonFiniteInput)
         );
         assert_eq!(output, [17.0, 19.0]);
