@@ -217,14 +217,7 @@ mod tests {
     fn ternary_matvec_validates_all_codes_before_writing_output() {
         let mut output = [17.0_f32, 19.0];
         assert_eq!(
-            ternary5_matvec_f32(
-                &[0, 243],
-                2,
-                5,
-                &[1.0; 5],
-                &[1.0; 2],
-                &mut output
-            ),
+            ternary5_matvec_f32(&[0, 243], 2, 5, &[1.0; 5], &[1.0; 2], &mut output),
             Err(Ternary5Error::InvalidCode)
         );
         assert_eq!(output, [17.0, 19.0]);
