@@ -9,18 +9,18 @@ use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Err
 
 /// Multiplica una matriz de pesos TERNARY5 por un vector f32.
 ///
-/// Los pesos se almacenan por filas y cada fila se rellena por separado hasta
-/// un múltiplo de cinco valores. El resultado de cada fila se multiplica por
-/// su escala. La matriz nunca se expande a i8 o f32 y esta función no reserva
-/// memoria.
+/// Los pesos se almacenan como un flujo row-major continuo. Los grupos de cinco
+/// valores pueden cruzar un límite entre filas; no se inserta padding entre
+/// filas. Solo se permite padding neutro al final del tensor completo.
 ///
 /// Formas:
-/// - `packed_weights`: `rows * ceil(columns / 5)` bytes.
-/// - `activations`: `columns` valores f32.
-/// - `scales`: `rows` valores f32.
-/// - `output`: `rows` valores f32.
+/// - packed_weights: ceil(rows * columns / 5) bytes.
+/// - activations: columns valores f32.
+/// - scales: rows valores f32.
+/// - output: rows valores f32.
 ///
-/// Los pesos rellenados que queden fuera de `columns` deben ser cero.
+/// La matriz nunca se expande a i8 o f32 y esta función no reserva memoria.
+/// Los buffers y las escalas pertenecen al llamador.
 pub fn ternary5_matvec_f32(
     packed_weights: &[u8],
     rows: usize,
@@ -36,42 +36,59 @@ pub fn ternary5_matvec_f32(
         return Err(Ternary5Error::InvalidLength);
     }
 
-    let groups_per_row = ternary5_encoded_len(columns).ok_or(Ternary5Error::InvalidLength)?;
-    let expected_bytes = rows
-        .checked_mul(groups_per_row)
+    let total_weights = rows
+        .checked_mul(columns)
         .ok_or(Ternary5Error::InvalidLength)?;
+    let expected_bytes =
+        ternary5_encoded_len(total_weights).ok_or(Ternary5Error::InvalidLength)?;
     if packed_weights.len() != expected_bytes {
         return Err(Ternary5Error::InvalidLength);
     }
 
+    // Valida una sola vez el padding final del tensor, no los límites de fila.
+    let trailing_weights = total_weights % 5;
+    if trailing_weights != 0 {
+        let last_code = *packed_weights
+            .last()
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let decoded = decode_ternary5_group(last_code)?;
+        if decoded[trailing_weights..].iter().any(|weight| *weight != 0) {
+            return Err(Ternary5Error::InvalidPadding);
+        }
+    }
+
     for (row_index, output_value) in output.iter_mut().enumerate() {
         let row_start = row_index
-            .checked_mul(groups_per_row)
+            .checked_mul(columns)
             .ok_or(Ternary5Error::InvalidLength)?;
+        let row_end = row_start
+            .checked_add(columns)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let first_group = row_start / 5;
+        let end_group =
+            ternary5_encoded_len(row_end).ok_or(Ternary5Error::InvalidLength)?;
         let mut sum = 0.0_f32;
 
-        for group_index in 0..groups_per_row {
-            let code_index = row_start
-                .checked_add(group_index)
-                .ok_or(Ternary5Error::InvalidLength)?;
-            let decoded = decode_ternary5_group(packed_weights[code_index])?;
-            let column_start = group_index
+        // Un grupo puede contener pesos de dos filas contiguas. Cada fila consume
+        // solamente el rango global que le corresponde.
+        for group_index in first_group..end_group {
+            let decoded = decode_ternary5_group(packed_weights[group_index])?;
+            let group_start = group_index
                 .checked_mul(5)
                 .ok_or(Ternary5Error::InvalidLength)?;
 
             for (position, weight) in decoded.into_iter().enumerate() {
-                let column = column_start
+                let global_index = group_start
                     .checked_add(position)
                     .ok_or(Ternary5Error::InvalidLength)?;
-                if column < columns {
+                if (row_start..row_end).contains(&global_index) {
+                    let column = global_index - row_start;
                     match weight {
                         -1 => sum -= activations[column],
                         0 => {}
                         1 => sum += activations[column],
                         _ => return Err(Ternary5Error::InvalidCode),
                     }
-                } else if weight != 0 {
-                    return Err(Ternary5Error::InvalidPadding);
                 }
             }
         }
@@ -91,30 +108,30 @@ mod tests {
     fn ternary_matvec_matches_hand_calculated_result() {
         let weights = [-1_i8, 0, 1, 0, -1, 1_i8, 1, 0, -1, 0];
         let mut packed = [0_u8; 2];
-        encode_ternary5(&weights[..5], &mut packed[..1]).expect("encode row one");
-        encode_ternary5(&weights[5..], &mut packed[1..]).expect("encode row two");
+        encode_ternary5(&weights, &mut packed).expect("encode flat matrix");
 
         let activations = [1.0_f32, 2.0, 3.0, 4.0, 5.0];
         let scales = [0.5_f32, 2.0];
         let mut output = [0.0_f32; 2];
 
-        ternary5_matvec_f32(&packed, 2, 5, &activations, &scales, &mut output).expect("matvec");
+        ternary5_matvec_f32(&packed, 2, 5, &activations, &scales, &mut output)
+            .expect("matvec");
 
         assert_eq!(output, [-1.5, -2.0]);
     }
 
     #[test]
-    fn ternary_matvec_handles_partial_rows() {
+    fn ternary_matvec_handles_rows_that_share_a_packed_group() {
         let weights = [-1_i8, 1, 0, 1, -1, 0];
         let mut packed = [0_u8; 2];
-        encode_ternary5(&weights[..3], &mut packed[..1]).expect("encode row one");
-        encode_ternary5(&weights[3..], &mut packed[1..]).expect("encode row two");
+        encode_ternary5(&weights, &mut packed).expect("encode flat matrix");
 
         let activations = [2.0_f32, 3.0, 5.0];
         let scales = [1.0_f32, 0.5];
         let mut output = [0.0_f32; 2];
 
-        ternary5_matvec_f32(&packed, 2, 3, &activations, &scales, &mut output).expect("matvec");
+        ternary5_matvec_f32(&packed, 2, 3, &activations, &scales, &mut output)
+            .expect("matvec");
 
         assert_eq!(output, [1.0, -0.5]);
     }
@@ -144,8 +161,8 @@ mod tests {
     }
 
     #[test]
-    fn ternary_matvec_rejects_non_neutral_row_padding() {
-        // columns=3, one packed byte; code 0 decodes to five -1 weights.
+    fn ternary_matvec_rejects_non_neutral_tensor_padding() {
+        // total_weights=3, one packed byte; code 0 decodes to five -1 weights.
         assert_eq!(
             ternary5_matvec_f32(&[0], 1, 3, &[1.0; 3], &[1.0], &mut [0.0]),
             Err(Ternary5Error::InvalidPadding)
