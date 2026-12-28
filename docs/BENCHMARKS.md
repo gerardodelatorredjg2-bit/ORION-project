@@ -80,3 +80,20 @@ CI registra la arquitectura, el sistema y la versión de Rust antes de ejecutar 
 Estas cifras proceden de microbenchmarks con buffers ya reservados. En el caso de softmax y SiLU×Up se mide también el coste de las operaciones matemáticas no lineales. Embedding lookup informa elementos copiados, no tokens generados. No son comparaciones contra bibliotecas SIMD ni medidas de inferencia completa.
 
 Los resultados pueden variar por carga del runner, frecuencia, caché y compilador. No representan rendimiento en ARM, Android ni equipos con 2 GiB de RAM. Son una primera referencia para futuras implementaciones SIMD.
+
+## Repetición de TERNARY5 en CI — ORION 0.0.1.5
+
+- CI run: 101.
+- Commit validado: 328913d3ddb55e3ef84714bc5d919adb58a4dba9.
+- Host: Linux x86_64, AMD EPYC 9V45, 4 hilos virtualizados bajo Microsoft Hypervisor.
+- Matriz: 512 × 256, 200 iteraciones.
+
+| Métrica | TERNARY5 packed | Referencia i8 |
+|---|---:|---:|
+| Filas por segundo | 6.09 M | 7.73 M |
+| Pesos por segundo | 1.56 B | 1.98 B |
+| Tiempo medido | 16.81 ms | 13.26 ms |
+
+Relación de almacenamiento: 5.0× menos bytes en TERNARY5. Error absoluto máximo: 0.00000000.
+
+La ruta empaquetada alcanzó aproximadamente el 79% de la velocidad de la referencia i8 en este host AMD. El resultado es distinto del runner Intel de la primera línea base; no deben compararse las velocidades absolutas de ambos equipos. Esta repetición confirma el tamaño y exactitud del almacenamiento, pero deja trabajo pendiente para reducir el coste escalar de decodificación.
