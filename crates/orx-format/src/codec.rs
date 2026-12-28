@@ -1,11 +1,11 @@
-//! Codificaciones y kernels compactos de ORX.
+//! Codificaciones compactas de ORX.
 //!
 //! TERNARY5 empaqueta cinco valores {-1, 0, +1} en un byte usando base 3.
-//! Los kernels escriben en buffers del llamador y no realizan asignaciones.
+//! El codec escribe en buffers del llamador y no realiza asignaciones.
 
 #![forbid(unsafe_code)]
 
-/// Errores de codificación y cálculo TERNARY5.
+/// Errores de codificación y decodificación TERNARY5.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ternary5Error {
     /// El tamaño de un buffer no coincide con el tamaño requerido.
@@ -213,6 +213,4 @@ mod tests {
             Err(Ternary5Error::InvalidLength)
         );
     }
-
-
 }
