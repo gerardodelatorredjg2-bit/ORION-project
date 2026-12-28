@@ -2,6 +2,18 @@
 
 Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la versión del proyecto ORION y las versiones Cargo de cada crate son independientes.
 
+## ORION 0.0.1.13
+
+- Añade decoder_layer_forward para procesar un token en un bloque pre-norm.
+- Conecta RMSNorm, proyecciones Q/K/V, RoPE, KV cache, atención GQA, proyección O y residual.
+- Conecta RMSNorm pre-MLP, Gate/Up, SiLU×Up y proyección Down.
+- Acepta pesos row-major y scratch F32/F64 proporcionados por el llamador; no reserva memoria.
+- Conserva hidden sin cambios si el forward falla y deja el token KV pendiente para que el caller lo descarte.
+- Cambia la KV cache a confirmación explícita: la última capa llama commit_token tras completar atención, MLP y residual.
+- Añade pruebas de un bloque de referencia, dos capas encadenadas y fallo por overflow; benchmark sintético en CI.
+
+El forward es una primitiva de ejecución por capa y token, no un modelo completo. No hay todavía embedding, cabeza LM, carga ORX de pesos ni checkpoint conversacional entrenado.
+
 ## ORION 0.0.1.12
 
 - Añade KV cache F32 de capacidad fija sobre buffers K/V proporcionados por el llamador.

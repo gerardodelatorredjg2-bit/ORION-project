@@ -31,6 +31,7 @@ fn main() -> Result<(), KvCacheError> {
                 black_box(view.keys);
                 black_box(view.values);
             }
+            cache.commit_token()?;
         }
         black_box(cache.context_len());
     }

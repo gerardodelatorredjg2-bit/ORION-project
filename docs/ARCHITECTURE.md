@@ -1,6 +1,6 @@
 # Arquitectura ORION
 
-Estado de este documento: propuesta de investigación para ORION 0.0.1.12.
+Estado de este documento: propuesta de investigación para ORION 0.0.1.13.
 
 ## 1. Objetivo de diseño
 
@@ -61,7 +61,7 @@ No se debe prometer que un modelo conoce todos los acontecimientos de una fecha.
 6. Ejecutar el bucle de generación con asignaciones controladas.
 7. Liberar recursos al terminar la sesión.
 
-La implementación de estos pasos se hará gradualmente. En 0.0.1.5 existen un parser, un lector por bloques, codecs TERNARY5, un kernel escalar matriz-vector y operaciones vectoriales básicas separadas en el runtime. El runtime también incluye una arena scratch de capacidad fija, dispatch SIMD AVX2/NEON para suma residual, parser ORMF v1 y un bucle autoregresivo Greedy/TopK/TopP con EOS y cancelación, una proyección densa F32 de referencia y primitivas RoPE y GQA incremental. El crate orion-tokenizer implementa byte-BPE con bloques OTK/OTV, encode/decode y entrenamiento offline experimental. orion-inspect valida ahora MANIFEST, TOKENIZER y TOKEN_VOCAB desde un ORX. ORION Decoder Baseline v1 define un mapa de tensores candidato, pero todavía no hay capas neuronales completas conectadas en un grafo ni pesos entrenados. El bucle de generación se prueba con modelos simulados hasta implementar un modelo autoregresivo concreto.
+La implementación avanza por capas verificables. ORX aporta parser, lector por bloques, checksums y TERNARY5; ORMF valida el manifiesto y el tokenizador OTK/OTV implementa byte-BPE con entrenamiento offline experimental. El runtime incluye operaciones RMSNorm, SiLU×Up, residual y embedding, proyección densa F32, RoPE, GQA incremental, KV cache fija y un forward por token de una capa decoder que conecta proyecciones Q/K/V/O y MLP SwiGLU. También incluye la interfaz autoregresiva común y los samplers Greedy/TopK/TopP. `orion-inspect` valida MANIFEST, TOKENIZER y TOKEN_VOCAB en un ORX. El forward por capa se prueba con pesos sintéticos y no equivale a un modelo completo: faltan embedding de entrada, normalización final, cabeza de vocabulario, recorrido integrado de toda la pila, loader de pesos ORX y checkpoint entrenado.
 
 ## 4. Restricciones de memoria
 
@@ -102,8 +102,10 @@ Ninguna arquitectura será seleccionada solo porque tenga pesos pequeños o una 
 Una arquitectura solo avanza si ofrece una relación calidad/recursos competitiva y reproducible.
 
 
-## Estado de implementación — ORION 0.0.1.12
+## Estado de implementación — ORION 0.0.1.13
 
-El runtime dispone ahora de RoPE intercalado, atención causal GQA para un token de consulta y una KV cache F32 de capacidad fija sobre buffers propiedad del llamador. La caché separa el almacenamiento por capa, exige escrituras en orden, expone el prefijo activo de cada capa y confirma una posición solo al terminar todas las capas.
+El runtime dispone de `decoder_layer_forward`, un forward incremental por token que conecta RMSNorm pre-atención, proyecciones Q/K/V, RoPE, escritura y lectura de KV, GQA causal, proyección O, residual, RMSNorm pre-MLP y SwiGLU Gate/Up/Down. Los pesos F32 y el scratch son buffers del llamador; no se realizan asignaciones en la capa.
 
-Estas primitivas aún no forman un decoder: faltan las proyecciones Q/K/V/O, la conexión con RMSNorm y MLP, el estado de sesión integrado con AutoregressiveModel, el loader de tensores ORX y un checkpoint entrenado. Tampoco se ha medido RSS del proceso completo en un dispositivo de 2 GiB.
+La KV cache confirma el token mediante `commit_token` únicamente después de que la última capa ha completado también MLP y residual. Si una capa falla después de escribir K/V, el llamador puede descartar el token parcial y volver a escribir la misma posición. El hidden visible para la siguiente capa solo cambia tras completar correctamente el forward actual.
+
+Esto es una capa decoder comprobable, no un modelo completo. Faltan embedding inicial, RMSNorm final, cabeza LM, un wrapper que recorra toda la pila dentro de `AutoregressiveModel`, loader ORX de tensores, checkpoint entrenado y evaluación de calidad. No se han medido aún RSS de proceso completo, TTFT o tokens/s en un dispositivo de 2 GiB.

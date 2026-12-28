@@ -185,7 +185,7 @@ Las primitivas de esta revisión calculan atención para un único token contra 
 - [x] Calcular los elementos y bytes de K/V con checked arithmetic.
 - [x] Crear la caché sobre slices del llamador, sin asignación ni crecimiento interno.
 - [x] Almacenar por capa en layout [layer, max_context, kv_heads, head_dim].
-- [x] Exigir escrituras ascendentes por capa y confirmar una posición tras la última capa.
+- [x] Exigir escrituras ascendentes por capa y dejar el token pendiente hasta que el forward de la última capa termina y llama commit_token.
 - [x] Exponer vistas de prefijo K/V compatibles con la primitiva GQA.
 - [x] Validar dimensiones, capacidades, valores finitos y contexto lleno.
 - [x] Añadir reset y descarte de escrituras parciales de un token.
@@ -195,6 +195,24 @@ Las primitivas de esta revisión calculan atención para un único token contra 
 - [ ] Aplicar MemoryBudget al plan total de pesos, KV cache, tokenizer y scratch.
 
 La caché es una primitiva de almacenamiento; todavía no hay decoder completo ni modelo entrenado. context_len solo incluye tokens terminados en todas las capas. Una escritura parcial puede descartarse y reutilizar la posición sin limpiar el buffer.
+
+## 0.0.1.13 — Forward incremental de una capa decoder
+
+- [x] Definir contrato de pesos F32 row-major, configuración y scratch del bloque.
+- [x] Encadenar RMSNorm, proyecciones Q/K/V, RoPE, KV cache y GQA causal.
+- [x] Conectar proyección O, residual, RMSNorm pre-MLP y SwiGLU Gate/Up/Down.
+- [x] Mantener el estado hidden del llamador sin modificar si falla el forward.
+- [x] Confirmar KV solo después de que la última capa termina también su MLP y residual.
+- [x] Permitir descartar un token parcial si cualquier capa falla.
+- [x] Añadir pruebas de un bloque pequeño, dos capas encadenadas y error numérico.
+- [x] Añadir benchmark sintético de una capa y ejecutarlo en CI.
+- [ ] Envolver el recorrido de todas las capas en una implementación AutoregressiveModel.
+- [ ] Implementar embedding inicial, RMSNorm final y cabeza de vocabulario.
+- [ ] Leer los tensores requeridos desde ORX y validar formas/bytes del mapa ORMF.
+- [ ] Conectar el tokenizer OTK/OTV, protocolo de chat y generación completa.
+- [ ] Crear un fixture ORX determinista de extremo a extremo.
+
+La función decoder_layer_forward ejecuta una capa y un token; no carga pesos ni constituye por sí sola un modelo completo. El objetivo 0.0.2 sigue pendiente hasta tener el recorrido completo, un checkpoint y generación offline reproducible.
 
 ## 0.0.2 — Primera edición de modelo ejecutable
 

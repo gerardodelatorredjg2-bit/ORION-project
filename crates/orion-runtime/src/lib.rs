@@ -1,12 +1,13 @@
 //! Primitivas y kernels de ejecución del runtime ORION.
 //!
 //! El runtime consume contenedores ORX, aplica presupuestos de memoria y
-//! ejecuta operaciones matemáticas propias. Todavía no incluye un grafo neuronal
-//! completo ni pesos entrenados.
+//! ejecuta primitivas y un bloque decoder autoregresivo de referencia. Todavía
+//! no incluye un modelo completo, vocabulario entrenado ni pesos conversacionales.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod attention;
+pub mod decoder_layer;
 pub mod generation;
 pub mod kernels;
 pub mod kv_cache;

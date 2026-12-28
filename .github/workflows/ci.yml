@@ -67,3 +67,6 @@ jobs:
 
       - name: Run ORION fixed KV cache smoke benchmark
         run: cargo bench -p orion-runtime --bench kv_cache
+
+      - name: Run ORION decoder layer smoke benchmark
+        run: cargo bench -p orion-runtime --bench decoder_layer

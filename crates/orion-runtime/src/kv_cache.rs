@@ -1,8 +1,9 @@
 //! KV cache de capacidad fija para el decoder ORION.
 //!
-//! El llamador proporciona los buffers contiguos de claves y valores. La caché
-//! confirma una posición solo cuando todas las capas han escrito K y V para
-//! ese token. No reserva memoria, no crece y no limpia datos antiguos al resetear.
+//! El llamador proporciona los buffers contiguos de claves y valores. Cada capa
+//! escribe su K/V en la posición pendiente; commit_token confirma la posición
+//! solo cuando el forward de todas las capas ha terminado. No reserva memoria,
+//! no crece y no limpia datos antiguos al resetear.
 
 #![forbid(unsafe_code)]
 
@@ -17,6 +18,8 @@ pub enum KvCacheError {
     ContextFull,
     /// La capa solicitada no es la siguiente capa pendiente.
     LayerOrder,
+    /// No se han escrito todas las capas del token que se quiere confirmar.
+    IncompleteToken,
     /// Los slices de K o V no tienen exactamente kv_heads * head_dim valores.
     TensorLengthMismatch,
     /// Una clave o valor contiene NaN o infinito.
@@ -82,7 +85,7 @@ pub fn kv_cache_required_bytes(
 /// [layer, max_context, kv_heads, head_dim]. Las escrituras de un nuevo token
 /// deben llegar en orden ascendente de layer_index. Mientras las capas se
 /// procesan, append_layer devuelve una vista que incluye la posición actual.
-/// context_len solo aumenta después de escribir la última capa.
+/// context_len solo aumenta tras un commit_token explícito posterior al forward completo de la última capa.
 ///
 /// Si una inferencia falla a mitad de token, llama a discard_pending_token
 /// antes de reintentar desde la primera capa. Los datos parciales no son visibles
@@ -92,6 +95,8 @@ pub struct KvCache<'a> {
     values: &'a mut [f32],
     layers: usize,
     max_context: usize,
+    kv_heads: usize,
+    head_dim: usize,
     kv_width: usize,
     layer_stride: usize,
     context_len: usize,
@@ -128,6 +133,8 @@ impl<'a> KvCache<'a> {
             values,
             layers,
             max_context,
+            kv_heads,
+            head_dim,
             kv_width,
             layer_stride,
             context_len: 0,
@@ -148,6 +155,16 @@ impl<'a> KvCache<'a> {
     /// Número de capas de la caché.
     pub fn layer_count(&self) -> usize {
         self.layers
+    }
+
+    /// Número de cabezas de clave/valor por capa.
+    pub fn kv_heads(&self) -> usize {
+        self.kv_heads
+    }
+
+    /// Dimensión por cabeza de clave/valor.
+    pub fn head_dim(&self) -> usize {
+        self.head_dim
     }
 
     /// Indica si se ha escrito una o más capas del token actual.
@@ -178,7 +195,8 @@ impl<'a> KvCache<'a> {
     ///
     /// Cada slice debe contener exactamente kv_heads * head_dim valores en
     /// layout [kv_heads, head_dim]. El orden de escritura por token es 0..layers.
-    /// El último append confirma la nueva posición e incrementa context_len.
+    /// Cada append expone el prefijo provisional de la capa. Después de que la
+    /// última capa complete también atención y MLP, commit_token confirma la posición.
     pub fn append_layer(
         &mut self,
         layer_index: usize,
@@ -207,18 +225,9 @@ impl<'a> KvCache<'a> {
         self.keys[token_start..token_end].copy_from_slice(key);
         self.values[token_start..token_end].copy_from_slice(value);
 
-        if layer_index + 1 == self.layers {
-            self.context_len += 1;
-            self.next_layer = 0;
-        } else {
-            self.next_layer += 1;
-        }
+        self.next_layer += 1;
 
-        let visible_context = if self.next_layer == 0 {
-            self.context_len
-        } else {
-            self.context_len + 1
-        };
+        let visible_context = self.context_len + 1;
         let visible_len = visible_context * self.kv_width;
         let prefix_end = layer_base + visible_len;
 
@@ -227,6 +236,20 @@ impl<'a> KvCache<'a> {
             values: &self.values[layer_base..prefix_end],
             context_len: visible_len / self.kv_width,
         })
+    }
+
+    /// Confirma el token actual una vez que todas las capas terminaron su forward.
+    ///
+    /// Debe llamarse después de que la última capa haya completado también su
+    /// atención, MLP y suma residual. Ante cualquier error previo, el llamador
+    /// debe usar discard_pending_token y volver a escribir las capas.
+    pub fn commit_token(&mut self) -> Result<(), KvCacheError> {
+        if self.next_layer != self.layers {
+            return Err(KvCacheError::IncompleteToken);
+        }
+        self.context_len += 1;
+        self.next_layer = 0;
+        Ok(())
     }
 }
 
@@ -268,8 +291,10 @@ mod tests {
             &mut output,
         )
         .expect("attention over cached prefix");
-
         assert_eq!(output, [5.0, 6.0]);
+        assert_eq!(cache.context_len(), 0);
+        cache.commit_token().expect("commit after forward");
+        assert_eq!(cache.context_len(), 1);
     }
 
     #[test]
@@ -291,7 +316,7 @@ mod tests {
     }
 
     #[test]
-    fn appends_layers_and_commits_context_only_after_last_layer() {
+    fn appends_layers_and_commits_only_after_explicit_commit() {
         let mut keys = [0.0_f32; 8];
         let mut values = [0.0_f32; 8];
         let mut cache = KvCache::new(&mut keys, &mut values, 2, 2, 1, 2).expect("cache");
@@ -306,6 +331,7 @@ mod tests {
         }
         assert_eq!(cache.context_len(), 0);
         assert!(cache.has_pending_token());
+        assert_eq!(cache.commit_token(), Err(KvCacheError::IncompleteToken));
 
         {
             let layer1 = cache
@@ -315,6 +341,9 @@ mod tests {
             assert_eq!(layer1.keys, &[3.0, 4.0]);
             assert_eq!(layer1.values, &[30.0, 40.0]);
         }
+        assert_eq!(cache.context_len(), 0);
+        assert!(cache.has_pending_token());
+        cache.commit_token().expect("commit token");
         assert_eq!(cache.context_len(), 1);
         assert!(!cache.has_pending_token());
         assert_eq!(cache.memory_bytes(), 64);
@@ -332,6 +361,7 @@ mod tests {
         cache
             .append_layer(1, &[3.0, 4.0], &[30.0, 40.0])
             .expect("l1 t0");
+        cache.commit_token().expect("commit t0");
         {
             let layer0 = cache
                 .append_layer(0, &[5.0, 6.0], &[50.0, 60.0])
@@ -348,6 +378,7 @@ mod tests {
             assert_eq!(layer1.keys, &[3.0, 4.0, 7.0, 8.0]);
             assert_eq!(layer1.values, &[30.0, 40.0, 70.0, 80.0]);
         }
+        cache.commit_token().expect("commit t1");
         assert_eq!(cache.context_len(), 2);
     }
 
@@ -398,10 +429,11 @@ mod tests {
         assert_eq!(cache.context_len(), 0);
         cache
             .append_layer(0, &[5.0, 6.0], &[50.0, 60.0])
-            .expect("retry");
+            .expect("retry layer 0");
         cache
             .append_layer(1, &[7.0, 8.0], &[70.0, 80.0])
-            .expect("finish");
+            .expect("finish layer 1");
+        cache.commit_token().expect("commit after retry");
         assert_eq!(cache.context_len(), 1);
     }
 
@@ -413,6 +445,8 @@ mod tests {
         cache
             .append_layer(0, &[1.0, 2.0], &[3.0, 4.0])
             .expect("token");
+        assert_eq!(cache.context_len(), 0);
+        cache.commit_token().expect("commit");
         assert_eq!(cache.context_len(), 1);
         cache.reset();
         assert_eq!(cache.context_len(), 0);
@@ -422,6 +456,7 @@ mod tests {
             .expect("new token");
         assert_eq!(view.keys, &[5.0, 6.0]);
         assert_eq!(view.values, &[7.0, 8.0]);
+        cache.commit_token().expect("commit new token");
     }
 
     #[test]
@@ -432,6 +467,7 @@ mod tests {
         cache
             .append_layer(0, &[1.0, 2.0], &[3.0, 4.0])
             .expect("token");
+        cache.commit_token().expect("commit token");
         assert_eq!(
             cache.append_layer(0, &[5.0, 6.0], &[7.0, 8.0]),
             Err(KvCacheError::ContextFull)
