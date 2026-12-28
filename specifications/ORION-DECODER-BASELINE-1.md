@@ -1,0 +1,108 @@
+# ORION Decoder Baseline v1
+
+Estado: **arquitectura candidata de referencia**, no arquitectura final seleccionada ni modelo entrenado.
+
+Identificador ORMF: `ORION_DECODER_V1` (16 bytes ASCII, sin terminador NUL).
+
+## Propósito
+
+Definir un grafo pequeño, determinista y comprobable para tener una referencia ejecutable contra la que comparar arquitecturas recurrentes e híbridas. Se elige un decoder-only Transformer porque sus operaciones y formas son sencillas de auditar y porque permite reutilizar las primitivas actuales de RMSNorm, SiLU×Up, embedding y generación. Esta elección **no afirma** que sea la mejor arquitectura para 2 GiB ni descarta RWKV/Mamba.
+
+## Configuración
+
+El bloque ORMF v1 proporciona:
+
+- `vocabulary_size = V`
+- `hidden_size = H`
+- `layer_count = L`
+- `max_context = C`
+
+La configuración de arquitectura define además:
+
+- `query_heads = Nq`
+- `kv_heads = Nkv`
+- `intermediate_size = I`
+- `rope_theta = 10000.0`
+- `rms_epsilon = 1e-5`
+
+Restricciones obligatorias:
+
+- H > 0, L > 0, C > 0, V > 0, I > 0.
+- H es divisible por Nq.
+- Nq es divisible por Nkv.
+- `head_dim = H / Nq` debe ser par para RoPE.
+- Nkv > 0 y Nkv <= Nq.
+- Las multiplicaciones de dimensiones y bytes deben comprobarse con operaciones checked antes de reservar memoria.
+
+## Grafo por token
+
+Cada bloque aplica, en este orden:
+
+1. RMSNorm pre-atención.
+2. Proyecciones Q, K y V sin bias.
+3. RoPE a Q y K según la posición absoluta del token.
+4. Atención causal con agrupación de cabezas GQA y máximo C tokens.
+5. Proyección de salida y suma residual.
+6. RMSNorm pre-MLP.
+7. Proyecciones Gate y Up; aplicar SiLU(Gate) × Up.
+8. Proyección Down y suma residual.
+
+Después de L bloques:
+
+1. RMSNorm final.
+2. Proyección de vocabulario usando la matriz de embeddings compartida (tied embeddings); no se almacena una segunda matriz LM head.
+
+No hay dropout en inferencia. La máscara causal nunca permite leer posiciones futuras. La primera referencia almacena activaciones y acumulaciones en f32; las variantes cuantizadas serán especificaciones posteriores.
+
+## Mapa de tensores ORMF
+
+Todos los tensores son row-major. La forma se expresa como dimensiones ORMF en el mismo orden indicado. Los bloques de datos v1 de esta referencia usan F32 + RAW + cuantización 0.
+
+| ID | Nombre | Forma | Elementos |
+|---:|---|---|---:|
+| 1 | token_embedding | [V, H] | V × H |
+| 2 | final_norm | [H] | H |
+
+Para cada capa `l` en `0..L`, sea `base = 16 + 16*l`:
+
+| ID | Nombre | Forma |
+|---:|---|---|
+| base+0 | attn_norm | [H] |
+| base+1 | q_proj | [H, H] |
+| base+2 | k_proj | [Nkv × head_dim, H] |
+| base+3 | v_proj | [Nkv × head_dim, H] |
+| base+4 | o_proj | [H, H] |
+| base+5 | ffn_norm | [H] |
+| base+6 | gate_proj | [I, H] |
+| base+7 | up_proj | [I, H] |
+| base+8 | down_proj | [H, I] |
+
+Los IDs restantes del bloque de 16 quedan reservados para extensiones y no se deben reutilizar en v1. El orden de los descriptores en el MANIFEST debe seguir el orden ascendente de tensor_id requerido por ORMF.
+
+## Estado de atención y memoria
+
+La KV cache tiene capacidad fija para C posiciones, L capas, Nkv cabezas KV y dimensión D por cabeza:
+
+`kv_cache_bytes = 2 × L × C × Nkv × D × sizeof(f32)`
+
+La memoria de pesos de esta referencia es `4 × parameter_count` bytes, antes del directorio, tokenizer, scratch y buffers del proceso. Este formato F32 es una referencia de corrección, no la opción de despliegue para dispositivos de 2 GiB. Los perfiles de memoria deben rechazar reservas que excedan el presupuesto, no reducir contexto silenciosamente.
+
+El estado de posición se reinicia por sesión. Si el prompt supera C tokens, la ejecución devuelve error antes de modificar el estado. La política de sliding-window queda fuera de v1.
+
+## Compatibilidad y validación
+
+Un cargador conforme debe validar antes de ejecutar:
+
+- `architecture_id` exacto.
+- Cantidad, IDs y formas de todos los tensores requeridos.
+- Ausencia de IDs duplicados y de tensores requeridos ausentes.
+- Tipo F32, codec RAW, cuantización 0 y longitud exacta de bytes.
+- `parameter_count` y todos los productos de dimensiones sin overflow.
+- Todos los pesos finitos antes de iniciar la generación.
+- La suma de memoria de pesos, KV cache y scratch contra el presupuesto asignado.
+
+Los tensores desconocidos con IDs reservados de extensión se rechazan en esta revisión. No hay fallback silencioso.
+
+## Fuera de alcance
+
+Esta especificación no contiene todavía una implementación completa de RoPE, GQA, KV cache, el grafo del decoder, cargador ORX de tensores ni entrenamiento. Tampoco define que un checkpoint generado artificialmente sea una IA útil. La siguiente fase de código debe implementar estas piezas, generar un fixture determinista ORX y conectar la clase resultante a `AutoregressiveModel`; solo después se puede medir TTFT, tokens/s y RSS de inferencia real.
