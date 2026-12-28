@@ -122,7 +122,7 @@ El parser de referencia verifica SHA-256 en 0.0.1.1 sin dependencias externas y 
 
 ## 8. Límites del parser de referencia
 
-Los valores predeterminados de ParseLimits en 0.0.1.1 son:
+Los valores predeterminados de ParseLimits en ORION 0.0.1.2 son:
 
 | Límite | Valor |
 |---|---:|
