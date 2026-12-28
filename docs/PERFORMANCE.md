@@ -104,3 +104,16 @@ El benchmark de codec se ejecuta con cargo bench -p orx-format --bench ternary5.
 El primer registro reproducible de CI está en [BENCHMARKS.md](BENCHMARKS.md). En una VM x86_64 Intel Xeon 6975P-C con 4 vCPU, el almacenamiento TERNARY5 fue 5× menor que i8. El kernel escalar alcanzó aproximadamente la mitad de la velocidad de la referencia i8, con error máximo cero en la matriz de prueba.
 
 Este resultado no representa un teléfono ni demuestra que el sistema completo vaya a caber en 2 GiB. Es una línea base para orientar kernels SIMD y medir futuras mejoras.
+
+
+## Operaciones vectoriales básicas
+
+ORION Runtime contiene operaciones escalares de referencia para RMSNorm, SiLU×Up, softmax, suma residual, embedding lookup y argmax. Todas usan slices del llamador; las operaciones in-place no necesitan tensores temporales.
+
+Ejecuta:
+
+~~~bash
+cargo bench -p orion-runtime --bench core_ops
+~~~
+
+El benchmark registra elementos procesados por segundo para operaciones aisladas. No mide un bloque Transformer completo, carga de pesos, tokenizer ni generación de tokens. No debe utilizarse como estimación directa de tokens/s.
