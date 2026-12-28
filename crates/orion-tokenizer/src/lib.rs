@@ -461,6 +461,13 @@ impl<'a> ByteBpeTokenizer<'a> {
         if input.len() > scratch.nodes.capacity() {
             return Err(TokenizerError::ScratchTooSmall);
         }
+        let required_heap_capacity = input
+            .len()
+            .checked_mul(2)
+            .ok_or(TokenizerError::SizeOverflow)?;
+        if scratch.heap.capacity() < required_heap_capacity {
+            return Err(TokenizerError::ScratchTooSmall);
+        }
         if output.len() < input.len() {
             return Err(TokenizerError::OutputTooSmall);
         }
