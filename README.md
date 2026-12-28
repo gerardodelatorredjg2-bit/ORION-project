@@ -67,7 +67,7 @@ cargo bench -p orion-runtime --bench ternary5_matvec
 
 La base incluye parsing del directorio ORX, lectura por bloques, verificación SHA-256, codificación y decodificación TERNARY5 y un kernel escalar de matriz-vector ubicado en el crate orion-runtime. El crate orx-format se limita al contenedor y a los codecs de almacenamiento. Hay pruebas y benchmarks independientes para codec y runtime. **Todavía no incluye esquema interno definitivo de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
 
-Lee la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [kernels CPU](docs/KERNELS.md), los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
+Lee la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [kernels CPU](docs/KERNELS.md), los [benchmarks registrados](docs/BENCHMARKS.md) y los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
 
 ## Rendimiento
 
