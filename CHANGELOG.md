@@ -2,6 +2,17 @@
 
 Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la versión del proyecto ORION y las versiones Cargo de cada crate son independientes.
 
+## ORION 0.0.1.11
+
+- Añade RoPE intercalado para tensores de cabezas concatenadas, con posición absoluta y frecuencias configurables.
+- Añade atención incremental causal Grouped-Query Attention para una consulta y un prefijo KV activo.
+- Comparte cada cabeza KV entre su grupo contiguo de query heads y aplica escala 1/sqrt(head_dim) y softmax estable.
+- Usa scratch f64 del llamador y evita asignaciones durante ambas operaciones.
+- Valida dimensiones, buffers, entradas no finitas y overflow de RoPE antes de modificar la salida.
+- Añade tests de rotación, agrupación GQA, estabilidad numérica y errores, además de benchmark de primitivas.
+
+La revisión no contiene aún KV cache propia, prefill por lotes, proyecciones conectadas a GQA, decoder completo ni pesos entrenados.
+
 ## ORION 0.0.1.10
 
 - Kernel de proyección densa F32 row-major con acumulación F64 y bias opcional.

@@ -41,7 +41,7 @@ Cada bloque aplica, en este orden:
 1. RMSNorm pre-atención.
 2. Proyecciones Q, K y V sin bias.
 3. RoPE a Q y K según la posición absoluta del token.
-4. Atención causal con agrupación de cabezas GQA y máximo C tokens.
+4. Atención causal con agrupación de cabezas GQA y máximo C tokens. Para una consulta en posición t se usa únicamente el prefijo K/V [0..=t]; scores = Q·Kᵀ / sqrt(head_dim), seguido de softmax estable.
 5. Proyección de salida y suma residual.
 6. RMSNorm pre-MLP.
 7. Proyecciones Gate y Up; aplicar SiLU(Gate) × Up.
@@ -63,7 +63,7 @@ Todos los tensores son row-major. La forma se expresa como dimensiones ORMF en e
 | 1 | token_embedding | [V, H] | V × H |
 | 2 | final_norm | [H] | H |
 
-Para cada capa `l` en `0..L`, sea `base = 16 + 16*l`:
+Para cada capa `l` en `0..L`, sea `base = 16 + 16*l`. El número exacto de tensores requeridos en v1 es `2 + 9*L`:
 
 | ID | Nombre | Forma |
 |---:|---|---|
@@ -78,6 +78,13 @@ Para cada capa `l` en `0..L`, sea `base = 16 + 16*l`:
 | base+8 | down_proj | [H, I] |
 
 Los IDs restantes del bloque de 16 quedan reservados para extensiones y no se deben reutilizar en v1. El orden de los descriptores en el MANIFEST debe seguir el orden ascendente de tensor_id requerido por ORMF.
+
+
+## Semántica exacta de RoPE y GQA
+
+RoPE usa pares de dimensiones adyacentes. Para el par i, la frecuencia es `theta^(-2*i/head_dim)` y el ángulo para la posición absoluta t es `t * frequency`. Cada par (x,y) se transforma como (x*cos - y*sin, x*sin + y*cos). La misma posición y theta se aplican a Q y K antes de calcular atención. La implementación de referencia usa theta=10000 y head_dim par.
+
+En GQA, query heads y KV heads usan layout contiguo por cabeza. Cada query head h toma la KV head `h / (Nq/Nkv)`. Cada token de consulta calcula un score por posición del prefijo causal activo, aplica escala `1/sqrt(head_dim)`, softmax estable y suma ponderada de V. La primitiva incremental no conoce posiciones futuras: la aplicación solo le entrega el prefijo válido. El scratch temporal contiene context_len scores f64 y se reutiliza para cada query head.
 
 ## Estado de atención y memoria
 

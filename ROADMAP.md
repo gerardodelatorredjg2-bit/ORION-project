@@ -164,6 +164,22 @@ La interfaz y el muestreador están implementados, pero no existe todavía una c
 
 Esta revisión añade la operación de proyección y el contrato de arquitectura, pero **no** contiene aún un decoder ejecutable ni un checkpoint entrenado. No se considera completado el objetivo 0.0.2.
 
+## 0.0.1.11 — Primitivas de posición y atención
+
+- [x] Implementar RoPE intercalado con posición absoluta y base configurable.
+- [x] Validar dimensiones pares, theta, valores finitos y overflow transaccional.
+- [x] Implementar atención incremental GQA con agrupación explícita de query/KV heads.
+- [x] Limitar la atención al prefijo causal proporcionado por el llamador.
+- [x] Usar softmax estable y scratch f64 reutilizable.
+- [x] Añadir pruebas de RoPE, GQA, estabilidad y errores de memoria/dimensiones.
+- [x] Añadir benchmark smoke de RoPE/GQA a CI.
+- [ ] Implementar KV cache fija por capas y escritura/lectura de K/V.
+- [ ] Añadir prefill token a token con RoPE y GQA conectados.
+- [ ] Integrar proyecciones Q/K/V/O y MLP en un bloque decoder.
+- [ ] Validar un bloque completo contra una referencia numérica independiente.
+
+Las primitivas de esta revisión calculan atención para un único token contra un prefijo KV que ya debe suministrar la aplicación. No almacenan KV ni implementan por sí mismas una capa Transformer completa.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.

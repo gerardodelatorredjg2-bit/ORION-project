@@ -23,3 +23,8 @@ harness = false
 [[bench]]
 name = "linear"
 harness = false
+
+
+[[bench]]
+name = "attention"
+harness = false

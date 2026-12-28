@@ -151,3 +151,10 @@ El benchmark sampling mide el coste del sampler sobre logits precalculados. No m
 El kernel `linear::dense_matvec_f32` es una referencia row-major para matrices [salidas, entradas]. Acumula en f64 y convierte a f32 para priorizar estabilidad y facilitar comparaciones numéricas. No reserva memoria ni expande estructuras internas. Se ofrece también una variante con bias.
 
 Ejecuta `cargo bench -p orion-runtime --bench linear`. El benchmark informa pesos/s y GFLOP/s estimados para una proyección aislada. No representa una capa completa, una arquitectura conectada ni tokens/s de inferencia. El kernel de despliegue podrá usar acumulación f32 o SIMD solo después de demostrar equivalencia y mejora en hardware objetivo.
+
+
+## RoPE y GQA — ORION 0.0.1.11
+
+El benchmark `cargo bench -p orion-runtime --bench attention` mide dos primitivas aisladas: rotación RoPE en vectores de query heads y atención incremental GQA sobre un prefijo KV fijo. El benchmark reutiliza query, scores y output; no incluye proyecciones Q/K/V/O, escritura de KV cache, MLP, prefill por bloques, carga ORX ni generación autoregresiva de un modelo completo.
+
+GQA reserva un scratch f64 del tamaño del contexto activo y lo reutiliza entre query heads. El coste temporal crece con query_heads × context × head_dim; el almacenamiento persistente de K/V debe reservarse por separado. Estas cifras no son tokens/s de un LLM ni una medición RSS de un dispositivo móvil.
