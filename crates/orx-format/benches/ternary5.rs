@@ -6,9 +6,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use orx_format::codec::{
-    self, ternary5_matvec_f32, Ternary5Error,
-};
+use orx_format::codec::{self, ternary5_matvec_f32, Ternary5Error};
 
 fn main() -> Result<(), Ternary5Error> {
     const WEIGHT_COUNT: usize = 1_000_000;
@@ -121,7 +119,10 @@ fn main() -> Result<(), Ternary5Error> {
     println!("codec iterations: {ITERATIONS}");
     println!("packed bytes: {packed_bytes}");
     println!("uncompressed i8 bytes: {uncompressed_bytes}");
-    println!("storage ratio: {:.3}x", uncompressed_bytes as f64 / packed_bytes as f64);
+    println!(
+        "storage ratio: {:.3}x",
+        uncompressed_bytes as f64 / packed_bytes as f64
+    );
     println!("encode: {encode_rate:.0} weights/s ({encode_elapsed:?})");
     println!("decode: {decode_rate:.0} weights/s ({decode_elapsed:?})");
     println!(
