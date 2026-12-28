@@ -9,7 +9,7 @@
 
 use core::cmp::Reverse;
 use core::fmt;
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 const TOKENIZER_MAGIC: [u8; 4] = *b"OTK\0";
 const VOCAB_MAGIC: [u8; 4] = *b"OTV\0";
@@ -139,6 +139,8 @@ pub enum TokenizerError {
     SizeOverflow,
     /// No se pudo reservar memoria para scratch.
     AllocationFailed,
+    /// El entrenador no recibió ningún documento.
+    EmptyTrainingCorpus,
 }
 
 impl fmt::Display for TokenizerError {
@@ -734,6 +736,298 @@ fn read_u32(bytes: &[u8], offset: usize) -> u32 {
         bytes[offset + 2],
         bytes[offset + 3],
     ])
+}
+
+/// Configuración del entrenador byte-BPE offline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BpeTrainingConfig {
+    /// Tamaño final objetivo, incluidos los tokens especiales.
+    pub vocabulary_size: u32,
+    /// Frecuencia mínima de un par para convertirlo en merge.
+    pub min_frequency: u64,
+}
+
+impl Default for BpeTrainingConfig {
+    fn default() -> Self {
+        Self {
+            vocabulary_size: 32_000,
+            min_frequency: 2,
+        }
+    }
+}
+
+/// Tokenizador entrenado que puede serializarse en los bloques OTK y OTV.
+#[derive(Debug, Clone)]
+pub struct TrainedByteBpe {
+    tokens: Vec<Vec<u8>>,
+    merges: Vec<MergeRule>,
+    special_tokens: Vec<SpecialTokenKind>,
+}
+
+impl TrainedByteBpe {
+    /// Número de tokens del vocabulario serializado.
+    pub fn vocab_size(&self) -> usize {
+        self.tokens.len()
+    }
+
+    /// Número de merges aprendidos.
+    pub fn merge_count(&self) -> usize {
+        self.merges.len()
+    }
+
+    /// Serializa los bloques TOKENIZER (OTK) y TOKEN_VOCAB (OTV).
+    pub fn serialize(&self) -> Result<(Vec<u8>, Vec<u8>), TokenizerError> {
+        let vocab_count =
+            u32::try_from(self.tokens.len()).map_err(|_| TokenizerError::InvalidTokenCount)?;
+        let merge_count =
+            u32::try_from(self.merges.len()).map_err(|_| TokenizerError::InvalidTokenCount)?;
+        let special_count = u32::try_from(self.special_tokens.len())
+            .map_err(|_| TokenizerError::InvalidTokenCount)?;
+        if vocab_count != BASE_BYTE_COUNT + merge_count + special_count
+            || vocab_count > MAX_VOCAB_SIZE
+            || special_count > MAX_SPECIAL_TOKENS
+        {
+            return Err(TokenizerError::InvalidTokenCount);
+        }
+
+        let merge_bytes = self
+            .merges
+            .len()
+            .checked_mul(MERGE_RECORD_LEN)
+            .ok_or(TokenizerError::SizeOverflow)?;
+        let special_bytes = self
+            .special_tokens
+            .len()
+            .checked_mul(SPECIAL_RECORD_LEN)
+            .ok_or(TokenizerError::SizeOverflow)?;
+        let mut tokenizer_block = Vec::new();
+        tokenizer_block
+            .try_reserve_exact(
+                TOKENIZER_HEADER_LEN
+                    .checked_add(merge_bytes)
+                    .and_then(|length| length.checked_add(special_bytes))
+                    .ok_or(TokenizerError::SizeOverflow)?,
+            )
+            .map_err(|_| TokenizerError::AllocationFailed)?;
+        tokenizer_block.extend_from_slice(&TOKENIZER_MAGIC);
+        push_u16(&mut tokenizer_block, 1);
+        push_u16(&mut tokenizer_block, 0);
+        push_u16(&mut tokenizer_block, TOKENIZER_HEADER_LEN as u16);
+        tokenizer_block.push(1);
+        tokenizer_block.push(0);
+        push_u32(&mut tokenizer_block, BASE_BYTE_COUNT);
+        push_u32(&mut tokenizer_block, vocab_count);
+        push_u32(&mut tokenizer_block, merge_count);
+        push_u32(&mut tokenizer_block, special_count);
+        push_u16(&mut tokenizer_block, MERGE_RECORD_LEN as u16);
+        push_u16(&mut tokenizer_block, SPECIAL_RECORD_LEN as u16);
+        push_u32(&mut tokenizer_block, 0);
+        push_u32(&mut tokenizer_block, 0);
+
+        let mut ordered_merges = self.merges.clone();
+        ordered_merges.sort_by_key(|rule| (rule.left_id, rule.right_id));
+        for rule in ordered_merges {
+            push_u32(&mut tokenizer_block, rule.left_id);
+            push_u32(&mut tokenizer_block, rule.right_id);
+            push_u32(&mut tokenizer_block, rule.result_id);
+            push_u32(&mut tokenizer_block, 0);
+        }
+
+        for (index, &kind) in self.special_tokens.iter().enumerate() {
+            push_u16(&mut tokenizer_block, kind as u16);
+            push_u16(&mut tokenizer_block, 0);
+            push_u32(
+                &mut tokenizer_block,
+                BASE_BYTE_COUNT + merge_count + index as u32,
+            );
+        }
+
+        let records_bytes = self
+            .tokens
+            .len()
+            .checked_mul(VOCAB_RECORD_LEN)
+            .ok_or(TokenizerError::SizeOverflow)?;
+        let mut vocabulary_block = Vec::new();
+        vocabulary_block
+            .try_reserve_exact(
+                VOCAB_HEADER_LEN
+                    .checked_add(records_bytes)
+                    .ok_or(TokenizerError::SizeOverflow)?,
+            )
+            .map_err(|_| TokenizerError::AllocationFailed)?;
+        vocabulary_block.extend_from_slice(&VOCAB_MAGIC);
+        push_u16(&mut vocabulary_block, 1);
+        push_u16(&mut vocabulary_block, 0);
+        push_u16(&mut vocabulary_block, VOCAB_HEADER_LEN as u16);
+        push_u16(&mut vocabulary_block, VOCAB_RECORD_LEN as u16);
+        push_u32(&mut vocabulary_block, vocab_count);
+
+        let mut payload = Vec::new();
+        for token in &self.tokens {
+            let offset =
+                u32::try_from(payload.len()).map_err(|_| TokenizerError::SizeOverflow)?;
+            let length = u32::try_from(token.len()).map_err(|_| TokenizerError::SizeOverflow)?;
+            push_u32(&mut vocabulary_block, offset);
+            push_u32(&mut vocabulary_block, length);
+            payload
+                .try_reserve(token.len())
+                .map_err(|_| TokenizerError::AllocationFailed)?;
+            payload.extend_from_slice(token);
+        }
+        vocabulary_block
+            .try_reserve(payload.len())
+            .map_err(|_| TokenizerError::AllocationFailed)?;
+        vocabulary_block.extend_from_slice(&payload);
+
+        Ok((tokenizer_block, vocabulary_block))
+    }
+}
+
+/// Entrena merges BPE deterministas sobre un corpus ya seleccionado y limpio.
+///
+/// La función opera sobre secuencias separadas: nunca crea merges que atraviesen
+/// los límites entre documentos. En los empates gana el par lexicográficamente
+/// menor, por lo que el resultado no depende del orden de iteración del HashMap.
+/// El entrenamiento es una tarea offline; el proceso de inferencia solo carga
+/// los bloques serializados y no ejecuta esta fase.
+pub fn train_byte_bpe(
+    corpus: &[&str],
+    config: BpeTrainingConfig,
+    special_tokens: &[SpecialTokenKind],
+) -> Result<TrainedByteBpe, TokenizerError> {
+    if corpus.is_empty() {
+        return Err(TokenizerError::EmptyTrainingCorpus);
+    }
+    if config.min_frequency == 0
+        || special_tokens.len() > MAX_SPECIAL_TOKENS as usize
+        || config.vocabulary_size > MAX_VOCAB_SIZE
+        || config.vocabulary_size
+            < BASE_BYTE_COUNT + u32::try_from(special_tokens.len()).unwrap_or(u32::MAX)
+    {
+        return Err(TokenizerError::InvalidTokenCount);
+    }
+    if special_tokens.windows(2).any(|pair| pair[0] >= pair[1]) {
+        return Err(TokenizerError::InvalidSpecialToken);
+    }
+
+    let mut tokens = Vec::with_capacity(config.vocabulary_size as usize);
+    let mut known_tokens = HashSet::new();
+    for byte in 0_u16..256 {
+        let token = vec![byte as u8];
+        known_tokens.insert(token.clone());
+        tokens.push(token);
+    }
+
+    let mut sequences = Vec::with_capacity(corpus.len());
+    for document in corpus {
+        sequences.push(
+            document
+                .as_bytes()
+                .iter()
+                .map(|&byte| u32::from(byte))
+                .collect::<Vec<_>>(),
+        );
+    }
+
+    let merge_target = config.vocabulary_size
+        - BASE_BYTE_COUNT
+        - u32::try_from(special_tokens.len()).map_err(|_| TokenizerError::InvalidTokenCount)?;
+    let mut merges = Vec::with_capacity(merge_target as usize);
+
+    while merges.len() < merge_target as usize {
+        let mut frequencies: HashMap<(u32, u32), u64> = HashMap::new();
+        for sequence in &sequences {
+            for pair in sequence.windows(2) {
+                let count = frequencies.entry((pair[0], pair[1])).or_insert(0);
+                *count = count
+                    .checked_add(1)
+                    .ok_or(TokenizerError::SizeOverflow)?;
+            }
+        }
+
+        let mut best: Option<((u32, u32), u64, Vec<u8>)> = None;
+        for (pair, frequency) in frequencies {
+            if frequency < config.min_frequency {
+                continue;
+            }
+            let left = tokens
+                .get(pair.0 as usize)
+                .ok_or(TokenizerError::InvalidMergeResultId)?;
+            let right = tokens
+                .get(pair.1 as usize)
+                .ok_or(TokenizerError::InvalidMergeResultId)?;
+            let mut merged = Vec::with_capacity(
+                left.len()
+                    .checked_add(right.len())
+                    .ok_or(TokenizerError::SizeOverflow)?,
+            );
+            merged.extend_from_slice(left);
+            merged.extend_from_slice(right);
+            if known_tokens.contains(&merged) {
+                continue;
+            }
+
+            let replace = match &best {
+                None => true,
+                Some((best_pair, best_frequency, _)) => {
+                    frequency > *best_frequency
+                        || (frequency == *best_frequency && pair < *best_pair)
+                }
+            };
+            if replace {
+                best = Some((pair, frequency, merged));
+            }
+        }
+
+        let Some(((left_id, right_id), _frequency, merged_token)) = best else {
+            break;
+        };
+        let result_id =
+            u32::try_from(tokens.len()).map_err(|_| TokenizerError::InvalidTokenCount)?;
+        tokens.push(merged_token.clone());
+        known_tokens.insert(merged_token);
+        merges.push(MergeRule {
+            left_id,
+            right_id,
+            result_id,
+        });
+
+        for sequence in &mut sequences {
+            let mut updated = Vec::with_capacity(sequence.len());
+            let mut index = 0_usize;
+            while index < sequence.len() {
+                if index + 1 < sequence.len()
+                    && sequence[index] == left_id
+                    && sequence[index + 1] == right_id
+                {
+                    updated.push(result_id);
+                    index += 2;
+                } else {
+                    updated.push(sequence[index]);
+                    index += 1;
+                }
+            }
+            *sequence = updated;
+        }
+    }
+
+    for &kind in special_tokens {
+        tokens.push(kind.spelling().as_bytes().to_vec());
+    }
+
+    Ok(TrainedByteBpe {
+        tokens,
+        merges,
+        special_tokens: special_tokens.to_vec(),
+    })
+}
+
+fn push_u16(bytes: &mut Vec<u8>, value: u16) {
+    bytes.extend_from_slice(&value.to_le_bytes());
+}
+
+fn push_u32(bytes: &mut Vec<u8>, value: u32) {
+    bytes.extend_from_slice(&value.to_le_bytes());
 }
 
 #[cfg(test)]
