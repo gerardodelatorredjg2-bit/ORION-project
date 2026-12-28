@@ -2,6 +2,19 @@
 
 Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la versión del proyecto ORION y las versiones Cargo de cada crate son independientes.
 
+## ORION 0.0.1.12
+
+- Añade KV cache F32 de capacidad fija sobre buffers K/V proporcionados por el llamador.
+- Calcula elementos y bytes necesarios con checked arithmetic y valida capacidad exacta.
+- Escribe cada token en orden ascendente de capas y publica solo el prefijo de la capa actualizado.
+- Confirma context_len cuando todas las capas han escrito el token.
+- Añade reset, descarte de tokens parciales, validación de NaN/Inf y rechazo de contexto lleno.
+- Integra la vista de caché con GQA incremental en una prueba.
+- Añade tests de memoria, orden, contexto y reutilización, y benchmark de escrituras preasignadas.
+
+La caché no se asigna por sí misma ni está conectada todavía a un decoder completo.
+
+
 ## ORION 0.0.1.11
 
 - Añade RoPE intercalado para tensores de cabezas concatenadas, con posición absoluta y frecuencias configurables.
