@@ -73,14 +73,16 @@ pub fn ternary5_matvec_f32(
                 .get(group_index)
                 .ok_or(Ternary5Error::InvalidLength)?;
             let decoded = decode_ternary5_group(packed_code)?;
+            let consumed = (5 - group_position).min(remaining_columns);
 
-            for weight in decoded.iter().skip(group_position) {
-                if remaining_columns == 0 {
-                    break;
-                }
+            for &weight in decoded.iter().skip(group_position).take(consumed) {
                 let activation_index = columns - remaining_columns;
-                // La multiplicación por -1/0/+1 evita una rama por peso.
-                sum += f32::from(*weight) * activations[activation_index];
+                match weight {
+                    -1 => sum -= activations[activation_index],
+                    0 => {}
+                    1 => sum += activations[activation_index],
+                    _ => return Err(Ternary5Error::InvalidCode),
+                }
                 remaining_columns -= 1;
             }
 
@@ -131,6 +133,59 @@ mod tests {
         ternary5_matvec_f32(&packed, 2, 3, &activations, &scales, &mut output).expect("matvec");
 
         assert_eq!(output, [1.0, -0.5]);
+    }
+
+    #[test]
+    fn small_matrix_shapes_match_i8_reference_across_group_offsets() {
+        for rows in 1..=4 {
+            for columns in 1..=8 {
+                let total_weights = rows * columns;
+                let weights: Vec<i8> = (0..total_weights)
+                    .map(|index| match index % 3 {
+                        0 => -1,
+                        1 => 0,
+                        _ => 1,
+                    })
+                    .collect();
+                let packed_len =
+                    ternary5_encoded_len(total_weights).expect("packed length");
+                let mut packed = vec![0_u8; packed_len];
+                encode_ternary5(&weights, &mut packed).expect("encode matrix");
+
+                let activations: Vec<f32> =
+                    (0..columns).map(|column| column as f32 + 0.5).collect();
+                let scales: Vec<f32> =
+                    (0..rows).map(|row| row as f32 * 0.25 + 1.0).collect();
+                let mut actual = vec![0.0_f32; rows];
+                let mut expected = vec![0.0_f32; rows];
+
+                ternary5_matvec_f32(
+                    &packed,
+                    rows,
+                    columns,
+                    &activations,
+                    &scales,
+                    &mut actual,
+                )
+                .expect("packed matvec");
+
+                for row in 0..rows {
+                    let start = row * columns;
+                    let end = start + columns;
+                    let sum = weights[start..end]
+                        .iter()
+                        .zip(&activations)
+                        .fold(0.0_f32, |acc, (&weight, &activation)| {
+                            acc + f32::from(weight) * activation
+                        });
+                    expected[row] = sum * scales[row];
+                }
+
+                for (actual_value, expected_value) in actual.iter().zip(&expected) {
+                    assert!((actual_value - expected_value).abs() < 1.0e-5);
+                }
+            }
+        }
     }
 
     #[test]
