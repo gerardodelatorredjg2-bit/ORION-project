@@ -864,8 +864,7 @@ impl TrainedByteBpe {
 
         let mut payload = Vec::new();
         for token in &self.tokens {
-            let offset =
-                u32::try_from(payload.len()).map_err(|_| TokenizerError::SizeOverflow)?;
+            let offset = u32::try_from(payload.len()).map_err(|_| TokenizerError::SizeOverflow)?;
             let length = u32::try_from(token.len()).map_err(|_| TokenizerError::SizeOverflow)?;
             push_u32(&mut vocabulary_block, offset);
             push_u32(&mut vocabulary_block, length);
@@ -944,9 +943,7 @@ pub fn train_byte_bpe(
         for sequence in &sequences {
             for pair in sequence.windows(2) {
                 let count = frequencies.entry((pair[0], pair[1])).or_insert(0);
-                *count = count
-                    .checked_add(1)
-                    .ok_or(TokenizerError::SizeOverflow)?;
+                *count = count.checked_add(1).ok_or(TokenizerError::SizeOverflow)?;
             }
         }
 
@@ -1185,7 +1182,10 @@ mod tests {
             Err(TokenizerError::OutputTooSmall)
         );
         let mut output = [0_u32; 8];
-        assert_eq!(tokenizer.encode_into("hi", &mut scratch, &mut output), Ok(1));
+        assert_eq!(
+            tokenizer.encode_into("hi", &mut scratch, &mut output),
+            Ok(1)
+        );
         assert_eq!(tokenizer.encode_into("", &mut scratch, &mut output), Ok(0));
     }
 
