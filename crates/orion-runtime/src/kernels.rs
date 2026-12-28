@@ -61,36 +61,50 @@ pub fn ternary5_matvec_f32(
         let row_start = row_index
             .checked_mul(columns)
             .ok_or(Ternary5Error::InvalidLength)?;
-        let mut group_index = row_start / 5;
-        let mut group_position = row_start % 5;
-        let mut remaining_columns = columns;
+        let row_end = row_start
+            .checked_add(columns)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let first_group = row_start / 5;
+        let end_group = ternary5_encoded_len(row_end).ok_or(Ternary5Error::InvalidLength)?;
+        let group_bytes = packed_weights
+            .get(first_group..end_group)
+            .ok_or(Ternary5Error::InvalidLength)?;
         let mut sum = 0.0_f32;
 
-        // Un grupo puede contener pesos de dos filas contiguas. El primer grupo
-        // empieza en group_position; los siguientes empiezan en la posición cero.
-        while remaining_columns > 0 {
-            let packed_code = *packed_weights
-                .get(group_index)
+        for (relative_index, &packed_code) in group_bytes.iter().enumerate() {
+            let group_index = first_group
+                .checked_add(relative_index)
+                .ok_or(Ternary5Error::InvalidLength)?;
+            let group_start = group_index
+                .checked_mul(5)
                 .ok_or(Ternary5Error::InvalidLength)?;
             let decoded = decode_ternary5_group(packed_code)?;
-            let consumed = (5 - group_position).min(remaining_columns);
 
-            for &weight in decoded.iter().skip(group_position).take(consumed) {
-                let activation_index = columns - remaining_columns;
+            // Recorta el grupo a la intersección exacta con esta fila. Un grupo
+            // que cruza un límite de fila se consume en dos iteraciones externas.
+            let first_position = row_start.saturating_sub(group_start);
+            let end_position = row_end.saturating_sub(group_start).min(5);
+            let active_weights = decoded
+                .get(first_position..end_position)
+                .ok_or(Ternary5Error::InvalidLength)?;
+
+            for (offset, &weight) in active_weights.iter().enumerate() {
+                let position = first_position
+                    .checked_add(offset)
+                    .ok_or(Ternary5Error::InvalidLength)?;
+                let global_index = group_start
+                    .checked_add(position)
+                    .ok_or(Ternary5Error::InvalidLength)?;
+                let column = global_index
+                    .checked_sub(row_start)
+                    .ok_or(Ternary5Error::InvalidLength)?;
+
                 match weight {
-                    -1 => sum -= activations[activation_index],
+                    -1 => sum -= activations[column],
                     0 => {}
-                    1 => sum += activations[activation_index],
+                    1 => sum += activations[column],
                     _ => return Err(Ternary5Error::InvalidCode),
                 }
-                remaining_columns -= 1;
-            }
-
-            if remaining_columns > 0 {
-                group_index = group_index
-                    .checked_add(1)
-                    .ok_or(Ternary5Error::InvalidLength)?;
-                group_position = 0;
             }
         }
 
