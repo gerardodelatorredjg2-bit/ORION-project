@@ -63,7 +63,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 Esta versión prepara el repositorio, establece reglas de rendimiento, define un primer borrador del contenedor ORX e introduce primitivas pequeñas de validación. **No incluye todavía entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
 
-Lee la [arquitectura](docs/ARCHITECTURE.md), los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
+Lee la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
 
 ## Licencia
 
