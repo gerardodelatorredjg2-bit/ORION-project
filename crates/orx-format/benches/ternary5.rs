@@ -10,7 +10,7 @@ use orx_format::codec::{self, Ternary5Error};
 
 fn main() -> Result<(), Ternary5Error> {
     const WEIGHT_COUNT: usize = 1_000_000;
-    const ITERATIONS: usize = 20;
+    const ITERATIONS: usize = 100;
 
     let values: Vec<i8> = (0..WEIGHT_COUNT)
         .map(|index| match index % 3 {
