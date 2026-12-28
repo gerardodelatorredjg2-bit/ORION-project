@@ -145,9 +145,8 @@ mod tests {
     #[test]
     fn dispatched_add_matches_scalar_for_vector_and_tail_lengths() {
         for length in 0..=41 {
-            let mut expected: Vec<f32> = (0..length)
-                .map(|index| index as f32 * 0.25 - 3.0)
-                .collect();
+            let mut expected: Vec<f32> =
+                (0..length).map(|index| index as f32 * 0.25 - 3.0).collect();
             let mut actual = expected.clone();
             let residual: Vec<f32> = (0..length)
                 .map(|index| 2.0 - index as f32 * 0.125)
