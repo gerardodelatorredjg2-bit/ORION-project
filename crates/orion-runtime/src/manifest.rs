@@ -720,6 +720,64 @@ mod tests {
     }
 
     #[test]
+    fn validates_scale_tensor_references_and_f32_type() {
+        let (mut bytes, mut directory) = valid_fixture();
+        bytes.resize(MANIFEST_HEADER_LEN + 2 * TENSOR_DESCRIPTOR_LEN, 0);
+        bytes[48..52].copy_from_slice(&2_u32.to_le_bytes());
+        bytes[60..68].copy_from_slice(&5_u64.to_le_bytes());
+        bytes[MANIFEST_HEADER_LEN + 36..MANIFEST_HEADER_LEN + 40]
+            .copy_from_slice(&2_u32.to_le_bytes());
+
+        let second = MANIFEST_HEADER_LEN + TENSOR_DESCRIPTOR_LEN;
+        bytes[second..second + 4].copy_from_slice(&2_u32.to_le_bytes());
+        bytes[second + 4..second + 8].copy_from_slice(&4_u32.to_le_bytes());
+        bytes[second + 8] = TensorDType::F32 as u8;
+        bytes[second + 10] = 1;
+        bytes[second + 12..second + 16].copy_from_slice(&1_u32.to_le_bytes());
+        bytes[second + 28..second + 36].copy_from_slice(&1_u64.to_le_bytes());
+        bytes[second + 36..second + 40].copy_from_slice(&NO_SCALE_TENSOR.to_le_bytes());
+
+        directory[0].stored_length = bytes.len() as u64;
+        directory[0].unpacked_length = bytes.len() as u64;
+        directory.push(directory_entry(BLOCK_TENSOR_DATA, CODEC_RAW, 0, 4, 4));
+
+        let parsed = ModelManifest::parse(&bytes, &directory).expect("valid scale reference");
+        assert_eq!(parsed.find_tensor(1).expect("weight tensor").scale_tensor_id, 2);
+
+        let mut wrong_dtype = bytes.clone();
+        wrong_dtype[second + 8] = TensorDType::I8 as u8;
+        assert_eq!(
+            ModelManifest::parse(&wrong_dtype, &directory),
+            Err(ManifestError::InvalidScaleTensor)
+        );
+
+        let mut missing_scale = bytes;
+        missing_scale[MANIFEST_HEADER_LEN + 36..MANIFEST_HEADER_LEN + 40]
+            .copy_from_slice(&99_u32.to_le_bytes());
+        assert_eq!(
+            ModelManifest::parse(&missing_scale, &directory),
+            Err(ManifestError::InvalidScaleTensor)
+        );
+    }
+
+    #[test]
+    fn rejects_reserved_tensor_fields_and_unknown_dtype() {
+        let (mut bytes, directory) = valid_fixture();
+        bytes[MANIFEST_HEADER_LEN + 40] = 1;
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::NonZeroReserved)
+        );
+
+        let (mut bytes, directory) = valid_fixture();
+        bytes[MANIFEST_HEADER_LEN + 8] = 99;
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::UnsupportedTensorDType)
+        );
+    }
+
+    #[test]
     fn accepts_ternary_tensor_block_layout() {
         let (mut bytes, mut directory) = valid_fixture();
         let record = MANIFEST_HEADER_LEN;
