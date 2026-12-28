@@ -158,7 +158,7 @@ struct MergeRule {
     result_id: u32,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct TokenVocab<'a> {
     records: &'a [u8],
     payload: &'a [u8],
@@ -236,7 +236,7 @@ impl<'a> TokenVocab<'a> {
 }
 
 /// Vista prestada de un tokenizador byte-BPE serializado.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ByteBpeTokenizer<'a> {
     merge_records: &'a [u8],
     special_records: &'a [u8],
@@ -917,6 +917,11 @@ pub fn train_byte_bpe(
         known_tokens.insert(token.clone());
         tokens.push(token);
     }
+    // Reserve control spellings so ordinary text merges can never shadow a
+    // dedicated token ID. The encoder never auto-inserts these control IDs.
+    for &kind in special_tokens {
+        known_tokens.insert(kind.spelling().as_bytes().to_vec());
+    }
 
     let mut sequences = Vec::with_capacity(corpus.len());
     for document in corpus {
@@ -1283,6 +1288,37 @@ mod tests {
             .decode_into(&ids[..count], &mut decoded)
             .expect("decode with trained tokenizer");
         assert_eq!(&decoded[..byte_count], text.as_bytes());
+    }
+
+    #[test]
+    fn trainer_never_creates_regular_tokens_with_special_spellings() {
+        let corpus = ["<|bos|> <|eos|>", "<|bos|> <|eos|>"];
+        let trained = train_byte_bpe(
+            &corpus,
+            BpeTrainingConfig {
+                vocabulary_size: 280,
+                min_frequency: 2,
+            },
+            &[SpecialTokenKind::Bos, SpecialTokenKind::Eos],
+        )
+        .expect("training");
+        let special_start = trained.tokens.len() - 2;
+
+        assert_eq!(
+            trained.tokens[special_start],
+            SpecialTokenKind::Bos.spelling().as_bytes()
+        );
+        assert_eq!(
+            trained.tokens[special_start + 1],
+            SpecialTokenKind::Eos.spelling().as_bytes()
+        );
+        assert_eq!(
+            trained.tokens[..special_start]
+                .iter()
+                .filter(|token| token.as_slice() == SpecialTokenKind::Bos.spelling().as_bytes())
+                .count(),
+            0
+        );
     }
 
     #[test]
