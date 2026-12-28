@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   quality:
-    name: Format, lint and test
+    name: Format, lint, test and smoke benchmarks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -30,3 +30,9 @@ jobs:
 
       - name: Run tests
         run: cargo test --workspace
+
+      - name: Run ORX codec smoke benchmark
+        run: cargo bench -p orx-format --bench ternary5
+
+      - name: Run ORION runtime kernel smoke benchmark
+        run: cargo bench -p orion-runtime --bench ternary5_matvec
