@@ -195,7 +195,10 @@ pub fn generate_into<M: AutoregressiveModel>(
             return Err(GenerationError::InvalidEosToken);
         }
     }
-    if prompt.iter().any(|token| *token as u64 >= vocabulary_size as u64) {
+    if prompt
+        .iter()
+        .any(|token| *token as u64 >= vocabulary_size as u64)
+    {
         return Err(GenerationError::PromptTokenOutOfRange);
     }
     validate_sampling(config.sampling, vocabulary_size)?;
@@ -207,9 +210,7 @@ pub fn generate_into<M: AutoregressiveModel>(
             seed: config.seed,
         });
     }
-    if !matches!(config.sampling, Sampling::Greedy)
-        && scratch.capacity() < vocabulary_size
-    {
+    if !matches!(config.sampling, Sampling::Greedy) && scratch.capacity() < vocabulary_size {
         return Err(GenerationError::SamplerScratchTooSmall);
     }
     if cancellation.load(Ordering::Relaxed) {
@@ -244,9 +245,7 @@ pub fn generate_into<M: AutoregressiveModel>(
             &mut random,
         )
         .map_err(|error| match error {
-            SamplingError::InvalidConfiguration => {
-                GenerationError::InvalidSamplingConfiguration
-            }
+            SamplingError::InvalidConfiguration => GenerationError::InvalidSamplingConfiguration,
             SamplingError::NonFiniteLogit => GenerationError::NonFiniteLogit,
             SamplingError::ScratchTooSmall => GenerationError::SamplerScratchTooSmall,
         })?;
@@ -346,8 +345,7 @@ fn sample_next(
     }
     scratch.candidates.clear();
     for (index, &logit) in logits.iter().enumerate() {
-        let token_id =
-            u32::try_from(index).map_err(|_| SamplingError::InvalidConfiguration)?;
+        let token_id = u32::try_from(index).map_err(|_| SamplingError::InvalidConfiguration)?;
         scratch.candidates.push(Candidate { token_id, logit });
     }
 
