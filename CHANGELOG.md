@@ -2,6 +2,19 @@
 
 Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la versión del proyecto ORION y las versiones Cargo de cada crate son independientes.
 
+## ORION 0.0.1.7
+
+- Esquema binario ORMF v1 para metadatos de modelo, dimensiones y descriptores de tensor.
+- Parser de manifiesto sin copias de pesos ni asignaciones dinámicas de registros.
+- Validación de IDs canónicos, dimensiones, parámetros, tipos, cuantización, codecs y longitudes.
+- Validación de referencias a bloques ORX TOKENIZER, TOKEN_VOCAB y TENSOR_DATA.
+- Validación de referencias de escala a tensores F32 y detección de bloques duplicados.
+- CLI offline orion-inspect para abrir ORX por Read + Seek, validar el bloque MANIFEST y mostrar sus metadatos.
+- Pruebas de manifiestos válidos, campos reservados, versiones no soportadas y referencias corruptas.
+- Especificación de compatibilidad ORMF v1.
+
+El esquema continúa siendo experimental. No se incluye un modelo entrenado, grafo neuronal, tokenizer ejecutable ni generación de texto.
+
 ## ORION 0.0.1.6
 
 - Arena scratch de capacidad fija sobre un buffer proporcionado por el llamador.
