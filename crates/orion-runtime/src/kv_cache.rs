@@ -157,8 +157,7 @@ impl<'a> KvCache<'a> {
 
     /// Bytes ocupados por los dos buffers prestados.
     pub fn memory_bytes(&self) -> usize {
-        self.keys.len() * core::mem::size_of::<f32>()
-            + self.values.len() * core::mem::size_of::<f32>()
+        core::mem::size_of_val(self.keys) + core::mem::size_of_val(self.values)
     }
 
     /// Reinicia la sesión sin borrar los buffers ni liberar capacidad.
@@ -427,8 +426,8 @@ mod tests {
 
     #[test]
     fn rejects_context_overflow() {
-        let mut keys = [0.0_f32; 4];
-        let mut values = [0.0_f32; 4];
+        let mut keys = [0.0_f32; 2];
+        let mut values = [0.0_f32; 2];
         let mut cache = KvCache::new(&mut keys, &mut values, 1, 1, 1, 2).expect("cache");
         cache
             .append_layer(0, &[1.0, 2.0], &[3.0, 4.0])
