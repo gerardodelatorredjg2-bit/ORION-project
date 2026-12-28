@@ -49,3 +49,16 @@ No incluye todavía SIMD, paralelismo, grafo neuronal, tokenizer ni generación 
 - Publicada la primera línea base TERNARY5 con comparación frente a i8.
 
 La revisión sigue sin incluir un grafo neuronal completo, tokenizer, pesos entrenados ni generación de tokens.
+
+## ORION 0.0.1.5
+
+- RMSNorm con normalización RMS y escala aprendida.
+- Operación SiLU×Up fusionada in-place, estilo SwiGLU.
+- Softmax estable in-place.
+- Suma residual in-place con verificación previa de overflow.
+- Embedding lookup row-major hacia buffer del llamador.
+- Argmax con desempate determinista a favor del primer índice.
+- Pruebas para valores de referencia, formas incorrectas, NaN, infinito y overflow.
+- Microbenchmark aislado de operaciones vectoriales y ejecución en CI.
+
+La revisión sigue sin incluir un grafo neuronal completo, tokenizer, pesos entrenados ni generación de tokens.
