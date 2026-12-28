@@ -9,7 +9,7 @@ use std::time::Instant;
 use orion_runtime::decoder_layer::{
     decoder_layer_forward, DecoderLayerConfig, DecoderLayerScratch, DecoderLayerWeights,
 };
-use orion_runtime::kv_cache::{kv_cache_required_elements, KvCache, KvCacheError};
+use orion_runtime::kv_cache::{kv_cache_required_elements, KvCache};
 
 fn diagonal(rows: usize, columns: usize, scale: f32) -> Vec<f32> {
     let mut values = vec![0.0_f32; rows * columns];
