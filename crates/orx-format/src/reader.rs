@@ -40,10 +40,7 @@ impl<R: Read + Seek> OrxReader<R> {
     }
 
     /// Abre un contenedor aplicando límites definidos por la aplicación.
-    pub fn open_with_limits(
-        mut source: R,
-        limits: ParseLimits,
-    ) -> Result<Self, ParseError> {
+    pub fn open_with_limits(mut source: R, limits: ParseLimits) -> Result<Self, ParseError> {
         let actual_len = source.seek(SeekFrom::End(0)).map_err(map_io_error)?;
         if actual_len > limits.max_file_size {
             return Err(ParseError::LimitExceeded);
@@ -92,8 +89,8 @@ impl<R: Read + Seek> OrxReader<R> {
             let entry = DirectoryEntry::parse(&entry_bytes, &header)?;
 
             if extension_len > 0 {
-                let extension = i64::try_from(extension_len)
-                    .map_err(|_| ParseError::AddressSpaceExceeded)?;
+                let extension =
+                    i64::try_from(extension_len).map_err(|_| ParseError::AddressSpaceExceeded)?;
                 source
                     .seek(SeekFrom::Current(extension))
                     .map_err(map_io_error)?;
@@ -185,11 +182,7 @@ impl<R: Read + Seek> OrxReader<R> {
     ///
     /// El tamaño del buffer debe coincidir exactamente con stored_length.
     /// Si hay SHA-256, se verifica después de leer los bytes.
-    pub fn read_block_into(
-        &mut self,
-        index: usize,
-        output: &mut [u8],
-    ) -> Result<(), ParseError> {
+    pub fn read_block_into(&mut self, index: usize, output: &mut [u8]) -> Result<(), ParseError> {
         let entry = self
             .entries
             .get(index)
