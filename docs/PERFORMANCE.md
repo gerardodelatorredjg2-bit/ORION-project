@@ -37,6 +37,8 @@ Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1.
 
 El runtime deberá recibir un presupuesto explícito de memoria. Nunca debe asumir que toda la RAM física está libre.
 
+El lector ORX basado en Read + Seek mantiene en memoria solo el encabezado y el directorio durante la apertura. Lee un bloque completo a un buffer reutilizable del llamador y verifica su checksum al leerlo. La aplicación debe elegir límites de bloque que se ajusten a la RAM disponible; no debe reservar todo el modelo de una vez.
+
 Los límites de pesos, contexto, estado y buffers se calcularán por separado. Cuando no sea posible ejecutar dentro del presupuesto, el motor deberá fallar con un error claro o reducir el contexto de forma explícita; no debe degradarse silenciosamente ni agotar toda la memoria del sistema.
 
 ## Cuantización ternaria
@@ -74,3 +76,15 @@ Cada resultado debe incluir:
 8. resultados de calidad.
 
 No se aceptan cifras sin método reproducible.
+
+## Lectura por bloques
+
+Para comparar el lector de archivos, medir:
+- tiempo de apertura del encabezado y directorio;
+- bytes de metadatos reservados;
+- RSS máximo de apertura;
+- tiempo para cargar y verificar un bloque;
+- tamaño del buffer proporcionado por el llamador;
+- throughput secuencial y aleatorio.
+
+Un benchmark de lectura debe declarar tamaño del archivo, cantidad de bloques, distribución de tamaños y si la caché del sistema operativo estaba fría o caliente.
