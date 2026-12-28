@@ -104,3 +104,12 @@ La ruta empaquetada alcanzó aproximadamente el 79% de la velocidad de la refere
 El benchmark core_ops imprime ahora el backend de CPU seleccionado para ResidualAdd: Scalar, Avx2 o Neon. El nuevo backend debe ser comparado con una ejecución escalar en el mismo host antes de atribuirle una aceleración.
 
 En esta revisión aún no se publica una cifra de speedup AVX2/NEON ni un resultado de ejecución en ARM físico. La comprobación cruzada AArch64 de CI solo demuestra que el código compila para ese target. Los benchmarks TERNARY5 registrados arriba siguen siendo escalares.
+
+
+## ORION 0.0.1.8 — Tokenizer encode
+
+El benchmark `cargo bench -p orion-tokenizer --bench encode` entrena un vocabulario pequeño de prueba, serializa y vuelve a cargar OTK/OTV, prepara scratch antes de medir y ejecuta codificación de texto español y mixto. Informa tokens/byte, bytes/s, tokens/s, vocabulario y merges.
+
+El tiempo de entrenamiento y parsing queda fuera de la región medida de encode. El resultado es un microbenchmark del codificador, no velocidad de generación de un modelo ni medida de calidad lingüística.
+
+Para comparaciones de BPE y Unigram se requiere el mismo corpus permitido, tamaño de vocabulario, hardware, preprocesamiento, longitud de textos y configuración. Los resultados deben separarse por español, inglés, código, cifras, emojis y texto mixto.
