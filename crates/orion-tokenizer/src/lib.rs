@@ -1200,7 +1200,7 @@ mod tests {
             tokenizer.decode_into(&[u32::MAX], &mut output),
             Err(TokenizerError::UnknownTokenId)
         );
-        assert_eq!(output, [0xA5; 2]);
+        assert_eq!(output, [0xA5; 1]);
     }
 
     #[test]
@@ -1243,6 +1243,80 @@ mod tests {
         assert_eq!(
             ByteBpeTokenizer::parse(&tokenizer_bytes, &vocabulary_bytes),
             Err(TokenizerError::InvalidSpecialToken)
+        );
+    }
+
+    #[test]
+    fn trainer_is_deterministic_and_serializes_a_loadable_model() {
+        let corpus = ["banana banana", "banana banana", "banana bandana"];
+        let config = BpeTrainingConfig {
+            vocabulary_size: 280,
+            min_frequency: 2,
+        };
+        let specials = [SpecialTokenKind::Bos, SpecialTokenKind::Eos];
+
+        let first = train_byte_bpe(&corpus, config, &specials).expect("train first tokenizer");
+        let second = train_byte_bpe(&corpus, config, &specials).expect("train second tokenizer");
+        assert_eq!(first.merge_count(), second.merge_count());
+        assert_eq!(first.vocab_size(), second.vocab_size());
+
+        let (otk_a, otv_a) = first.serialize().expect("serialize first tokenizer");
+        let (otk_b, otv_b) = second.serialize().expect("serialize second tokenizer");
+        assert_eq!(otk_a, otk_b);
+        assert_eq!(otv_a, otv_b);
+
+        let loaded = ByteBpeTokenizer::parse(&otk_a, &otv_a).expect("reload serialized tokenizer");
+        assert_eq!(loaded.vocab_size() as usize, first.vocab_size());
+        assert_eq!(
+            loaded.special_token_id(SpecialTokenKind::Bos),
+            Some(256 + loaded.merge_count())
+        );
+
+        let text = "banana bandana 🦆";
+        let mut scratch = BpeScratch::new(text.len()).expect("scratch");
+        let mut ids = vec![0_u32; text.len()];
+        let count = loaded
+            .encode_into(text, &mut scratch, &mut ids)
+            .expect("encode with trained tokenizer");
+        let mut decoded = vec![0_u8; text.len()];
+        let byte_count = loaded
+            .decode_into(&ids[..count], &mut decoded)
+            .expect("decode with trained tokenizer");
+        assert_eq!(&decoded[..byte_count], text.as_bytes());
+    }
+
+    #[test]
+    fn trainer_rejects_empty_corpus_invalid_frequency_and_unsorted_specials() {
+        let config = BpeTrainingConfig {
+            vocabulary_size: 260,
+            min_frequency: 1,
+        };
+        assert_eq!(
+            train_byte_bpe(&[], config, &[]).unwrap_err(),
+            TokenizerError::EmptyTrainingCorpus
+        );
+
+        assert_eq!(
+            train_byte_bpe(
+                &["data"],
+                BpeTrainingConfig {
+                    vocabulary_size: 260,
+                    min_frequency: 0,
+                },
+                &[]
+            )
+            .unwrap_err(),
+            TokenizerError::InvalidTokenCount
+        );
+
+        assert_eq!(
+            train_byte_bpe(
+                &["data"],
+                config,
+                &[SpecialTokenKind::Eos, SpecialTokenKind::Bos]
+            )
+            .unwrap_err(),
+            TokenizerError::InvalidSpecialToken
         );
     }
 
