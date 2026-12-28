@@ -44,3 +44,6 @@ jobs:
 
       - name: Run ORION runtime kernel smoke benchmark
         run: cargo bench -p orion-runtime --bench ternary5_matvec
+
+      - name: Run ORION core operations smoke benchmark
+        run: cargo bench -p orion-runtime --bench core_ops
