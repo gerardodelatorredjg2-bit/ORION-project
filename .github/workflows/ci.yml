@@ -55,3 +55,6 @@ jobs:
 
       - name: Run ORION tokenizer smoke benchmark
         run: cargo bench -p orion-tokenizer --bench encode
+
+      - name: Run ORION generation sampler smoke benchmark
+        run: cargo bench -p orion-runtime --bench sampling
