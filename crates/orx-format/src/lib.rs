@@ -627,7 +627,12 @@ mod tests {
         bytes[10..12].copy_from_slice(&(HEADER_LEN as u16).to_le_bytes());
         bytes[16..24].copy_from_slice(&directory_offset.to_le_bytes());
         bytes[24..28].copy_from_slice(&count.to_le_bytes());
-        bytes[28..32].copy_from_slice(&(DIRECTORY_ENTRY_LEN as u32).to_le_bytes());
+        let entry_size = if count == 0 {
+            0
+        } else {
+            DIRECTORY_ENTRY_LEN as u32
+        };
+        bytes[28..32].copy_from_slice(&entry_size.to_le_bytes());
         bytes[32..40].copy_from_slice(&file_size.to_le_bytes());
         bytes
     }
