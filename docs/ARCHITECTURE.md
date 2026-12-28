@@ -1,6 +1,6 @@
 # Arquitectura ORION
 
-Estado de este documento: propuesta de investigación para ORION 0.0.1.12.
+Estado de este documento: propuesta de investigación para ORION 0.0.1.13.
 
 ## 1. Objetivo de diseño
 
