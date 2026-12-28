@@ -1,6 +1,6 @@
 # Arquitectura ORION
 
-Estado de este documento: propuesta de investigación para ORION 0.0.1.
+Estado de este documento: propuesta de investigación para ORION 0.0.1.4.
 
 ## 1. Objetivo de diseño
 
@@ -26,7 +26,7 @@ RWKV, BitNet y otras publicaciones sirven como referencias de investigación, no
 
 ### ORX
 
-Es el contenedor binario para metadatos, descriptores, tokenizer y datos de tensores. Debe permitir:
+El crate orx-format es responsable del contenedor binario, parser, directorio, checksums y codecs de almacenamiento. No contiene el motor matemático de inferencia. Debe permitir:
 
 - leer y validar el encabezado sin cargar el archivo entero;
 - leer bloques por separado;
@@ -38,9 +38,9 @@ La especificación actual está en specifications/ORX-0.0.1.md.
 
 ### ORION Runtime
 
-Ejecuta el modelo. Debe ser CPU-first, evitar asignaciones en el bucle de tokens y ofrecer kernels optimizados por arquitectura cuando estén disponibles.
+El crate orion-runtime es propietario de las operaciones matemáticas y la ejecución del modelo. Debe ser CPU-first, evitar asignaciones en el bucle de tokens y ofrecer kernels optimizados por arquitectura cuando estén disponibles.
 
-La ruta genérica debe seguir funcionando sin SIMD específico. ORION ya incluye un primer kernel escalar TERNARY5 matriz-vector que opera directamente sobre pesos empaquetados y escribe en buffers del llamador. Los caminos NEON, AVX2 u otros serán optimizaciones opcionales y deberán producir resultados equivalentes dentro de una tolerancia definida.
+La versión 0.0.1.4 incluye un kernel escalar TERNARY5 matriz-vector en orion-runtime, que consume los grupos decodificados por orx-format y opera directamente sobre los pesos empaquetados. La ruta genérica debe funcionar sin SIMD específico. Los caminos NEON, AVX2 u otros serán optimizaciones opcionales y deberán producir resultados equivalentes dentro de una tolerancia definida.
 
 ### ORION Knowledge Packs
 
@@ -61,7 +61,7 @@ No se debe prometer que un modelo conoce todos los acontecimientos de una fecha.
 6. Ejecutar el bucle de generación con asignaciones controladas.
 7. Liberar recursos al terminar la sesión.
 
-La implementación de estos pasos se hará gradualmente. En 0.0.1.3 existen un parser, un lector por bloques, codecs TERNARY5 y un kernel escalar matriz-vector. Todavía no hay capas neuronales, tokenizer, pesos entrenados ni generación de tokens.
+La implementación de estos pasos se hará gradualmente. En 0.0.1.4 existen un parser, un lector por bloques, codecs TERNARY5 y un kernel escalar matriz-vector separado en el runtime. Todavía no hay capas neuronales completas, tokenizer, pesos entrenados ni generación de tokens.
 
 ## 4. Restricciones de memoria
 
