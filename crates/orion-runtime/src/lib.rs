@@ -23,6 +23,14 @@ pub fn parse_orx_header(bytes: &[u8]) -> Result<orx_format::Header, orx_format::
     orx_format::Header::parse(bytes)
 }
 
+
+/// Valida el contenedor ORX completo y devuelve una vista prestada sobre sus bloques.
+pub fn parse_orx_container(
+    bytes: &[u8],
+) -> Result<orx_format::Container<'_>, orx_format::ParseError> {
+    orx_format::Container::parse(bytes)
+}
+
 /// Error al calcular un presupuesto de memoria.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BudgetError {
