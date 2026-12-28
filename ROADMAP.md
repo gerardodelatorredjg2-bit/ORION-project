@@ -7,35 +7,42 @@ Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 - [x] Crear el workspace Rust.
 - [x] Definir principios de arquitectura y rendimiento.
 - [x] Publicar el borrador del contenedor ORX.
-- [x] Añadir validación inicial del encabezado y entradas ORX.
+- [x] Añadir validación inicial del encabezado.
 - [x] Añadir cálculo explícito del presupuesto de memoria.
-- [ ] Ejecutar CI y corregir cualquier problema de compilación detectado.
-- [ ] Añadir pruebas de archivos ORX completos.
+- [x] Configurar CI de formato, Clippy y tests.
 
 No incluye modelo neuronal, tokenizer ni generación de texto.
 
-## 0.0.1.1 — Robustez del formato
+## 0.0.1.1 — Robustez del formato y codec inicial
 
-- [ ] Completar lector de directorio.
-- [ ] Detectar solapamientos entre bloques.
-- [ ] Definir el manifiesto binario.
-- [ ] Añadir vectores de prueba ORX y pruebas negativas.
-- [ ] Añadir pruebas fuzzing para entradas corruptas.
-- [ ] Definir límites configurables para tamaños y número de bloques.
+- [x] Leer el directorio completo con límites configurables.
+- [x] Detectar bloques fuera de rango y solapamientos.
+- [x] Exigir exactamente un bloque MANIFEST.
+- [x] Verificar checksums SHA-256 sin dependencias de terceros.
+- [x] Añadir codificador y decodificador TERNARY5 sin asignaciones internas.
+- [x] Probar exhaustivamente los 243 códigos ternarios válidos.
+- [x] Rechazar códigos reservados y padding no neutro.
+- [x] Añadir microbenchmark CPU para el codec.
+- [x] Conectar la validación ORX al runtime.
+- [x] Mantener CI de formato, lint y pruebas.
+- [ ] Definir y validar el esquema interno del MANIFEST.
+- [ ] Añadir fuzzing sostenido y vectores de archivos adversariales.
 
-## 0.0.1.2 — Lectura incremental
+## 0.0.1.2 — Lectura desde archivos y memoria controlada
 
-- [ ] Implementar lector por bloques sin cargar el archivo completo.
-- [ ] Añadir lectura desde archivos y streams.
-- [ ] Medir RSS y asignaciones durante la apertura.
+- [ ] Implementar lector incremental desde archivos/streams.
+- [ ] Añadir lectura por bloque sin cargar el contenedor entero.
+- [ ] Medir RSS y asignaciones durante apertura y lectura.
 - [ ] Evaluar memory mapping como opción por plataforma, nunca como requisito universal.
+- [ ] Añadir herramienta CLI para inspeccionar archivos ORX.
 
 ## 0.0.1.3 — Núcleo matemático
 
-- [ ] Crear microbenchmarks de operaciones vectoriales.
-- [ ] Implementar kernels de referencia seguros.
+- [ ] Implementar kernels de referencia para operaciones vectoriales.
+- [ ] Medir coste de decodificación TERNARY5 frente a codecs alternativos.
+- [ ] Evaluar kernels ternarios fusionados que eviten expandir a i8.
 - [ ] Añadir rutas SIMD opcionales con pruebas de equivalencia.
-- [ ] Medir coste de decodificación TERNARY5.
+- [ ] Crear benchmarks de CPU ARM y x86.
 
 ## 0.0.2 — Primer prototipo neuronal
 
@@ -50,5 +57,5 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - Entrenamiento y destilación propios.
 - Modelo generalista equilibrado en español y otros idiomas.
 - Paquetes de conocimiento local, fechados y verificables.
-- Optimizaciones de ARM, x86 y otras plataformas.
-- Formatos y herramientas de conversión documentados.
+- Optimizaciones para ARM, x86 y otras plataformas.
+- Herramientas de conversión y entrenamiento documentadas.
