@@ -206,10 +206,7 @@ mod tests {
         let mut storage = [0_u8; 16];
         let mut arena = ScratchArena::new(&mut storage);
 
-        assert_eq!(
-            arena.allocate(32, 1),
-            Err(ArenaError::CapacityExceeded)
-        );
+        assert_eq!(arena.allocate(32, 1), Err(ArenaError::CapacityExceeded));
         assert_eq!(arena.used(), 0);
         assert_eq!(arena.allocate(8, 1).expect("small region").len(), 8);
     }
