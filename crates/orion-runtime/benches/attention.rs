@@ -18,6 +18,7 @@ fn main() -> Result<(), AttentionError> {
     let mut query: Vec<f32> = (0..QUERY_HEADS * HEAD_DIM)
         .map(|index| (index as f32 % 29.0 - 14.0) * 0.01)
         .collect();
+    let base_query = query.clone();
     let keys: Vec<f32> = (0..CONTEXT * KV_HEADS * HEAD_DIM)
         .map(|index| (index as f32 % 31.0 - 15.0) * 0.01)
         .collect();
@@ -29,7 +30,7 @@ fn main() -> Result<(), AttentionError> {
 
     let rope_start = Instant::now();
     for position in 0..ITERATIONS {
-        query.copy_from_slice(&query.clone());
+        query.copy_from_slice(&base_query);
         rope_apply_in_place(
             black_box(&mut query),
             QUERY_HEADS,
