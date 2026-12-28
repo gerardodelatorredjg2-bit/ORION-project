@@ -2,6 +2,17 @@
 
 Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la versión del proyecto ORION y las versiones Cargo de cada crate son independientes.
 
+## ORION 0.0.1.10
+
+- Kernel de proyección densa F32 row-major con acumulación F64 y bias opcional.
+- Validación de dimensiones, entradas no finitas y resultados fuera del rango F32.
+- Pruebas de referencia, formas inválidas, NaN, infinito y overflow.
+- Benchmark de proyección densa y ejecución como smoke test en CI.
+- Especificación ORION Decoder Baseline v1 con mapa de tensores, GQA, RoPE, RMSNorm, SwiGLU y cálculo de KV cache.
+- Investigación documentada de RWKV-7 y Mamba-2 para mantener abierta la decisión de arquitectura.
+
+La revisión no incluye todavía una red neuronal completa, carga de tensores ORX, pesos entrenados ni generación de lenguaje real. ORION Decoder Baseline v1 es un contrato experimental, no una arquitectura final.
+
 ## ORION 0.0.1.9
 
 - Interfaz AutoregressiveModel con reset, prefill y avance incremental.
