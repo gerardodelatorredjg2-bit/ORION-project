@@ -1,0 +1,60 @@
+# ORION benchmark record
+
+Los resultados de esta página son mediciones de referencia, no garantías de rendimiento. No deben compararse entre dispositivos distintos sin repetir la prueba con el mismo procedimiento.
+
+## Resultado de CI — TERNARY5 scalar matvec baseline
+
+- Fecha del runner: 2026-12-28 03:07 UTC.
+- Repositorio: gerardodelatorredjg2-bit/ORION-project.
+- Commit: 23456913bed2b49abbc08a0771d4881a10aad07b.
+- GitHub Actions run: 83.
+- Sistema: Linux x86_64, kernel 7.0.0-1021-aws.
+- CPU virtualizada: Intel Xeon 6975P-C, 4 vCPU, KVM.
+- Compilador: rustc 1.101.0, LLVM 23.1.8.
+- Frecuencia efectiva: no reportada por el runner.
+
+### TERNARY5 codec
+
+Prueba con un millón de pesos i8, repetida 100 veces:
+
+| Métrica | Resultado |
+|---|---:|
+| Bytes de entrada i8 | 1 000 000 |
+| Bytes TERNARY5 | 200 000 |
+| Reducción de almacenamiento | 5.0× |
+| Codificación | 2.17 mil millones de pesos/s |
+| Decodificación | 7.16 mil millones de pesos/s |
+
+Estas cifras miden solo el codec, no una operación neuronal completa.
+
+### TERNARY5 matrix-vector
+
+Prueba con una matriz de 512 filas × 256 columnas, repetida 200 veces. Los pesos se empaquetan como un flujo row-major continuo, sin padding entre filas.
+
+| Métrica | TERNARY5 packed | Referencia i8 |
+|---|---:|---:|
+| Bytes de matriz | 26 215 | 131 072 |
+| Filas por segundo | 4.29 M | 8.65 M |
+| Pesos por segundo | 1.10 B | 2.22 B |
+| Tiempo medido | 23.85 ms | 11.83 ms |
+
+Error absoluto máximo frente a la referencia: **0.00000000**.
+
+### Interpretación
+
+- TERNARY5 reduce el almacenamiento de pesos 5× frente a i8 en esta prueba.
+- El kernel escalar ORION ejecuta aproximadamente la mitad de filas por segundo que la referencia i8 en este runner.
+- El costo adicional de decodificar pesos ternarios todavía supera el ahorro de operaciones en este kernel escalar.
+- No se ha probado todavía el kernel en ARM, teléfonos, equipos de 2 GiB ni hardware no virtualizado.
+- No se ha medido RSS de un modelo completo porque todavía no existe un modelo neuronal ORION ejecutable.
+
+Este resultado define una línea base honesta. La siguiente fase debe concentrarse en kernels SIMD y en la reducción del costo de decodificación sin expandir toda la matriz. También habrá que medir el costo de las escalas y metadatos cuando se defina el manifiesto ORX.
+
+## Reproducir
+
+~~~bash
+cargo bench -p orx-format --bench ternary5
+cargo bench -p orion-runtime --bench ternary5_matvec
+~~~
+
+CI registra la arquitectura, el sistema y la versión de Rust antes de ejecutar los microbenchmarks. Para publicar una nueva comparación, conserva el commit, el dispositivo, el sistema operativo, la configuración y el conjunto de prueba.
