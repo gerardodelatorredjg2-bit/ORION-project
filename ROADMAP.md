@@ -70,14 +70,24 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [x] Añadir microbenchmark de operaciones vectoriales.
 - [x] Ejecutar tests, Clippy y microbenchmarks en CI.
 
-## 0.0.1.6 — SIMD y perfiles de memoria
+## 0.0.1.6 — Gestión de memoria y primer SIMD
 
-- [ ] Medir operaciones básicas y matvec en ARM físico.
-- [ ] Añadir ruta NEON opcional con equivalencia frente a referencia escalar.
-- [ ] Añadir ruta AVX2 opcional con equivalencia frente a referencia escalar.
-- [ ] Detectar capacidades de CPU en runtime sin exigirlas para arrancar.
-- [ ] Medir RSS, asignaciones y latencia con buffers persistentes.
-- [ ] Añadir perfiles de memoria para 2 GiB, 4 GiB y equipos de escritorio.
+- [x] Añadir arena scratch de capacidad fija con almacenamiento del llamador.
+- [x] Añadir reservas alineadas, handles invalidables y medición de high-water mark.
+- [x] Añadir perfiles iniciales configurables para escenarios de 2 GiB y 4 GiB.
+- [x] Añadir detección de CPU en runtime con fallback escalar.
+- [x] Añadir suma residual AVX2 para x86/x86_64.
+- [x] Añadir suma residual NEON para AArch64.
+- [x] Mantener intrinsics en un módulo aislado y documentar sus garantías de seguridad.
+- [x] Hacer transaccionales las operaciones RMSNorm y SiLU×Up ante overflow.
+- [x] Validar todos los códigos TERNARY5 antes de modificar la salida del matvec.
+- [x] Añadir pruebas de equivalencia SIMD, longitudes de cola y slices no alineados.
+- [x] Añadir comprobación de compilación cruzada AArch64 a CI.
+- [ ] Registrar velocidad SIMD en hosts AVX2 reales y NEON físico.
+- [ ] Añadir kernels SIMD para TERNARY5 matvec, RMSNorm y otras operaciones tras medirlos.
+- [ ] Medir RSS y asignaciones con un modelo completo en dispositivos ARM.
+
+La ruta TERNARY5 matrix-vector sigue siendo escalar. La comprobación cruzada de AArch64 valida compilación, no sustituye la ejecución de pruebas en hardware ARM real.
 
 ## 0.0.2 — Primer prototipo neuronal
 
