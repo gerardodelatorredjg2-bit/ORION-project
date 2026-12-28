@@ -1,0 +1,732 @@
+//! Esquema binario ORION MANIFEST v1.
+//!
+//! El manifiesto se guarda dentro del bloque MANIFEST de ORX. El parser toma
+//! prestados los bytes y valida referencias al directorio antes de permitir que
+//! el runtime use dimensiones para reservar memoria.
+
+#![forbid(unsafe_code)]
+
+use core::fmt;
+
+use orx_format::{Container, DirectoryEntry, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5};
+
+/// Magic del esquema interno del manifiesto de un modelo.
+pub const MANIFEST_MAGIC: [u8; 4] = *b"ORMF";
+/// Tamaño fijo del encabezado ORMF v1.
+pub const MANIFEST_HEADER_LEN: usize = 80;
+/// Tamaño fijo de cada descriptor de tensor ORMF v1.
+pub const TENSOR_DESCRIPTOR_LEN: usize = 48;
+/// Máximo de descriptores admitido por esta revisión del esquema.
+pub const MAX_TENSORS: u32 = 16_384;
+/// Valor centinela para indicar que un tensor no usa un tensor de escala.
+pub const NO_SCALE_TENSOR: u32 = u32::MAX;
+
+const BLOCK_MANIFEST: u16 = 0x0001;
+const BLOCK_TOKENIZER: u16 = 0x0003;
+const BLOCK_TOKEN_VOCAB: u16 = 0x0004;
+
+/// Tipos elementales admitidos por ORMF v1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum TensorDType {
+    /// IEEE-754 de 32 bits, almacenamiento little-endian.
+    F32 = 1,
+    /// IEEE-754 de 16 bits, almacenamiento little-endian.
+    F16 = 2,
+    /// Entero con signo de 8 bits.
+    I8 = 3,
+    /// Peso ternario {-1, 0, +1} almacenado con TERNARY5.
+    Ternary = 4,
+}
+
+impl TensorDType {
+    fn parse(value: u8) -> Result<Self, ManifestError> {
+        match value {
+            1 => Ok(Self::F32),
+            2 => Ok(Self::F16),
+            3 => Ok(Self::I8),
+            4 => Ok(Self::Ternary),
+            _ => Err(ManifestError::UnsupportedTensorDType),
+        }
+    }
+
+    fn raw_element_size(self) -> Option<u64> {
+        match self {
+            Self::F32 => Some(4),
+            Self::F16 => Some(2),
+            Self::I8 => Some(1),
+            Self::Ternary => None,
+        }
+    }
+}
+
+/// Descriptor de un tensor lógico y su bloque de datos ORX.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TensorDescriptor {
+    /// Identificador semántico, distinto de cero y ordenado ascendentemente.
+    pub tensor_id: u32,
+    /// Índice de entrada en el directorio ORX.
+    pub block_index: u32,
+    /// Tipo numérico lógico.
+    pub dtype: TensorDType,
+    /// Identificador de cuantización: 0 = ninguna, 1 = TERNARY5.
+    pub quantization: u8,
+    /// Número de dimensiones utilizadas.
+    pub rank: u8,
+    /// Dimensiones row-major; las posiciones posteriores a rank son cero.
+    pub dimensions: [u32; 4],
+    /// Número total de elementos lógicos.
+    pub element_count: u64,
+    /// ID del tensor de escalas F32, o NO_SCALE_TENSOR.
+    pub scale_tensor_id: u32,
+}
+
+/// Errores del esquema interno ORMF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ManifestError {
+    /// El bloque del manifiesto está truncado.
+    Truncated,
+    /// No existe un bloque MANIFEST.
+    MissingManifest,
+    /// Magic ORMF incorrecto.
+    InvalidMagic,
+    /// Revisión del esquema no soportada.
+    UnsupportedVersion,
+    /// Tamaño del encabezado o descriptor distinto del contrato v1.
+    InvalidRecordSize,
+    /// Hay flags no definidos.
+    UnsupportedFlags,
+    /// Un campo reservado no es cero.
+    NonZeroReserved,
+    /// Identificador de arquitectura inválido.
+    InvalidArchitectureId,
+    /// Dimensiones globales obligatorias inválidas.
+    InvalidModelDimensions,
+    /// Demasiados descriptores para la revisión actual.
+    TooManyTensors,
+    /// El tamaño total del bloque no coincide con los registros declarados.
+    InvalidManifestLength,
+    /// El orden de los identificadores de tensor no es estrictamente ascendente.
+    TensorIdsNotCanonical,
+    /// Tipo de datos no reconocido.
+    UnsupportedTensorDType,
+    /// Cuantización o combinación tipo/codec no soportada.
+    UnsupportedQuantization,
+    /// Rango o dimensiones del tensor inválidos.
+    InvalidTensorShape,
+    /// El producto de las dimensiones no coincide con element_count.
+    ElementCountMismatch,
+    /// Suma de parámetros desbordada o distinta de la declarada.
+    ParameterCountMismatch,
+    /// El tensor hace referencia a un índice fuera del directorio.
+    BlockIndexOutOfRange,
+    /// El índice apunta a un bloque que no es TENSOR_DATA.
+    WrongTensorBlockKind,
+    /// Dos tensores hacen referencia al mismo bloque de datos.
+    DuplicateTensorBlock,
+    /// Longitud lógica o almacenada incompatible con el tipo.
+    TensorLengthMismatch,
+    /// Un bloque del tokenizer no existe o tiene tipo incorrecto.
+    InvalidTokenizerBlock,
+    /// El bloque del vocabulario no existe o tiene tipo incorrecto.
+    InvalidVocabularyBlock,
+    /// El tensor de escala referenciado no existe o no es F32.
+    InvalidScaleTensor,
+    /// El directorio excede el límite de índices compatible con ORMF v1.
+    DirectoryTooLarge,
+}
+
+impl fmt::Display for ManifestError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for ManifestError {}
+
+/// Vista validada y sin copia del manifiesto ORMF v1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelManifest<'a> {
+    /// Identificador ASCII de arquitectura, por ejemplo ORION_HYBRID_V1.
+    pub architecture_id: &'a str,
+    /// Tamaño del vocabulario en tokens.
+    pub vocabulary_size: u32,
+    /// Dimensión principal del modelo.
+    pub hidden_size: u32,
+    /// Número de capas.
+    pub layer_count: u32,
+    /// Contexto máximo declarado, en tokens.
+    pub max_context: u32,
+    /// Número de descriptores de tensor.
+    pub tensor_count: u32,
+    /// Índice del bloque TOKENIZER.
+    pub tokenizer_block_index: u32,
+    /// Índice del bloque TOKEN_VOCAB.
+    pub vocabulary_block_index: u32,
+    /// Suma declarada de elementos de todos los tensores.
+    pub parameter_count: u64,
+    tensor_records: &'a [u8],
+}
+
+impl<'a> ModelManifest<'a> {
+    /// Obtiene y valida el manifiesto desde un contenedor ORX ya parseado.
+    ///
+    /// Container::parse valida previamente límites, solapamientos y checksums
+    /// almacenados de los bloques.
+    pub fn from_container(container: &Container<'a>) -> Result<Self, ManifestError> {
+        if container.entries.len() > 65_536 {
+            return Err(ManifestError::DirectoryTooLarge);
+        }
+
+        let mut manifest_index = None;
+        for (index, entry) in container.entries.iter().enumerate() {
+            if entry.block_kind == BLOCK_MANIFEST {
+                if manifest_index.replace(index).is_some() {
+                    return Err(ManifestError::InvalidManifestLength);
+                }
+                if entry.codec != CODEC_RAW || entry.quantization != 0 {
+                    return Err(ManifestError::UnsupportedQuantization);
+                }
+            }
+        }
+
+        let index = manifest_index.ok_or(ManifestError::MissingManifest)?;
+        let bytes = container
+            .block(index)
+            .ok_or(ManifestError::InvalidManifestLength)?;
+        Self::parse(bytes, &container.entries)
+    }
+
+    /// Parsea el bloque MANIFEST y valida todas sus referencias del directorio.
+    ///
+    /// directory debe proceder de un Container o OrxReader cuyo directorio ORX
+    /// ya haya pasado la validación estructural.
+    pub fn parse(
+        bytes: &'a [u8],
+        directory: &[DirectoryEntry],
+    ) -> Result<Self, ManifestError> {
+        if bytes.len() < MANIFEST_HEADER_LEN {
+            return Err(ManifestError::Truncated);
+        }
+        if bytes[0..4] != MANIFEST_MAGIC {
+            return Err(ManifestError::InvalidMagic);
+        }
+        if read_u16(bytes, 4) != 1 || read_u16(bytes, 6) != 0 {
+            return Err(ManifestError::UnsupportedVersion);
+        }
+        if usize::from(read_u16(bytes, 8)) != MANIFEST_HEADER_LEN
+            || usize::from(read_u16(bytes, 10)) != TENSOR_DESCRIPTOR_LEN
+        {
+            return Err(ManifestError::InvalidRecordSize);
+        }
+        if read_u32(bytes, 12) != 0 {
+            return Err(ManifestError::UnsupportedFlags);
+        }
+        if bytes[68..80].iter().any(|value| *value != 0) {
+            return Err(ManifestError::NonZeroReserved);
+        }
+        if directory.len() > 65_536 {
+            return Err(ManifestError::DirectoryTooLarge);
+        }
+
+        let architecture_id = parse_architecture_id(&bytes[16..32])?;
+        let vocabulary_size = read_u32(bytes, 32);
+        let hidden_size = read_u32(bytes, 36);
+        let layer_count = read_u32(bytes, 40);
+        let max_context = read_u32(bytes, 44);
+        let tensor_count = read_u32(bytes, 48);
+        let tokenizer_block_index = read_u32(bytes, 52);
+        let vocabulary_block_index = read_u32(bytes, 56);
+        let parameter_count = read_u64(bytes, 60);
+
+        if vocabulary_size == 0
+            || hidden_size == 0
+            || layer_count == 0
+            || max_context == 0
+            || tensor_count == 0
+        {
+            return Err(ManifestError::InvalidModelDimensions);
+        }
+        if tensor_count > MAX_TENSORS {
+            return Err(ManifestError::TooManyTensors);
+        }
+
+        let record_bytes = usize::try_from(tensor_count)
+            .ok()
+            .and_then(|count| count.checked_mul(TENSOR_DESCRIPTOR_LEN))
+            .ok_or(ManifestError::InvalidManifestLength)?;
+        let expected_length = MANIFEST_HEADER_LEN
+            .checked_add(record_bytes)
+            .ok_or(ManifestError::InvalidManifestLength)?;
+        if bytes.len() != expected_length {
+            return Err(ManifestError::InvalidManifestLength);
+        }
+
+        validate_metadata_block(directory, tokenizer_block_index, BLOCK_TOKENIZER)
+            .map_err(|_| ManifestError::InvalidTokenizerBlock)?;
+        validate_metadata_block(directory, vocabulary_block_index, BLOCK_TOKEN_VOCAB)
+            .map_err(|_| ManifestError::InvalidVocabularyBlock)?;
+
+        let tensor_records = &bytes[MANIFEST_HEADER_LEN..];
+        let manifest = Self {
+            architecture_id,
+            vocabulary_size,
+            hidden_size,
+            layer_count,
+            max_context,
+            tensor_count,
+            tokenizer_block_index,
+            vocabulary_block_index,
+            parameter_count,
+            tensor_records,
+        };
+
+        // Bitset de 65 536 bits para detectar bloques duplicados sin asignaciones.
+        let mut used_blocks = [0_u64; 1_024];
+        let mut previous_tensor_id = 0_u32;
+        let mut computed_parameter_count = 0_u64;
+
+        for index in 0..manifest.tensor_count as usize {
+            let tensor = manifest
+                .tensor(index)
+                .ok_or(ManifestError::InvalidManifestLength)?;
+
+            if tensor.tensor_id == 0 || tensor.tensor_id <= previous_tensor_id {
+                return Err(ManifestError::TensorIdsNotCanonical);
+            }
+            previous_tensor_id = tensor.tensor_id;
+
+            validate_tensor_shape(&tensor)?;
+            computed_parameter_count = computed_parameter_count
+                .checked_add(tensor.element_count)
+                .ok_or(ManifestError::ParameterCountMismatch)?;
+
+            let block_index = usize::try_from(tensor.block_index)
+                .map_err(|_| ManifestError::BlockIndexOutOfRange)?;
+            let block = directory
+                .get(block_index)
+                .ok_or(ManifestError::BlockIndexOutOfRange)?;
+            if block.block_kind != BLOCK_TENSOR_DATA {
+                return Err(ManifestError::WrongTensorBlockKind);
+            }
+            if block.flags != 0 || block.quantization != tensor.quantization {
+                return Err(ManifestError::UnsupportedQuantization);
+            }
+
+            let word = block_index / 64;
+            let bit = block_index % 64;
+            let mask = 1_u64 << bit;
+            if used_blocks[word] & mask != 0 {
+                return Err(ManifestError::DuplicateTensorBlock);
+            }
+            used_blocks[word] |= mask;
+
+            validate_tensor_storage(&tensor, block)?;
+        }
+
+        if computed_parameter_count != parameter_count {
+            return Err(ManifestError::ParameterCountMismatch);
+        }
+
+        for index in 0..manifest.tensor_count as usize {
+            let tensor = manifest
+                .tensor(index)
+                .ok_or(ManifestError::InvalidManifestLength)?;
+            if tensor.scale_tensor_id != NO_SCALE_TENSOR {
+                let scale = manifest
+                    .find_tensor(tensor.scale_tensor_id)
+                    .ok_or(ManifestError::InvalidScaleTensor)?;
+                if scale.dtype != TensorDType::F32 || scale.quantization != 0 {
+                    return Err(ManifestError::InvalidScaleTensor);
+                }
+            }
+        }
+
+        Ok(manifest)
+    }
+
+    /// Obtiene un descriptor por su posición canónica.
+    pub fn tensor(&self, index: usize) -> Option<TensorDescriptor> {
+        if index >= self.tensor_count as usize {
+            return None;
+        }
+        let start = index.checked_mul(TENSOR_DESCRIPTOR_LEN)?;
+        let end = start.checked_add(TENSOR_DESCRIPTOR_LEN)?;
+        let record = self.tensor_records.get(start..end)?;
+        parse_tensor_descriptor(record).ok()
+    }
+
+    /// Busca un tensor por ID mediante búsqueda binaria.
+    pub fn find_tensor(&self, tensor_id: u32) -> Option<TensorDescriptor> {
+        let mut low = 0_usize;
+        let mut high = self.tensor_count as usize;
+
+        while low < high {
+            let middle = low + (high - low) / 2;
+            let tensor = self.tensor(middle)?;
+            match tensor.tensor_id.cmp(&tensor_id) {
+                core::cmp::Ordering::Less => low = middle + 1,
+                core::cmp::Ordering::Greater => high = middle,
+                core::cmp::Ordering::Equal => return Some(tensor),
+            }
+        }
+        None
+    }
+}
+
+fn parse_architecture_id(bytes: &[u8]) -> Result<&str, ManifestError> {
+    if bytes.len() != 16 {
+        return Err(ManifestError::InvalidArchitectureId);
+    }
+
+    let length = bytes.iter().position(|byte| *byte == 0).unwrap_or(16);
+    if bytes[length..].iter().any(|byte| *byte != 0) {
+        return Err(ManifestError::InvalidArchitectureId);
+    }
+    let name =
+        core::str::from_utf8(&bytes[..length]).map_err(|_| ManifestError::InvalidArchitectureId)?;
+    if name.is_empty()
+        || !name.bytes().all(|byte| {
+            byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'-'
+        })
+    {
+        return Err(ManifestError::InvalidArchitectureId);
+    }
+    Ok(name)
+}
+
+fn parse_tensor_descriptor(bytes: &[u8]) -> Result<TensorDescriptor, ManifestError> {
+    if bytes.len() != TENSOR_DESCRIPTOR_LEN {
+        return Err(ManifestError::InvalidManifestLength);
+    }
+    if read_u64(bytes, 40) != 0 {
+        return Err(ManifestError::NonZeroReserved);
+    }
+    let dtype = TensorDType::parse(bytes[8])?;
+    let rank = bytes[10];
+    if bytes[11] != 0 {
+        return Err(ManifestError::UnsupportedFlags);
+    }
+
+    Ok(TensorDescriptor {
+        tensor_id: read_u32(bytes, 0),
+        block_index: read_u32(bytes, 4),
+        dtype,
+        quantization: bytes[9],
+        rank,
+        dimensions: [
+            read_u32(bytes, 12),
+            read_u32(bytes, 16),
+            read_u32(bytes, 20),
+            read_u32(bytes, 24),
+        ],
+        element_count: read_u64(bytes, 28),
+        scale_tensor_id: read_u32(bytes, 36),
+    })
+}
+
+fn validate_tensor_shape(tensor: &TensorDescriptor) -> Result<(), ManifestError> {
+    if !(1..=4).contains(&tensor.rank) {
+        return Err(ManifestError::InvalidTensorShape);
+    }
+
+    let rank = usize::from(tensor.rank);
+    let mut product = 1_u64;
+    for (index, &dimension) in tensor.dimensions.iter().enumerate() {
+        if index < rank {
+            if dimension == 0 {
+                return Err(ManifestError::InvalidTensorShape);
+            }
+            product = product
+                .checked_mul(u64::from(dimension))
+                .ok_or(ManifestError::InvalidTensorShape)?;
+        } else if dimension != 0 {
+            return Err(ManifestError::InvalidTensorShape);
+        }
+    }
+
+    if product != tensor.element_count {
+        return Err(ManifestError::ElementCountMismatch);
+    }
+    Ok(())
+}
+
+fn validate_tensor_storage(
+    tensor: &TensorDescriptor,
+    block: &DirectoryEntry,
+) -> Result<(), ManifestError> {
+    match (tensor.dtype, tensor.quantization, block.codec) {
+        (TensorDType::Ternary, 1, CODEC_TERNARY5) => {
+            let expected_stored = tensor
+                .element_count
+                .checked_add(4)
+                .ok_or(ManifestError::TensorLengthMismatch)?
+                / 5;
+            if block.unpacked_length != tensor.element_count
+                || block.stored_length != expected_stored
+            {
+                return Err(ManifestError::TensorLengthMismatch);
+            }
+        }
+        (dtype, 0, CODEC_RAW) if dtype != TensorDType::Ternary => {
+            let element_size = dtype
+                .raw_element_size()
+                .ok_or(ManifestError::UnsupportedTensorDType)?;
+            let expected_bytes = tensor
+                .element_count
+                .checked_mul(element_size)
+                .ok_or(ManifestError::TensorLengthMismatch)?;
+            if block.unpacked_length != expected_bytes || block.stored_length != expected_bytes {
+                return Err(ManifestError::TensorLengthMismatch);
+            }
+        }
+        _ => return Err(ManifestError::UnsupportedQuantization),
+    }
+    Ok(())
+}
+
+fn validate_metadata_block(
+    directory: &[DirectoryEntry],
+    block_index: u32,
+    expected_kind: u16,
+) -> Result<(), ManifestError> {
+    let index = usize::try_from(block_index).map_err(|_| ManifestError::BlockIndexOutOfRange)?;
+    let block = directory
+        .get(index)
+        .ok_or(ManifestError::BlockIndexOutOfRange)?;
+    if block.block_kind != expected_kind
+        || block.codec != CODEC_RAW
+        || block.quantization != 0
+        || block.flags != 0
+    {
+        return Err(ManifestError::WrongTensorBlockKind);
+    }
+    Ok(())
+}
+
+fn read_u16(bytes: &[u8], offset: usize) -> u16 {
+    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
+}
+
+fn read_u32(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
+}
+
+fn read_u64(bytes: &[u8], offset: usize) -> u64 {
+    u64::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+        bytes[offset + 4],
+        bytes[offset + 5],
+        bytes[offset + 6],
+        bytes[offset + 7],
+    ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn directory_entry(
+        block_kind: u16,
+        codec: u8,
+        quantization: u8,
+        stored_length: u64,
+        unpacked_length: u64,
+    ) -> DirectoryEntry {
+        DirectoryEntry {
+            block_kind,
+            codec,
+            quantization,
+            flags: 0,
+            offset: 64,
+            stored_length,
+            unpacked_length,
+            alignment: 1,
+            checksum_kind: 0,
+            checksum: [0; 32],
+        }
+    }
+
+    fn valid_fixture() -> (Vec<u8>, Vec<DirectoryEntry>) {
+        let mut bytes = vec![0_u8; MANIFEST_HEADER_LEN + TENSOR_DESCRIPTOR_LEN];
+        bytes[0..4].copy_from_slice(&MANIFEST_MAGIC);
+        bytes[4..6].copy_from_slice(&1_u16.to_le_bytes());
+        bytes[6..8].copy_from_slice(&0_u16.to_le_bytes());
+        bytes[8..10].copy_from_slice(&(MANIFEST_HEADER_LEN as u16).to_le_bytes());
+        bytes[10..12].copy_from_slice(&(TENSOR_DESCRIPTOR_LEN as u16).to_le_bytes());
+        bytes[16..29].copy_from_slice(b"ORION_TEST_V1");
+        bytes[32..36].copy_from_slice(&128_u32.to_le_bytes());
+        bytes[36..40].copy_from_slice(&16_u32.to_le_bytes());
+        bytes[40..44].copy_from_slice(&2_u32.to_le_bytes());
+        bytes[44..48].copy_from_slice(&64_u32.to_le_bytes());
+        bytes[48..52].copy_from_slice(&1_u32.to_le_bytes());
+        bytes[52..56].copy_from_slice(&1_u32.to_le_bytes());
+        bytes[56..60].copy_from_slice(&2_u32.to_le_bytes());
+        bytes[60..68].copy_from_slice(&4_u64.to_le_bytes());
+
+        let record = MANIFEST_HEADER_LEN;
+        bytes[record..record + 4].copy_from_slice(&1_u32.to_le_bytes());
+        bytes[record + 4..record + 8].copy_from_slice(&3_u32.to_le_bytes());
+        bytes[record + 8] = TensorDType::F32 as u8;
+        bytes[record + 9] = 0;
+        bytes[record + 10] = 2;
+        bytes[record + 12..record + 16].copy_from_slice(&2_u32.to_le_bytes());
+        bytes[record + 16..record + 20].copy_from_slice(&2_u32.to_le_bytes());
+        bytes[record + 28..record + 36].copy_from_slice(&4_u64.to_le_bytes());
+        bytes[record + 36..record + 40].copy_from_slice(&NO_SCALE_TENSOR.to_le_bytes());
+
+        let directory = vec![
+            directory_entry(
+                BLOCK_MANIFEST,
+                CODEC_RAW,
+                0,
+                bytes.len() as u64,
+                bytes.len() as u64,
+            ),
+            directory_entry(BLOCK_TOKENIZER, CODEC_RAW, 0, 8, 8),
+            directory_entry(BLOCK_TOKEN_VOCAB, CODEC_RAW, 0, 32, 32),
+            directory_entry(BLOCK_TENSOR_DATA, CODEC_RAW, 0, 16, 16),
+        ];
+
+        (bytes, directory)
+    }
+
+    #[test]
+    fn parses_valid_manifest_and_finds_tensor_by_id() {
+        let (bytes, directory) = valid_fixture();
+        let manifest = ModelManifest::parse(&bytes, &directory).expect("valid manifest");
+
+        assert_eq!(manifest.architecture_id, "ORION_TEST_V1");
+        assert_eq!(manifest.vocabulary_size, 128);
+        assert_eq!(manifest.hidden_size, 16);
+        assert_eq!(manifest.layer_count, 2);
+        assert_eq!(manifest.max_context, 64);
+        assert_eq!(manifest.parameter_count, 4);
+        assert_eq!(manifest.tensor_count, 1);
+        assert_eq!(manifest.tensor(0).expect("tensor").dimensions, [2, 2, 0, 0]);
+        assert_eq!(manifest.find_tensor(1).expect("tensor").dtype, TensorDType::F32);
+        assert!(manifest.find_tensor(99).is_none());
+        assert!(manifest.tensor(1).is_none());
+    }
+
+    #[test]
+    fn rejects_invalid_magic_and_future_schema() {
+        let (mut bytes, directory) = valid_fixture();
+        bytes[0] = b'X';
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::InvalidMagic)
+        );
+
+        let (mut bytes, directory) = valid_fixture();
+        bytes[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::UnsupportedVersion)
+        );
+    }
+
+    #[test]
+    fn rejects_noncanonical_tensor_ids_and_duplicate_block_references() {
+        let (mut bytes, mut directory) = valid_fixture();
+        let mut second = bytes[MANIFEST_HEADER_LEN..].to_vec();
+        second[0..4].copy_from_slice(&2_u32.to_le_bytes());
+        let record = MANIFEST_HEADER_LEN + TENSOR_DESCRIPTOR_LEN;
+        bytes.extend_from_slice(&second);
+        bytes[48..52].copy_from_slice(&2_u32.to_le_bytes());
+        bytes[60..68].copy_from_slice(&8_u64.to_le_bytes());
+        directory[0].stored_length = bytes.len() as u64;
+        directory[0].unpacked_length = bytes.len() as u64;
+
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::DuplicateTensorBlock)
+        );
+
+        bytes[record..record + 4].copy_from_slice(&1_u32.to_le_bytes());
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::TensorIdsNotCanonical)
+        );
+    }
+
+    #[test]
+    fn rejects_shape_and_tensor_storage_mismatches() {
+        let (mut bytes, directory) = valid_fixture();
+        let record = MANIFEST_HEADER_LEN;
+        bytes[record + 16..record + 20].copy_from_slice(&3_u32.to_le_bytes());
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::ElementCountMismatch)
+        );
+
+        let (bytes, mut directory) = valid_fixture();
+        directory[3].unpacked_length = 12;
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::TensorLengthMismatch)
+        );
+    }
+
+    #[test]
+    fn rejects_missing_tokenizer_and_wrong_tensor_block_kind() {
+        let (bytes, mut directory) = valid_fixture();
+        directory[1].block_kind = BLOCK_TENSOR_DATA;
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::InvalidTokenizerBlock)
+        );
+
+        let (bytes, mut directory) = valid_fixture();
+        directory[3].block_kind = BLOCK_TOKEN_VOCAB;
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::WrongTensorBlockKind)
+        );
+    }
+
+    #[test]
+    fn rejects_parameter_count_mismatch_and_nonzero_reserved_bytes() {
+        let (mut bytes, directory) = valid_fixture();
+        bytes[60..68].copy_from_slice(&99_u64.to_le_bytes());
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::ParameterCountMismatch)
+        );
+
+        let (mut bytes, directory) = valid_fixture();
+        bytes[79] = 1;
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::NonZeroReserved)
+        );
+    }
+
+    #[test]
+    fn accepts_ternary_tensor_block_layout() {
+        let (mut bytes, mut directory) = valid_fixture();
+        let record = MANIFEST_HEADER_LEN;
+        bytes[record + 8] = TensorDType::Ternary as u8;
+        bytes[record + 9] = 1;
+        bytes[record + 16..record + 20].copy_from_slice(&2_u32.to_le_bytes());
+        bytes[record + 28..record + 36].copy_from_slice(&4_u64.to_le_bytes());
+        directory[3].codec = CODEC_TERNARY5;
+        directory[3].quantization = 1;
+        directory[3].stored_length = 1;
+        directory[3].unpacked_length = 4;
+
+        let manifest = ModelManifest::parse(&bytes, &directory).expect("ternary descriptor");
+        assert_eq!(
+            manifest.tensor(0).expect("tensor").dtype,
+            TensorDType::Ternary
+        );
+    }
+}
