@@ -165,3 +165,12 @@ GQA reserva un scratch f64 del tamaño del contexto activo y lo reutiliza entre 
 La caché usa dos buffers F32 del llamador y exige capacidad exacta: cada uno contiene layers × max_context × kv_heads × head_dim elementos. El consumo combinado es 2 × layers × max_context × kv_heads × head_dim × 4 bytes. kv_cache_required_bytes calcula esta cantidad con operaciones checked antes de que el llamador asigne memoria.
 
 El benchmark cargo bench -p orion-runtime --bench kv_cache mide únicamente escrituras de K/V en buffers ya asignados. No incluye proyecciones, atención, pesos, scratch, allocator del proceso ni inferencia del modelo. La capacidad de la caché no prueba por sí sola un RSS de proceso ni la viabilidad del objetivo de 2 GiB.
+
+
+## Forward decoder por capa — ORION 0.0.1.13
+
+El benchmark `cargo bench -p orion-runtime --bench decoder_layer` mide un forward incremental de una única capa con matrices sintéticas, una KV cache preasignada y scratch reutilizado. Incluye RMSNorm, proyecciones Q/K/V, RoPE, GQA, proyección O, residual y MLP SwiGLU. No mide lectura ORX, embedding, cabeza LM, tokenizer, el wrapper autoregresivo completo ni pesos entrenados. Sus cifras son del kernel de referencia, no tokens/s de un modelo conversacional.
+
+El scratch explícito por capa ocupa, sin contar pesos ni KV cache:
+
+`4*(4*H + 2*K + 2*I) + 8*C` bytes, donde H es hidden_size, K=kv_heads*head_dim, I=intermediate_size y C es el contexto activo en scores f64. A esto se suman el hidden externo y los buffers K/V por capa. Los pesos y scratch deben incluirse en el presupuesto total antes de construir un modelo real.
