@@ -12,3 +12,4 @@ path = "src/main.rs"
 [dependencies]
 orx-format = { path = "../orx-format" }
 orion-runtime = { path = "../orion-runtime" }
+orion-tokenizer = { path = "../orion-tokenizer" }

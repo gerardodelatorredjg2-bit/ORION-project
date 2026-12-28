@@ -5,9 +5,12 @@ use std::fs::File;
 use std::process::ExitCode;
 
 use orion_runtime::manifest::ModelManifest;
+use orion_tokenizer::ByteBpeTokenizer;
 use orx_format::{reader::OrxReader, BLOCK_MANIFEST};
 
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+const MAX_TOKENIZER_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_VOCAB_BYTES: u64 = 64 * 1024 * 1024;
 
 fn main() -> ExitCode {
     match run() {
@@ -74,11 +77,43 @@ fn run() -> Result<(), String> {
     println!("Contexto máximo: {}", manifest.max_context);
     println!("Tensores: {}", manifest.tensor_count);
     println!("Parámetros declarados: {}", manifest.parameter_count);
-    println!(
-        "Bloques tokenizer/vocabulario: {}/{}",
-        manifest.tokenizer_block_index, manifest.vocabulary_block_index
-    );
 
+    let tokenizer_index = usize::try_from(manifest.tokenizer_block_index)
+        .map_err(|_| "índice de tokenizer no direccionable".to_owned())?;
+    let vocab_index = usize::try_from(manifest.vocabulary_block_index)
+        .map_err(|_| "índice de vocabulario no direccionable".to_owned())?;
+    let tokenizer_entry = *reader
+        .entries()
+        .get(tokenizer_index)
+        .ok_or_else(|| "índice de tokenizer fuera del directorio".to_owned())?;
+    let vocab_entry = *reader
+        .entries()
+        .get(vocab_index)
+        .ok_or_else(|| "índice de vocabulario fuera del directorio".to_owned())?;
+    if tokenizer_entry.stored_length > MAX_TOKENIZER_BYTES {
+        return Err("el bloque tokenizer supera el límite de 4 MiB".to_owned());
+    }
+    if vocab_entry.stored_length > MAX_VOCAB_BYTES {
+        return Err("el bloque de vocabulario supera el límite de 64 MiB".to_owned());
+    }
+
+    let tokenizer_length = usize::try_from(tokenizer_entry.stored_length)
+        .map_err(|_| "bloque tokenizer no direccionable".to_owned())?;
+    let vocab_length = usize::try_from(vocab_entry.stored_length)
+        .map_err(|_| "bloque vocabulario no direccionable".to_owned())?;
+    let mut tokenizer_bytes = vec![0_u8; tokenizer_length];
+    let mut vocab_bytes = vec![0_u8; vocab_length];
+    reader
+        .read_block_into(tokenizer_index, &mut tokenizer_bytes)
+        .map_err(|error| format!("no se pudo leer/verificar el tokenizer: {error}"))?;
+    reader
+        .read_block_into(vocab_index, &mut vocab_bytes)
+        .map_err(|error| format!("no se pudo leer/verificar el vocabulario: {error}"))?;
+    let tokenizer = ByteBpeTokenizer::parse(&tokenizer_bytes, &vocab_bytes)
+        .map_err(|error| format!("tokenizer ORION inválido: {error}"))?;
+    println!("Tokenizer: byte-BPE v1");
+    println!("Tokens: {}", tokenizer.vocab_size());
+    println!("Merges: {}", tokenizer.merge_count());
     println!("Descriptores de tensor:");
     for index in 0..manifest.tensor_count as usize {
         let tensor = manifest
@@ -101,7 +136,7 @@ fn run() -> Result<(), String> {
     }
 
     println!(
-        "Nota: se verificó el directorio y el checksum del manifiesto; los checksums de pesos se comprueban al leer cada bloque durante la carga."
+        "Nota: se verificaron los checksums del manifiesto y de los bloques OTK/OTV. Los checksums de pesos se comprueban al leer cada bloque durante la carga."
     );
     Ok(())
 }

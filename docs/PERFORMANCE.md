@@ -126,3 +126,12 @@ La arena ScratchArena permite medir capacidad utilizada y high-water mark sin as
 El microbenchmark core_ops imprime el backend seleccionado para ResidualAdd. Una ejecución en un runner virtualizado no demuestra la velocidad en un teléfono ni la ventaja energética de NEON. Hasta registrar mediciones reproducibles en CPU física, la revisión no publica una cifra de speedup SIMD.
 
 La ruta TERNARY5 matrix-vector permanece escalar, y el benchmark anterior sigue siendo la referencia de comparación. No se deben interpretar los resultados de operaciones vectoriales aisladas como tokens por segundo.
+
+
+## Tokenizador byte-BPE — ORION 0.0.1.8
+
+La inferencia usa `ByteBpeTokenizer::encode_into` con un `BpeScratch` preparado antes del bucle. El scratch actual reserva nodos y una cola de prioridad dimensionados según los bytes máximos de entrada; por ello su uso es lineal pero no pequeño. Para una entrada máxima de n bytes reserva capacidad para n nodos y 2n candidatos, además del buffer de IDs del llamador.
+
+La reserva se hace al construir el scratch, no por cada llamada a encode. Si una entrada excede la capacidad, el codificador devuelve un error en lugar de ampliar memoria. El perfil real de RSS todavía debe medirse con prompts y contextos del modelo completo. La compactación de nodos/cola queda como experimento de rendimiento de 0.0.1.8.
+
+El benchmark encode mide throughput aislado. No representa tokens generados por segundo ni demuestra que el tokenizador sea óptimo para español. La comparación con Unigram sigue pendiente.

@@ -1,6 +1,6 @@
 # Arquitectura ORION
 
-Estado de este documento: propuesta de investigación para ORION 0.0.1.7.
+Estado de este documento: propuesta de investigación para ORION 0.0.1.8.
 
 ## 1. Objetivo de diseño
 
@@ -34,13 +34,13 @@ El crate orx-format es responsable del contenedor binario, parser, directorio, c
 - omitir extensiones desconocidas cuando sea seguro;
 - representar distintos tipos de cuantización sin cambiar el contenedor.
 
-La especificación del contenedor está en specifications/ORX-0.0.1.md. El manifiesto binario ORMF v1 está documentado en specifications/ORION-MANIFEST-1.md.
+La especificación del contenedor está en specifications/ORX-0.0.1.md. El manifiesto binario ORMF v1 está documentado en specifications/ORION-MANIFEST-1.md. El tokenizador OTK/OTV está especificado en specifications/ORION-TOKENIZER-1.md.
 
 ### ORION Runtime
 
 El crate orion-runtime es propietario de las operaciones matemáticas, la validación de metadatos del modelo y la ejecución del modelo. Debe ser CPU-first, evitar asignaciones en el bucle de tokens y ofrecer kernels optimizados por arquitectura cuando estén disponibles.
 
-La versión 0.0.1.7 incluye un kernel escalar TERNARY5 matriz-vector y operaciones generales RMSNorm, SiLU×Up, softmax, residual add, embedding lookup y argmax en orion-runtime. Todas tienen rutas de referencia portables; las operaciones vectoriales usan buffers del llamador y evitan tensores temporales. La ruta genérica debe funcionar sin SIMD específico. Los caminos NEON, AVX2 u otros serán optimizaciones opcionales y deberán producir resultados equivalentes dentro de una tolerancia definida.
+La versión 0.0.1.8 incluye un kernel escalar TERNARY5 matriz-vector y operaciones generales RMSNorm, SiLU×Up, softmax, residual add, embedding lookup y argmax en orion-runtime. Todas tienen rutas de referencia portables; las operaciones vectoriales usan buffers del llamador y evitan tensores temporales. La ruta genérica debe funcionar sin SIMD específico. Los caminos NEON, AVX2 u otros serán optimizaciones opcionales y deberán producir resultados equivalentes dentro de una tolerancia definida.
 
 ### ORION Knowledge Packs
 
@@ -61,7 +61,7 @@ No se debe prometer que un modelo conoce todos los acontecimientos de una fecha.
 6. Ejecutar el bucle de generación con asignaciones controladas.
 7. Liberar recursos al terminar la sesión.
 
-La implementación de estos pasos se hará gradualmente. En 0.0.1.5 existen un parser, un lector por bloques, codecs TERNARY5, un kernel escalar matriz-vector y operaciones vectoriales básicas separadas en el runtime. El runtime también incluye una arena scratch de capacidad fija, dispatch SIMD AVX2/NEON para suma residual y un parser prestado de ORMF v1. La herramienta orion-inspect puede validar y mostrar el manifiesto desde un archivo ORX. Todavía no hay capas neuronales completas conectadas en un grafo, tokenizer ejecutable, pesos entrenados ni generación de tokens.
+La implementación de estos pasos se hará gradualmente. En 0.0.1.5 existen un parser, un lector por bloques, codecs TERNARY5, un kernel escalar matriz-vector y operaciones vectoriales básicas separadas en el runtime. El runtime también incluye una arena scratch de capacidad fija, dispatch SIMD AVX2/NEON para suma residual y un parser prestado de ORMF v1. El crate orion-tokenizer implementa byte-BPE con bloques OTK/OTV, encode/decode y entrenamiento offline experimental. orion-inspect valida ahora MANIFEST, TOKENIZER y TOKEN_VOCAB desde un ORX. Todavía no hay capas neuronales completas conectadas en un grafo, pesos entrenados ni generación de tokens.
 
 ## 4. Restricciones de memoria
 

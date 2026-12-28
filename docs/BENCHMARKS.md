@@ -104,3 +104,26 @@ La ruta empaquetada alcanzó aproximadamente el 79% de la velocidad de la refere
 El benchmark core_ops imprime ahora el backend de CPU seleccionado para ResidualAdd: Scalar, Avx2 o Neon. El nuevo backend debe ser comparado con una ejecución escalar en el mismo host antes de atribuirle una aceleración.
 
 En esta revisión aún no se publica una cifra de speedup AVX2/NEON ni un resultado de ejecución en ARM físico. La comprobación cruzada AArch64 de CI solo demuestra que el código compila para ese target. Los benchmarks TERNARY5 registrados arriba siguen siendo escalares.
+
+
+## ORION 0.0.1.8 — Tokenizer encode
+
+El benchmark `cargo bench -p orion-tokenizer --bench encode` entrena un vocabulario pequeño de prueba, serializa y vuelve a cargar OTK/OTV, prepara scratch antes de medir y ejecuta codificación de texto español y mixto. Informa tokens/byte, bytes/s, tokens/s, vocabulario y merges.
+
+El tiempo de entrenamiento y parsing queda fuera de la región medida de encode. El resultado es un microbenchmark del codificador, no velocidad de generación de un modelo ni medida de calidad lingüística.
+
+Para comparaciones de BPE y Unigram se requiere el mismo corpus permitido, tamaño de vocabulario, hardware, preprocesamiento, longitud de textos y configuración. Los resultados deben separarse por español, inglés, código, cifras, emojis y texto mixto.
+
+
+### Baseline CI #114 — 28 de diciembre de 2026
+
+- Host: GitHub Actions virtualizado, Linux x86_64, AMD EPYC 7763, 4 vCPU visibles, hypervisor Microsoft.
+- Rust: 1.101.0, release profile de benchmark.
+- Corpus de prueba del benchmark: 4 frases de entrenamiento en español; texto medido de 1120 bytes con español, signos, código, números y emoji.
+- Vocabulario cargado: 296 tokens (256 bytes base, 38 merges, 2 especiales).
+- Iteraciones: 2000.
+- Salida: 848 tokens por repetición, 0.7571 tokens/byte.
+- Throughput de codificación: 21,114,735 bytes/s; 15,986,871 tokens/s.
+- Tiempo de la región medida: 106.087 ms.
+
+Es una referencia de un runner virtualizado, no de un teléfono ni de ARM/NEON. El vocabulario es diminuto y entrenado sobre un corpus de ejemplo, así que 0.7571 tokens/byte no representa una medición de eficiencia para una colección multilingüe de producción. Las comparaciones futuras deben mantener fijo el corpus, tamaño de vocabulario, hardware y preprocesamiento. No se incluye el tiempo de entrenamiento, serialización o parsing en el throughput.

@@ -52,3 +52,6 @@ jobs:
 
       - name: Run ORION core operations smoke benchmark
         run: cargo bench -p orion-runtime --bench core_ops
+
+      - name: Run ORION tokenizer smoke benchmark
+        run: cargo bench -p orion-tokenizer --bench encode
