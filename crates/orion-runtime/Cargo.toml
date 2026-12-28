@@ -1,0 +1,9 @@
+[package]
+name = "orion-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Initial CPU-first runtime primitives for ORION"
+
+[dependencies]
+orx-format = { path = "../orx-format" }
