@@ -1,0 +1,9 @@
+[package]
+name = "orion-tokenizer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Offline byte-level BPE tokenizer for ORION"
+
+[lib]
+path = "src/lib.rs"
