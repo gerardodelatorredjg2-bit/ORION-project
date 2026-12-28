@@ -128,13 +128,27 @@ Los valores predeterminados de ParseLimits en 0.0.1.1 son:
 |---|---:|
 | Archivo | 8 GiB |
 | Entradas de directorio | 65 536 |
-| Bloque almacenado | 4 GiB |
-| Bloque expandido | 8 GiB |
+| Bloque almacenado | 64 MiB |
+| Bloque expandido | 320 MiB |
 | Suma expandida | 16 GiB |
 
 Los consumidores pueden establecer límites menores. Los límites son protecciones de parsing, no una promesa de que el hardware tenga memoria suficiente para ejecutar el modelo.
 
 El parser crea una lista de entradas y una lista temporal de rangos para detectar solapamientos. Los bytes de los bloques no se copian. Las asignaciones de metadatos se hacen después de comprobar el límite de entradas.
+
+## 8.1. Lector basado en Read + Seek
+
+OrxReader permite abrir un origen seekable sin cargar el archivo completo:
+
+1. consulta el tamaño del archivo;
+2. lee el encabezado fijo;
+3. lee únicamente las entradas del directorio;
+4. valida límites, codecs, manifest y solapamientos;
+5. deja el origen abierto para leer bloques bajo demanda.
+
+read_block_into lee un bloque completo en un buffer que aporta el llamador. El tamaño del buffer debe ser exactamente stored_length. Si el bloque tiene SHA-256, se verifica al leerlo. El llamador puede reutilizar el mismo buffer para varios bloques.
+
+El lector no asigna buffers de pesos. Cada aplicación decide cuánta memoria dedica a un bloque y puede reducir max_block_stored_length y max_block_unpacked_length para ajustarse a su dispositivo. La lectura de subrangos y los orígenes no seekables quedan para otra revisión.
 
 ## 9. Validación obligatoria
 
@@ -160,7 +174,7 @@ Un lector seguro debe:
 - autenticación mediante firma;
 - compresión general;
 - indexación de grandes vocabularios;
-- lectura desde streams y archivos sin cargar el contenedor completo;
+- lectura desde orígenes no seekables y lectura parcial de un bloque;
 - memory mapping;
 - kernels SIMD para TERNARY5;
 - compatibilidad estable entre versiones.
