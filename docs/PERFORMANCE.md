@@ -32,6 +32,7 @@ Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1.
 | Arranque | Tiempo desde apertura hasta primera respuesta |
 | Lectura ORX | Tiempo, RSS y asignaciones al validar el contenedor |
 | Codec | Pesos/s y bytes/s para encode/decode |
+| Packed matvec | Filas/s, pesos/s, latencia y error frente a referencia i8 |
 
 ## Presupuesto
 
