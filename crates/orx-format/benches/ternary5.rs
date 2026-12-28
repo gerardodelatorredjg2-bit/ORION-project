@@ -19,7 +19,8 @@ fn main() -> Result<(), Ternary5Error> {
             _ => 1,
         })
         .collect();
-    let mut encoded = vec![0_u8; codec::ternary5_encoded_len(values.len()).ok_or(Ternary5Error::InvalidLength)?];
+    let mut encoded =
+        vec![0_u8; codec::ternary5_encoded_len(values.len()).ok_or(Ternary5Error::InvalidLength)?];
     let mut decoded = vec![0_i8; values.len()];
 
     let start = Instant::now();
@@ -49,7 +50,10 @@ fn main() -> Result<(), Ternary5Error> {
     println!("iterations: {ITERATIONS}");
     println!("packed bytes: {packed_bytes}");
     println!("uncompressed i8 bytes: {uncompressed_bytes}");
-    println!("storage ratio: {:.3}x", uncompressed_bytes as f64 / packed_bytes as f64);
+    println!(
+        "storage ratio: {:.3}x",
+        uncompressed_bytes as f64 / packed_bytes as f64
+    );
     println!("encode: {encode_rate:.0} weights/s ({encode_elapsed:?})");
     println!("decode: {decode_rate:.0} weights/s ({decode_elapsed:?})");
     println!("note: codec-only result; not a model inference benchmark");
