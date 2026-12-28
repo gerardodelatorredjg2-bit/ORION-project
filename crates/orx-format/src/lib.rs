@@ -765,6 +765,77 @@ mod tests {
         );
     }
 
+    fn two_block_orx() -> Vec<u8> {
+        let mut bytes = vec![0_u8; 216];
+        let header = sample_header_bytes(216, 72, 2);
+        bytes[..HEADER_LEN].copy_from_slice(&header);
+        bytes[64] = b'M';
+        let weights = [-1_i8, 0, 1, 0, 0];
+        let mut encoded = [0_u8; 1];
+        codec::encode_ternary5(&weights, &mut encoded).expect("encode weights");
+        bytes[65] = encoded[0];
+
+        write_entry(
+            &mut bytes[72..144],
+            EntrySpec {
+                offset: 64,
+                stored_length: 1,
+                unpacked_length: 1,
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 1,
+                checksum: Some(sha256(b"M")),
+            },
+        );
+        write_entry(
+            &mut bytes[144..216],
+            EntrySpec {
+                offset: 65,
+                stored_length: 1,
+                unpacked_length: 5,
+                block_kind: BLOCK_TENSOR_DATA,
+                codec: CODEC_TERNARY5,
+                quantization: 1,
+                alignment: 1,
+                checksum: None,
+            },
+        );
+        bytes
+    }
+
+    #[test]
+    fn parses_ternary_tensor_block_without_copying_it() {
+        let bytes = two_block_orx();
+        let container = Container::parse(&bytes).expect("valid ORX container");
+        let packed = container.block(1).expect("tensor block");
+        let mut decoded = [0_i8; 5];
+
+        codec::decode_ternary5(packed, 5, &mut decoded).expect("decode weights");
+        assert_eq!(decoded, [-1, 0, 1, 0, 0]);
+    }
+
+    #[test]
+    fn rejects_overlapping_blocks() {
+        let mut bytes = two_block_orx();
+        // Move the tensor block onto the manifest block.
+        bytes[144 + 8..144 + 16].copy_from_slice(&64_u64.to_le_bytes());
+        assert_eq!(
+            Container::parse(&bytes).err(),
+            Some(ParseError::OverlappingBlocks)
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_codec() {
+        let mut bytes = two_block_orx();
+        bytes[144 + 2] = 9;
+        assert_eq!(
+            Container::parse(&bytes).err(),
+            Some(ParseError::UnsupportedCodec)
+        );
+    }
+
     #[test]
     fn sha256_matches_standard_abc_vector() {
         let digest = sha256(b"abc");
