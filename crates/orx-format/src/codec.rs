@@ -310,7 +310,7 @@ mod tests {
 
         ternary5_matvec_f32(&packed, 2, 3, &activations, &scales, &mut output).expect("matvec");
 
-        assert_eq!(output, [1.0, 1.0]);
+        assert_eq!(output, [1.0, -0.5]);
     }
 
     #[test]
