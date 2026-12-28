@@ -1,8 +1,9 @@
 //! KV cache de capacidad fija para el decoder ORION.
 //!
-//! El llamador proporciona los buffers contiguos de claves y valores. La caché
-//! confirma una posición solo cuando todas las capas han escrito K y V para
-//! ese token. No reserva memoria, no crece y no limpia datos antiguos al resetear.
+//! El llamador proporciona los buffers contiguos de claves y valores. Cada capa
+//! escribe su K/V en la posición pendiente; commit_token confirma la posición
+//! solo cuando el forward de todas las capas ha terminado. No reserva memoria,
+//! no crece y no limpia datos antiguos al resetear.
 
 #![forbid(unsafe_code)]
 
@@ -194,7 +195,8 @@ impl<'a> KvCache<'a> {
     ///
     /// Cada slice debe contener exactamente kv_heads * head_dim valores en
     /// layout [kv_heads, head_dim]. El orden de escritura por token es 0..layers.
-    /// El último append confirma la nueva posición e incrementa context_len.
+    /// Cada append expone el prefijo provisional de la capa. Después de que la
+    /// última capa complete también atención y MLP, commit_token confirma la posición.
     pub fn append_layer(
         &mut self,
         layer_index: usize,
