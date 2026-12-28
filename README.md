@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto de investigación para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.4 — separación del kernel CPU y del formato ORX**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
+> Estado: **0.0.1.5 — operaciones vectoriales básicas del runtime**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
 
 ## Objetivo
 
@@ -39,7 +39,8 @@ Investigar y construir un asistente conversacional que:
 .
 ├── crates/
 │   ├── orion-runtime/
-│   │   ├── src/kernels.rs  # kernels matemáticos CPU
+│   │   ├── src/kernels.rs  # kernel TERNARY5 matrix-vector
+│   │   ├── src/ops.rs      # operaciones vectoriales generales
 │   │   └── benches/        # benchmarks del runtime
 │   └── orx-format/         # contenedor, parser y codecs ORX
 ├── docs/
@@ -61,17 +62,18 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo bench -p orx-format --bench ternary5
 cargo bench -p orion-runtime --bench ternary5_matvec
+cargo bench -p orion-runtime --bench core_ops
 ~~~
 
-## Alcance real de 0.0.1.4
+## Alcance real de 0.0.1.5
 
-La base incluye parsing del directorio ORX, lectura por bloques, verificación SHA-256, codificación y decodificación TERNARY5 y un kernel escalar de matriz-vector ubicado en el crate orion-runtime. El crate orx-format se limita al contenedor y a los codecs de almacenamiento. Hay pruebas y benchmarks independientes para codec y runtime. **Todavía no incluye esquema interno definitivo de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
+La base incluye parsing del directorio ORX, lectura por bloques, verificación SHA-256, codificación y decodificación TERNARY5, un kernel escalar matriz-vector y operaciones vectoriales generales: RMSNorm, SiLU×Up, softmax, residual add, embedding lookup y argmax. El crate orx-format se limita al contenedor y a los codecs de almacenamiento; orion-runtime contiene las operaciones matemáticas. **Todavía no incluye esquema interno definitivo de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
 
-Lee la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [kernels CPU](docs/KERNELS.md), los [benchmarks registrados](docs/BENCHMARKS.md) y los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
+Lee la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [kernels ternarios](docs/KERNELS.md), las [operaciones vectoriales](docs/OPS.md), los [benchmarks registrados](docs/BENCHMARKS.md), los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
 
 ## Rendimiento
 
-Los benchmarks están separados: el de orx-format mide empaquetado y desempaquetado; el de orion-runtime compara el kernel matriz-vector con una referencia i8. Ninguno representa velocidad de inferencia de un modelo completo. Las reglas para medir RSS, latencia, velocidad y calidad están en [PERFORMANCE.md](docs/PERFORMANCE.md) y el diseño del kernel está en [KERNELS.md](docs/KERNELS.md).
+Los benchmarks están separados: orx-format mide empaquetado y desempaquetado; orion-runtime mide el kernel matriz-vector y las operaciones vectoriales básicas. Ninguno representa velocidad de inferencia de un modelo completo. Las reglas para medir RSS, latencia, velocidad y calidad están en [PERFORMANCE.md](docs/PERFORMANCE.md), [BENCHMARKS.md](docs/BENCHMARKS.md) y [OPS.md](docs/OPS.md).
 
 ## Licencia
 
