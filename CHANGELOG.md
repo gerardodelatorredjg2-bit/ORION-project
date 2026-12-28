@@ -2,6 +2,20 @@
 
 Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la versión del proyecto ORION y las versiones Cargo de cada crate son independientes.
 
+## ORION 0.0.1.9
+
+- Interfaz AutoregressiveModel con reset, prefill y avance incremental.
+- Bucle generate_into con buffers del llamador, límites, EOS y stop reasons.
+- Sampling Greedy, TopK y TopP con softmax estable y desempates deterministas.
+- Generador pseudoaleatorio reproducible por semilla.
+- Cancelación atómica comprobada entre pasos.
+- Validación de IDs, capacidad de buffers, temperaturas, p y logits finitos.
+- Scratch de candidatos reutilizable sin asignaciones por token.
+- Tests con modelo simulado para EOS, límites, cancelación, reproducibilidad y errores.
+- Benchmark de coste de muestreo para vocabulario de 32k.
+
+El bucle está desacoplado de una arquitectura: aún no hay capas neuronales conectadas, pesos entrenados ni generación conversacional real.
+
 ## ORION 0.0.1.8
 
 - Crate orion-tokenizer sin dependencias externas.

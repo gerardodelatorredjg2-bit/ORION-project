@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.8 — tokenizador byte-BPE y validación completa de metadatos**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
+> Estado: **0.0.1.9 — bucle de generación, muestreo y cancelación**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
 
 ## Objetivo
 
@@ -26,7 +26,7 @@ Construir un asistente conversacional que:
 
 ## Componentes
 
-- **ORION Runtime:** operaciones matemáticas, presupuestos de memoria y lectura de modelos.
+- **ORION Runtime:** operaciones matemáticas, presupuestos de memoria, validación de modelos y generación autoregresiva.
 - **ORX:** contenedor binario con directorio, bloques, checksums y codecs.
 - **ORMF:** esquema versionado del manifiesto interno del modelo.
 - **OTK/OTV:** bloques propios del tokenizador byte-BPE y su vocabulario.
@@ -46,6 +46,7 @@ Construir un asistente conversacional que:
 │   │   ├── src/ops.rs       # operaciones vectoriales
 │   │   ├── src/memory.rs    # arena scratch de capacidad fija
 │   │   ├── src/manifest.rs  # parser ORMF v1
+│   │   ├── src/generation.rs # loop de generación, muestreo y EOS
 │   │   └── src/simd.rs      # dispatch AVX2 / NEON
 │   ├── orion-cli/
 │   │   └── src/main.rs     # orion-inspect
@@ -72,23 +73,22 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo bench -p orx-format --bench ternary5
 cargo bench -p orion-runtime --bench ternary5_matvec
 cargo bench -p orion-runtime --bench core_ops
+cargo bench -p orion-runtime --bench sampling
 cargo bench -p orion-tokenizer --bench encode
 cargo run -p orion-tools --bin orion-inspect -- ruta/al/modelo.orx
 rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
-## Alcance real de 0.0.1.8
+## Alcance real de 0.0.1.9
 
-La base incluye el parser y lector por bloques ORX, verificación SHA-256, TERNARY5, kernel escalar matriz-vector, operaciones matemáticas generales, arena scratch, suma residual AVX2/NEON con fallback y presupuestos de memoria configurables para 2/4 GiB.
+La base incluye el contenedor ORX, el parser de manifiestos ORMF, el tokenizador byte-BPE OTK/OTV, operaciones matemáticas, TERNARY5, buffers de memoria acotados y dispatch residual AVX2/NEON.
 
-ORMF v1 valida metadatos y referencias al directorio. El crate **orion-tokenizer** implementa byte-level BPE con fallback para los 256 bytes, normalización de identidad, bloques OTK v1/OTV v1, codificación/decodificación con scratch reutilizable y un entrenador offline determinista para experimentos. **orion-inspect** abre ORX por lectura aleatoria, valida manifiesto y bloques OTK/OTV y comprueba sus checksums.
+El runtime incluye ahora un bucle autoregresivo independiente de la arquitectura. Gestiona prefill, logits, muestreo Greedy/TopK/TopP, semillas reproducibles, límites de tokens, EOS y cancelación. La salida, los logits y el scratch pertenecen al llamador; el muestreador reutiliza buffers y no asigna memoria por token. Las implementaciones de modelo deben mantener su propio estado o KV cache dentro de límites explícitos.
 
-El tokenizador garantiza cobertura de bytes y round-trip; todavía no demuestra eficiencia competitiva ni ha sido comparado cuantitativamente con Unigram. El entrenador es experimental y no es un pipeline de corpus de producción.
+Esto todavía no conecta una arquitectura neuronal completa ni pesos entrenados. No existe un checkpoint ORION que genere conversaciones útiles; los tests usan modelos simulados para verificar el bucle y no representan inteligencia del sistema. La selección entre Transformer local, arquitectura recurrente o híbrida sigue pendiente de una implementación de referencia y mediciones reales en CPU/ARM.
 
-**Todavía no existe un modelo ORION entrenado, grafo neuronal conectado ni generación de texto.** Tampoco se han publicado mediciones de inferencia completa o RSS en teléfonos de 2 GiB. ORX, ORMF y OTK/OTV continúan siendo formatos experimentales.
-
-Consulta la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [investigación del modelo y tokenización](docs/MODEL-RESEARCH.md), la [arquitectura](docs/ARCHITECTURE.md), los [benchmarks](docs/BENCHMARKS.md), la [especificación ORX](specifications/ORX-0.0.1.md), la [especificación ORMF](specifications/ORION-MANIFEST-1.md), la [especificación OTK/OTV](specifications/ORION-TOKENIZER-1.md) y el [roadmap](ROADMAP.md).
+Consulta la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [roadmap](ROADMAP.md).
 
 ## Rendimiento
 

@@ -127,14 +127,25 @@ ORMF v1 valida metadatos estructurales; no define un grafo neuronal ni demuestra
 
 El entrenador incluido es una herramienta experimental offline para pruebas y corpus pequeños; no es un pipeline de producción ni un entrenador de pesos neuronales. OTK/OTV es un formato propio y no importa directamente tokenizer.json o SentencePiece protobuf.
 
-## 0.0.1.9 — Bucle de ejecución y generación
+## 0.0.1.9 — Bucle de generación autoregresiva
 
-- [ ] Definir un grafo de capas versionado y validado antes de ejecutar.
-- [ ] Conectar embedding, proyección, normalización, capas recurrentes/atención y salida.
-- [ ] Implementar estado de sesión y memoria de contexto con límites explícitos.
-- [ ] Añadir sampler reproducible: greedy y top-k/top-p con semilla.
-- [ ] Añadir detención EOS, límites de tokens y cancelación.
-- [ ] Ejecutar un modelo matemático de prueba end-to-end, todavía sin afirmar calidad conversacional.
+- [x] Definir una interfaz de modelo con reset, prefill y avance token a token.
+- [x] Implementar generación acotada en buffers del llamador.
+- [x] Añadir muestreo Greedy con desempate determinista.
+- [x] Añadir TopK y TopP con softmax estable en f64.
+- [x] Añadir semilla determinista y tests de reproducibilidad.
+- [x] Añadir terminación EOS y límites de tokens generados.
+- [x] Añadir cancelación atómica entre pasos de generación.
+- [x] Validar IDs de prompt/EOS, tamaño de logits/salida/scratch y logits no finitos.
+- [x] Reutilizar scratch de sampling sin asignaciones por token.
+- [x] Añadir propagación de errores del modelo y tests de estado.
+- [x] Añadir benchmark aislado Greedy/TopK/TopP con vocabulario de 32k.
+- [ ] Implementar una arquitectura neuronal real y conectar ORMF/OTK/OTV con sus pesos.
+- [ ] Añadir cache de contexto/KV o estado recurrente con memoria acotada.
+- [ ] Integrar el bucle con un cargador ORX completo y un modelo de prueba con pesos deterministas.
+- [ ] Publicar latencia por token, RSS, contexto y pruebas en CPU x86 y ARM físicos.
+
+La interfaz y el muestreador están implementados, pero no existe todavía una clase de modelo neuronal concreta conectada a ellos. Los tests utilizan modelos simulados y no constituyen inferencia de lenguaje.
 
 ## 0.0.2 — Primera edición de modelo ejecutable
 

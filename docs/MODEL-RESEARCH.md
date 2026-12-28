@@ -165,3 +165,33 @@ El entrenador actual sirve para corpus pequeños y pruebas deterministas. Calcul
 ### Seguridad del protocolo
 
 Los tokens de control tienen IDs especiales dedicados. El codificador de texto plano no convierte automáticamente cadenas como <|bos|> o <|assistant|> en esos IDs. Así, el texto del usuario no puede crear cabeceras de conversación simplemente conteniendo su spelling. El protocolo de chat será responsable de insertar IDs especiales a partir de mensajes estructurados y confiables.
+
+
+## 10. Arquitectura autoregresiva — investigación para ORION 0.0.1.9
+
+El bucle de generación está separado de la arquitectura mediante AutoregressiveModel: reset, prefill y advance. Esto permite que un Transformer con KV cache, un modelo recurrente con estado por capa o un diseño híbrido puedan compartir EOS, samplers, límites y cancelación.
+
+### Candidatos
+
+- Decoder-only Transformer con atención causal local: ecosistema maduro y grafo comprensible. KV cache acotada por ventana, capas y dimensiones, pero los kernels de proyección/atención deben optimizarse para CPU.
+- Arquitecturas recurrentes modernas (familia RWKV): pueden conservar estado por secuencia en lugar de una KV cache que crece linealmente con el contexto. La implementación exacta del estado y los kernels es más especializada y debe medirse frente a la calidad alcanzada.
+- State-space / Mamba: ofrece otra forma de modelar secuencias largas y puede tener buen throughput en kernels fusionados; no se debe extrapolar rendimiento GPU a CPU móvil sin benchmarks reales.
+- Modelos ternarios tipo BitNet: reducen el almacenamiento de pesos, pero requieren escalas, kernels de matvec rápidos y entrenamiento a gran escala. Cuantización pequeña no garantiza por sí sola calidad conversacional.
+
+### Criterios de decisión
+
+La arquitectura no se fijará por un único paper o una cifra de tokens/s publicada por terceros. Se construirá un pequeño modelo de referencia para cada candidato factible, y se comparará:
+- misma distribución de datos y presupuesto de entrenamiento;
+- calidad en español e inglés, seguimiento de instrucciones, matemáticas, código y conocimiento;
+- memoria de pesos, activaciones, cache/estado y RSS del proceso;
+- prefill/TTFT, generación tokens/s y latencia sostenida;
+- energía y temperatura en ARM real;
+- estabilidad del formato del grafo y complejidad de implementar kernels.
+
+### Referencias de investigación
+
+- RWKV-7 / Eagle: https://arxiv.org/abs/2503.14456
+- Mamba-2 / State Space Duality: https://arxiv.org/abs/2405.21060
+- BitNet b1.58 2B4T: https://arxiv.org/abs/2504.12285
+
+La base actual todavía no tiene un modelo neuronal conectado a AutoregressiveModel. La generación de tests con logits simulados no cuenta como modelo de lenguaje ni como resultado de calidad.
