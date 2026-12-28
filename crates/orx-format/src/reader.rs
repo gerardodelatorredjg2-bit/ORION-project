@@ -222,7 +222,6 @@ impl<R: Read + Seek> OrxReader<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{sha256, BLOCK_MANIFEST, CODEC_RAW, MAGIC};
     use std::io::Cursor;
 
     fn sample_file() -> Vec<u8> {
@@ -251,8 +250,7 @@ mod tests {
 
     #[test]
     fn opens_file_and_reads_one_block() {
-        let reader = OrxReader::open(Cursor::new(sample_file())).expect("open ORX");
-        let mut reader = reader;
+        let mut reader = OrxReader::open(Cursor::new(sample_file())).expect("open ORX");
         let mut block = [0_u8; 3];
 
         reader.read_block_into(0, &mut block).expect("read block");
