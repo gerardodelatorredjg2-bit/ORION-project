@@ -7,3 +7,7 @@ description = "Initial CPU-first runtime primitives for ORION"
 
 [dependencies]
 orx-format = { path = "../orx-format" }
+
+[[bench]]
+name = "ternary5_matvec"
+harness = false
