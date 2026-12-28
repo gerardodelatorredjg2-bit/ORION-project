@@ -180,6 +180,22 @@ Esta revisión añade la operación de proyección y el contrato de arquitectura
 
 Las primitivas de esta revisión calculan atención para un único token contra un prefijo KV que ya debe suministrar la aplicación. No almacenan KV ni implementan por sí mismas una capa Transformer completa.
 
+## 0.0.1.12 — KV cache fija por capas
+
+- [x] Calcular los elementos y bytes de K/V con checked arithmetic.
+- [x] Crear la caché sobre slices del llamador, sin asignación ni crecimiento interno.
+- [x] Almacenar por capa en layout [layer, max_context, kv_heads, head_dim].
+- [x] Exigir escrituras ascendentes por capa y confirmar una posición tras la última capa.
+- [x] Exponer vistas de prefijo K/V compatibles con la primitiva GQA.
+- [x] Validar dimensiones, capacidades, valores finitos y contexto lleno.
+- [x] Añadir reset y descarte de escrituras parciales de un token.
+- [x] Probar integración de KV cache con GQA y añadir benchmark de escrituras.
+- [ ] Conectar la caché al estado de sesión de un modelo autoregresivo real.
+- [ ] Añadir prefill y generación usando el mismo estado persistente.
+- [ ] Aplicar MemoryBudget al plan total de pesos, KV cache, tokenizer y scratch.
+
+La caché es una primitiva de almacenamiento; todavía no hay decoder completo ni modelo entrenado. context_len solo incluye tokens terminados en todas las capas. Una escritura parcial puede descartarse y reutilizar la posición sin limpiar el buffer.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
