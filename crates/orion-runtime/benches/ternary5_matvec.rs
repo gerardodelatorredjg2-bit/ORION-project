@@ -22,16 +22,10 @@ fn main() -> Result<(), Ternary5Error> {
         })
         .collect();
 
-    let groups_per_row = ternary5_encoded_len(COLUMNS).ok_or(Ternary5Error::InvalidLength)?;
-    let mut packed_matrix = vec![0_u8; ROWS * groups_per_row];
-
-    for (row_index, row_values) in matrix.chunks(COLUMNS).enumerate() {
-        let packed_start = row_index * groups_per_row;
-        encode_ternary5(
-            row_values,
-            &mut packed_matrix[packed_start..packed_start + groups_per_row],
-        )?;
-    }
+    let packed_len =
+        ternary5_encoded_len(matrix.len()).ok_or(Ternary5Error::InvalidLength)?;
+    let mut packed_matrix = vec![0_u8; packed_len];
+    encode_ternary5(&matrix, &mut packed_matrix)?;
 
     let activations: Vec<f32> = (0..COLUMNS)
         .map(|index| (index as f32 + 1.0) / COLUMNS as f32)
