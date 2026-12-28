@@ -327,8 +327,12 @@ mod tests {
         let mut values = [0.0_f32; 8];
         let mut cache = KvCache::new(&mut keys, &mut values, 2, 2, 1, 2).expect("cache");
 
-        cache.append_layer(0, &[1.0, 2.0], &[10.0, 20.0]).expect("l0 t0");
-        cache.append_layer(1, &[3.0, 4.0], &[30.0, 40.0]).expect("l1 t0");
+        cache
+            .append_layer(0, &[1.0, 2.0], &[10.0, 20.0])
+            .expect("l0 t0");
+        cache
+            .append_layer(1, &[3.0, 4.0], &[30.0, 40.0])
+            .expect("l1 t0");
         {
             let layer0 = cache
                 .append_layer(0, &[5.0, 6.0], &[50.0, 60.0])
@@ -386,13 +390,19 @@ mod tests {
         let mut values = [0.0_f32; 8];
         let mut cache = KvCache::new(&mut keys, &mut values, 2, 2, 1, 2).expect("cache");
 
-        cache.append_layer(0, &[1.0, 2.0], &[10.0, 20.0]).expect("partial");
+        cache
+            .append_layer(0, &[1.0, 2.0], &[10.0, 20.0])
+            .expect("partial");
         assert!(cache.has_pending_token());
         cache.discard_pending_token();
         assert!(!cache.has_pending_token());
         assert_eq!(cache.context_len(), 0);
-        cache.append_layer(0, &[5.0, 6.0], &[50.0, 60.0]).expect("retry");
-        cache.append_layer(1, &[7.0, 8.0], &[70.0, 80.0]).expect("finish");
+        cache
+            .append_layer(0, &[5.0, 6.0], &[50.0, 60.0])
+            .expect("retry");
+        cache
+            .append_layer(1, &[7.0, 8.0], &[70.0, 80.0])
+            .expect("finish");
         assert_eq!(cache.context_len(), 1);
     }
 
@@ -401,12 +411,16 @@ mod tests {
         let mut keys = [0.0_f32; 4];
         let mut values = [0.0_f32; 4];
         let mut cache = KvCache::new(&mut keys, &mut values, 1, 2, 1, 2).expect("cache");
-        cache.append_layer(0, &[1.0, 2.0], &[3.0, 4.0]).expect("token");
+        cache
+            .append_layer(0, &[1.0, 2.0], &[3.0, 4.0])
+            .expect("token");
         assert_eq!(cache.context_len(), 1);
         cache.reset();
         assert_eq!(cache.context_len(), 0);
         assert!(!cache.has_pending_token());
-        let view = cache.append_layer(0, &[5.0, 6.0], &[7.0, 8.0]).expect("new token");
+        let view = cache
+            .append_layer(0, &[5.0, 6.0], &[7.0, 8.0])
+            .expect("new token");
         assert_eq!(view.keys, &[5.0, 6.0]);
         assert_eq!(view.values, &[7.0, 8.0]);
     }
@@ -416,7 +430,9 @@ mod tests {
         let mut keys = [0.0_f32; 4];
         let mut values = [0.0_f32; 4];
         let mut cache = KvCache::new(&mut keys, &mut values, 1, 1, 1, 2).expect("cache");
-        cache.append_layer(0, &[1.0, 2.0], &[3.0, 4.0]).expect("token");
+        cache
+            .append_layer(0, &[1.0, 2.0], &[3.0, 4.0])
+            .expect("token");
         assert_eq!(
             cache.append_layer(0, &[5.0, 6.0], &[7.0, 8.0]),
             Err(KvCacheError::ContextFull)
