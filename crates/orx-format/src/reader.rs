@@ -215,6 +215,7 @@ impl<R: Read + Seek> OrxReader<R> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::MAGIC;
     use std::io::Cursor;
 
     fn sample_file() -> Vec<u8> {
