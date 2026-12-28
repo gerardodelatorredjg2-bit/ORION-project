@@ -394,27 +394,32 @@ mod tests {
         }
     }
 
-    fn make_scratch<'a>(
-        residual: &'a mut [f32; 2],
-        normalized: &'a mut [f32; 2],
-        query: &'a mut [f32; 2],
-        key: &'a mut [f32; 2],
-        value: &'a mut [f32; 2],
-        attention: &'a mut [f32; 2],
-        scores: &'a mut [f64; 2],
-        gate: &'a mut [f32; 2],
-        up: &'a mut [f32; 2],
-    ) -> DecoderLayerScratch<'a> {
-        DecoderLayerScratch {
-            residual,
-            normalized,
-            query,
-            key,
-            value,
-            attention,
-            scores,
-            gate,
-            up,
+    #[derive(Default)]
+    struct TinyScratch {
+        residual: [f32; 2],
+        normalized: [f32; 2],
+        query: [f32; 2],
+        key: [f32; 2],
+        value: [f32; 2],
+        attention: [f32; 2],
+        scores: [f64; 2],
+        gate: [f32; 2],
+        up: [f32; 2],
+    }
+
+    impl TinyScratch {
+        fn as_scratch(&mut self) -> DecoderLayerScratch<'_> {
+            DecoderLayerScratch {
+                residual: &mut self.residual,
+                normalized: &mut self.normalized,
+                query: &mut self.query,
+                key: &mut self.key,
+                value: &mut self.value,
+                attention: &mut self.attention,
+                scores: &mut self.scores,
+                gate: &mut self.gate,
+                up: &mut self.up,
+            }
         }
     }
 
@@ -424,26 +429,8 @@ mod tests {
         let norm = [1.0_f32, 1.0];
         let weights = make_weights(&identity, &norm, &identity);
         let mut hidden = [1.0_f32, 0.0];
-        let mut residual = [0.0_f32; 2];
-        let mut normalized = [0.0_f32; 2];
-        let mut query = [0.0_f32; 2];
-        let mut key = [0.0_f32; 2];
-        let mut value = [0.0_f32; 2];
-        let mut attention = [0.0_f32; 2];
-        let mut scores = [0.0_f64; 2];
-        let mut gate = [0.0_f32; 2];
-        let mut up = [0.0_f32; 2];
-        let mut scratch = make_scratch(
-            &mut residual,
-            &mut normalized,
-            &mut query,
-            &mut key,
-            &mut value,
-            &mut attention,
-            &mut scores,
-            &mut gate,
-            &mut up,
-        );
+        let mut buffers = TinyScratch::default();
+        let mut scratch = buffers.as_scratch();
         let mut keys = [0.0_f32; 4];
         let mut values = [0.0_f32; 4];
         let mut cache = KvCache::new(&mut keys, &mut values, 1, 2, 1, 2).expect("KV cache");
@@ -460,7 +447,7 @@ mod tests {
         .expect("decoder layer");
 
         assert!(hidden.iter().all(|value| value.is_finite()));
-        assert!(hidden[0] > 3.9 && hidden[0] < 4.2);
+        assert!((3.9..4.2).contains(&hidden[0]));
         assert!(hidden[1].abs() < 1.0e-6);
         assert_eq!(cache.context_len(), 1);
         assert!(!cache.has_pending_token());
@@ -472,26 +459,8 @@ mod tests {
         let norm = [1.0_f32, 1.0];
         let weights = make_weights(&identity, &norm, &identity);
         let mut hidden = [1.0_f32, 0.0];
-        let mut residual = [0.0_f32; 2];
-        let mut normalized = [0.0_f32; 2];
-        let mut query = [0.0_f32; 2];
-        let mut key = [0.0_f32; 2];
-        let mut value = [0.0_f32; 2];
-        let mut attention = [0.0_f32; 2];
-        let mut scores = [0.0_f64; 2];
-        let mut gate = [0.0_f32; 2];
-        let mut up = [0.0_f32; 2];
-        let mut scratch = make_scratch(
-            &mut residual,
-            &mut normalized,
-            &mut query,
-            &mut key,
-            &mut value,
-            &mut attention,
-            &mut scores,
-            &mut gate,
-            &mut up,
-        );
+        let mut buffers = TinyScratch::default();
+        let mut scratch = buffers.as_scratch();
         let mut keys = [0.0_f32; 8];
         let mut values = [0.0_f32; 8];
         let mut cache = KvCache::new(&mut keys, &mut values, 2, 2, 1, 2).expect("KV cache");
@@ -532,26 +501,8 @@ mod tests {
         let weights = make_weights(&identity, &norm, &huge_down);
         let original = [1.0_f32, 0.0];
         let mut hidden = original;
-        let mut residual = [0.0_f32; 2];
-        let mut normalized = [0.0_f32; 2];
-        let mut query = [0.0_f32; 2];
-        let mut key = [0.0_f32; 2];
-        let mut value = [0.0_f32; 2];
-        let mut attention = [0.0_f32; 2];
-        let mut scores = [0.0_f64; 2];
-        let mut gate = [0.0_f32; 2];
-        let mut up = [0.0_f32; 2];
-        let mut scratch = make_scratch(
-            &mut residual,
-            &mut normalized,
-            &mut query,
-            &mut key,
-            &mut value,
-            &mut attention,
-            &mut scores,
-            &mut gate,
-            &mut up,
-        );
+        let mut buffers = TinyScratch::default();
+        let mut scratch = buffers.as_scratch();
         let mut keys = [0.0_f32; 4];
         let mut values = [0.0_f32; 4];
         let mut cache = KvCache::new(&mut keys, &mut values, 1, 2, 1, 2).expect("KV cache");
