@@ -47,7 +47,7 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [x] Escribir el resultado en buffer del llamador sin asignaciones.
 - [x] Añadir pruebas de dimensiones, padding y resultados matemáticos.
 - [x] Añadir benchmark contra una referencia i8.
-- [ ] Medir el benchmark en ARM y x86 físicos.
+- [ ] Medir el benchmark escalar en ARM y x86 físicos.
 - [ ] Implementar kernels SIMD NEON y x86 con equivalencia numérica.
 
 ## 0.0.2 — Primer prototipo neuronal
