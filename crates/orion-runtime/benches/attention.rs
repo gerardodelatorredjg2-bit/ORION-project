@@ -6,7 +6,9 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use orion_runtime::attention::{grouped_query_attention_f32, rope_apply_in_place, AttentionError};
+use orion_runtime::attention::{
+    grouped_query_attention_f32, rope_apply_in_place, AttentionError, GqaConfig,
+};
 
 fn main() -> Result<(), AttentionError> {
     const QUERY_HEADS: usize = 8;
