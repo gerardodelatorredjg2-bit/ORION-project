@@ -7,3 +7,7 @@ description = "Initial safe parsing primitives for the experimental ORX model co
 
 [lib]
 path = "src/lib.rs"
+
+[[bench]]
+name = "ternary5"
+harness = false
