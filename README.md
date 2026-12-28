@@ -75,7 +75,6 @@ cargo bench -p orion-runtime --bench ternary5_matvec
 cargo bench -p orion-runtime --bench core_ops
 cargo bench -p orion-runtime --bench sampling
 cargo bench -p orion-tokenizer --bench encode
-cargo bench -p orion-runtime --bench sampling
 cargo run -p orion-tools --bin orion-inspect -- ruta/al/modelo.orx
 rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
