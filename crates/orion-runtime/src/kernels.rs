@@ -70,8 +70,13 @@ pub fn ternary5_matvec_f32(
 
         // Un grupo puede contener pesos de dos filas contiguas. Cada fila consume
         // solamente el rango global que le corresponde.
-        for group_index in first_group..end_group {
-            let decoded = decode_ternary5_group(packed_weights[group_index])?;
+        for (group_index, packed_code) in packed_weights
+            .iter()
+            .enumerate()
+            .take(end_group)
+            .skip(first_group)
+        {
+            let decoded = decode_ternary5_group(*packed_code)?;
             let group_start = group_index
                 .checked_mul(5)
                 .ok_or(Ternary5Error::InvalidLength)?;
