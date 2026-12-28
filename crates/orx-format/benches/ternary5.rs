@@ -6,7 +6,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use orx_format::{codec, Ternary5Error};
+use orx_format::codec::{self, Ternary5Error};
 
 fn main() -> Result<(), Ternary5Error> {
     const WEIGHT_COUNT: usize = 1_000_000;
