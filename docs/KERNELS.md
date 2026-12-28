@@ -21,9 +21,10 @@ Cada peso pertenece a `{-1, 0, +1}`.
 
 ### Layout de memoria
 
-- Pesos almacenados por filas.
-- Cada fila se rellena independientemente hasta un múltiplo de cinco valores.
-- Bytes por fila: `ceil(columns / 5)`.
+- Pesos almacenados como un flujo row-major continuo.
+- Los grupos de cinco valores pueden cruzar límites entre filas.
+- Bytes por tensor: `ceil(rows * columns / 5)`.
+- Solo se añade padding neutro al final del tensor completo.
 - El vector de activaciones contiene `columns` valores f32.
 - El vector de escalas contiene un f32 por fila.
 - El vector de salida contiene `rows` valores f32.
@@ -35,11 +36,11 @@ La escala se recibe del llamador; todavía no existe un esquema de almacenamient
 - Tabla constante de decodificación de 243 códigos válidos, definida en `orx-format`.
 - La tabla ocupa 243 × 5 = 1 215 bytes.
 - Los códigos 243..255 se rechazan.
-- El padding final de cada fila debe representar el peso neutro 0.
+- El padding final del tensor completo debe representar el peso neutro 0.
 - No se crea una matriz temporal expandida a i8 o f32.
 - No se realizan asignaciones durante la operación.
 - Los buffers y las escalas pertenecen al llamador.
-- El runtime procesa una fila cada vez y escribe directamente en el buffer de salida.
+- El runtime procesa una fila cada vez, pero consume los grupos TERNARY5 del flujo continuo; no inserta ni almacena padding entre filas.
 
 La implementación actual es escalar y sirve como referencia correcta para futuras optimizaciones.
 
