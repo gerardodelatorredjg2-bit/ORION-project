@@ -244,7 +244,7 @@ mod tests {
         arena.get_mut(region).expect("mutable region").fill(0xA5);
         arena.reset_zeroed();
 
-        assert_eq!(&storage[..8], &[0_u8; 8]);
+        assert_eq!(&arena.storage[..8], &[0_u8; 8]);
         assert_eq!(arena.used(), 0);
     }
 
@@ -255,6 +255,6 @@ mod tests {
         let region = arena.allocate(0, 1).expect("empty region");
 
         assert!(region.is_empty());
-        assert_eq!(arena.get(region), Some(&[][..]));
+        assert_eq!(arena.get(region), Some(&b""[..]));
     }
 }
