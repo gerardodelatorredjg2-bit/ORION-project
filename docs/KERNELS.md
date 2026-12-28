@@ -1,6 +1,6 @@
 # ORION CPU kernels
 
-Estado: primera implementación escalar de referencia para ORION 0.0.1.4.
+Estado: implementación escalar de referencia para ORION 0.0.1.5. Las operaciones vectoriales generales están documentadas en OPS.md.
 
 ## Separación de responsabilidades
 
