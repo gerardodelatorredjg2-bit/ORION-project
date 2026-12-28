@@ -39,8 +39,7 @@ pub fn ternary5_matvec_f32(
     let total_weights = rows
         .checked_mul(columns)
         .ok_or(Ternary5Error::InvalidLength)?;
-    let expected_bytes =
-        ternary5_encoded_len(total_weights).ok_or(Ternary5Error::InvalidLength)?;
+    let expected_bytes = ternary5_encoded_len(total_weights).ok_or(Ternary5Error::InvalidLength)?;
     if packed_weights.len() != expected_bytes {
         return Err(Ternary5Error::InvalidLength);
     }
@@ -48,11 +47,12 @@ pub fn ternary5_matvec_f32(
     // Valida una sola vez el padding final del tensor, no los límites de fila.
     let trailing_weights = total_weights % 5;
     if trailing_weights != 0 {
-        let last_code = *packed_weights
-            .last()
-            .ok_or(Ternary5Error::InvalidLength)?;
+        let last_code = *packed_weights.last().ok_or(Ternary5Error::InvalidLength)?;
         let decoded = decode_ternary5_group(last_code)?;
-        if decoded[trailing_weights..].iter().any(|weight| *weight != 0) {
+        if decoded[trailing_weights..]
+            .iter()
+            .any(|weight| *weight != 0)
+        {
             return Err(Ternary5Error::InvalidPadding);
         }
     }
@@ -65,8 +65,7 @@ pub fn ternary5_matvec_f32(
             .checked_add(columns)
             .ok_or(Ternary5Error::InvalidLength)?;
         let first_group = row_start / 5;
-        let end_group =
-            ternary5_encoded_len(row_end).ok_or(Ternary5Error::InvalidLength)?;
+        let end_group = ternary5_encoded_len(row_end).ok_or(Ternary5Error::InvalidLength)?;
         let mut sum = 0.0_f32;
 
         // Un grupo puede contener pesos de dos filas contiguas. Cada fila consume
@@ -114,8 +113,7 @@ mod tests {
         let scales = [0.5_f32, 2.0];
         let mut output = [0.0_f32; 2];
 
-        ternary5_matvec_f32(&packed, 2, 5, &activations, &scales, &mut output)
-            .expect("matvec");
+        ternary5_matvec_f32(&packed, 2, 5, &activations, &scales, &mut output).expect("matvec");
 
         assert_eq!(output, [-1.5, -2.0]);
     }
@@ -130,8 +128,7 @@ mod tests {
         let scales = [1.0_f32, 0.5];
         let mut output = [0.0_f32; 2];
 
-        ternary5_matvec_f32(&packed, 2, 3, &activations, &scales, &mut output)
-            .expect("matvec");
+        ternary5_matvec_f32(&packed, 2, 3, &activations, &scales, &mut output).expect("matvec");
 
         assert_eq!(output, [1.0, -0.5]);
     }
