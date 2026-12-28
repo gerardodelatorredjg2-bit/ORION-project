@@ -58,3 +58,6 @@ jobs:
 
       - name: Run ORION generation sampler smoke benchmark
         run: cargo bench -p orion-runtime --bench sampling
+
+      - name: Run ORION dense linear smoke benchmark
+        run: cargo bench -p orion-runtime --bench linear

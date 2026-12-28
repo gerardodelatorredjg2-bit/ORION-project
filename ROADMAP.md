@@ -147,6 +147,23 @@ El entrenador incluido es una herramienta experimental offline para pruebas y co
 
 La interfaz y el muestreador están implementados, pero no existe todavía una clase de modelo neuronal concreta conectada a ellos. Los tests utilizan modelos simulados y no constituyen inferencia de lenguaje.
 
+## 0.0.1.10 — Proyecciones densas y baseline de arquitectura
+
+- [x] Implementar matvec denso F32 row-major sin asignaciones internas.
+- [x] Añadir bias opcional y acumulación F64 para una referencia numérica estable.
+- [x] Validar dimensiones, NaN, infinito y overflow de salida.
+- [x] Añadir tests de formas, valores y errores.
+- [x] Añadir benchmark aislado del kernel y ejecutarlo en CI.
+- [x] Definir ORION Decoder Baseline v1: tensor IDs, formas, GQA, RoPE, RMSNorm, SwiGLU y memoria KV.
+- [x] Revisar RWKV-7 y Mamba-2 como alternativas de estado acotado y documentar los compromisos.
+- [ ] Implementar RoPE, GQA causal y KV cache fija.
+- [ ] Implementar la ejecución completa de cada bloque decoder y la proyección de vocabulario.
+- [ ] Cargar tensores F32 desde ORX con checksum y presupuesto de memoria.
+- [ ] Crear fixture ORX determinista y conectarlo a AutoregressiveModel.
+- [ ] Comparar el baseline Transformer con una implementación recurrente usando idénticos datos y hardware.
+
+Esta revisión añade la operación de proyección y el contrato de arquitectura, pero **no** contiene aún un decoder ejecutable ni un checkpoint entrenado. No se considera completado el objetivo 0.0.2.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.

@@ -144,3 +144,10 @@ El bucle común reutiliza buffers del llamador y no crea candidatos por token. S
 Greedy recorre logits en O(V) y no necesita scratch. TopK usa selección parcial O(V) y ordena solo k candidatos; TopP ordena todo el vocabulario O(V log V), por lo que puede ser mucho más costoso para un vocabulario de 32k. La temperatura, softmax y muestreo se calculan en f64 para estabilidad numérica.
 
 El benchmark sampling mide el coste del sampler sobre logits precalculados. No mide forward pass, capas, KV cache, tokenización ni throughput de un LLM. El modelo concreto será responsable de limitar su memoria de contexto y de no ampliar su estado al generar.
+
+
+## Proyección densa — ORION 0.0.1.10
+
+El kernel `linear::dense_matvec_f32` es una referencia row-major para matrices [salidas, entradas]. Acumula en f64 y convierte a f32 para priorizar estabilidad y facilitar comparaciones numéricas. No reserva memoria ni expande estructuras internas. Se ofrece también una variante con bias.
+
+Ejecuta `cargo bench -p orion-runtime --bench linear`. El benchmark informa pesos/s y GFLOP/s estimados para una proyección aislada. No representa una capa completa, una arquitectura conectada ni tokens/s de inferencia. El kernel de despliegue podrá usar acumulación f32 o SIMD solo después de demostrar equivalencia y mejora en hardware objetivo.

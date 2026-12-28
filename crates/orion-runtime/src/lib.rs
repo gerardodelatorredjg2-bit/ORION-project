@@ -2,12 +2,13 @@
 //!
 //! El runtime consume contenedores ORX, aplica presupuestos de memoria y
 //! ejecuta operaciones matemáticas propias. Todavía no incluye un grafo neuronal
-//! completo ni un bucle de generación de tokens.
+//! completo ni pesos entrenados.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod generation;
 pub mod kernels;
+pub mod linear;
 pub mod manifest;
 pub mod memory;
 pub mod ops;
