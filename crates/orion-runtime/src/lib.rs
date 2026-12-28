@@ -7,10 +7,10 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod attention;
+pub mod decoder_layer;
 pub mod generation;
 pub mod kernels;
 pub mod kv_cache;
-pub mod decoder_layer;
 pub mod linear;
 pub mod manifest;
 pub mod memory;
