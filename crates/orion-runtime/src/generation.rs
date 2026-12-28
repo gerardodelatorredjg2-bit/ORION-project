@@ -812,11 +812,12 @@ mod tests {
             ),
             Err(GenerationError::PromptTokenOutOfRange)
         );
+        let mut short_output = [0_u32; 1];
         assert_eq!(
             generate_into(
                 &mut model,
                 &[],
-                &mut output,
+                &mut short_output,
                 &mut logits,
                 &mut scratch,
                 &cancellation,
