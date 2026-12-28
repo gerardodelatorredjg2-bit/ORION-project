@@ -135,3 +135,12 @@ La inferencia usa `ByteBpeTokenizer::encode_into` con un `BpeScratch` preparado 
 La reserva se hace al construir el scratch, no por cada llamada a encode. Si una entrada excede la capacidad, el codificador devuelve un error en lugar de ampliar memoria. El perfil real de RSS todavía debe medirse con prompts y contextos del modelo completo. La compactación de nodos/cola queda como experimento de rendimiento de 0.0.1.8.
 
 El benchmark encode mide throughput aislado. No representa tokens generados por segundo ni demuestra que el tokenizador sea óptimo para español. La comparación con Unigram sigue pendiente.
+
+
+## Generación — ORION 0.0.1.9
+
+El bucle común reutiliza buffers del llamador y no crea candidatos por token. SamplerScratch contiene un Candidate por ID de vocabulario, aproximadamente 8 bytes por token, además del over-allocation del allocator. Para 32 000 tokens son unos 256 KiB de espacio de candidatos.
+
+Greedy recorre logits en O(V) y no necesita scratch. TopK usa selección parcial O(V) y ordena solo k candidatos; TopP ordena todo el vocabulario O(V log V), por lo que puede ser mucho más costoso para un vocabulario de 32k. La temperatura, softmax y muestreo se calculan en f64 para estabilidad numérica.
+
+El benchmark sampling mide el coste del sampler sobre logits precalculados. No mide forward pass, capas, KV cache, tokenización ni throughput de un LLM. El modelo concreto será responsable de limitar su memoria de contexto y de no ampliar su estado al generar.
