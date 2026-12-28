@@ -85,7 +85,7 @@ pub fn kv_cache_required_bytes(
 /// [layer, max_context, kv_heads, head_dim]. Las escrituras de un nuevo token
 /// deben llegar en orden ascendente de layer_index. Mientras las capas se
 /// procesan, append_layer devuelve una vista que incluye la posición actual.
-/// context_len solo aumenta después de escribir la última capa.
+/// context_len solo aumenta tras un commit_token explícito posterior al forward completo de la última capa.
 ///
 /// Si una inferencia falla a mitad de token, llama a discard_pending_token
 /// antes de reintentar desde la primera capa. Los datos parciales no son visibles
@@ -237,6 +237,7 @@ impl<'a> KvCache<'a> {
             context_len: visible_len / self.kv_width,
         })
     }
+
     /// Confirma el token actual una vez que todas las capas terminaron su forward.
     ///
     /// Debe llamarse después de que la última capa haya completado también su
@@ -250,7 +251,6 @@ impl<'a> KvCache<'a> {
         self.next_layer = 0;
         Ok(())
     }
-
 }
 
 #[cfg(test)]
