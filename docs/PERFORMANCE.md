@@ -158,3 +158,10 @@ Ejecuta `cargo bench -p orion-runtime --bench linear`. El benchmark informa peso
 El benchmark `cargo bench -p orion-runtime --bench attention` mide dos primitivas aisladas: rotación RoPE en vectores de query heads y atención incremental GQA sobre un prefijo KV fijo. El benchmark reutiliza query, scores y output; no incluye proyecciones Q/K/V/O, escritura de KV cache, MLP, prefill por bloques, carga ORX ni generación autoregresiva de un modelo completo.
 
 GQA reserva un scratch f64 del tamaño del contexto activo y lo reutiliza entre query heads. El coste temporal crece con query_heads × context × head_dim; el almacenamiento persistente de K/V debe reservarse por separado. Estas cifras no son tokens/s de un LLM ni una medición RSS de un dispositivo móvil.
+
+
+## KV cache fija — ORION 0.0.1.12
+
+La caché usa dos buffers F32 del llamador y exige capacidad exacta: cada uno contiene layers × max_context × kv_heads × head_dim elementos. El consumo combinado es 2 × layers × max_context × kv_heads × head_dim × 4 bytes. kv_cache_required_bytes calcula esta cantidad con operaciones checked antes de que el llamador asigne memoria.
+
+El benchmark cargo bench -p orion-runtime --bench kv_cache mide únicamente escrituras de K/V en buffers ya asignados. No incluye proyecciones, atención, pesos, scratch, allocator del proceso ni inferencia del modelo. La capacidad de la caché no prueba por sí sola un RSS de proceso ni la viabilidad del objetivo de 2 GiB.
