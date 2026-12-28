@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto de investigación para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.1 — parser ORX y codec ternario iniciales**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
+> Estado: **0.0.1.2 — lector ORX por bloques y codec ternario**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
 
 ## Objetivo
 
@@ -62,7 +62,7 @@ cargo bench -p orx-format --bench ternary5
 
 ## Alcance real de 0.0.1
 
-Esta revisión añade parsing completo del directorio ORX con límites configurables, detección de solapamientos, verificación SHA-256, codificación y decodificación TERNARY5, pruebas de sus códigos válidos y un microbenchmark del codec. **No incluye todavía esquema interno de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
+Esta revisión añade parsing completo del directorio ORX con límites configurables, detección de solapamientos, verificación SHA-256, codificación y decodificación TERNARY5 y un lector Read + Seek que abre el directorio y carga un bloque cada vez en un buffer del llamador. Incluye pruebas y microbenchmark del codec. **No incluye todavía esquema interno de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
 
 Lee la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
 
