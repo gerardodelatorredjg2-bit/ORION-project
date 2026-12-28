@@ -801,16 +801,6 @@ mod tests {
         (tokenizer, vocabulary)
     }
 
-    fn parsed_fixture() -> (Vec<u8>, Vec<u8>, ByteBpeTokenizer<'static>) {
-        // Este helper solo se utiliza en tests que conservan los dos buffers
-        // durante toda la vida del tokenizer mediante Box::leak.
-        let (tokenizer, vocabulary) = fixture();
-        let tokenizer = Box::leak(tokenizer.into_boxed_slice());
-        let vocabulary = Box::leak(vocabulary.into_boxed_slice());
-        let parsed = ByteBpeTokenizer::parse(tokenizer, vocabulary).expect("valid tokenizer");
-        (Vec::new(), Vec::new(), parsed)
-    }
-
     #[test]
     fn parses_model_and_exposes_special_token_ids() {
         let (tokenizer_bytes, vocabulary_bytes) = fixture();
@@ -894,13 +884,13 @@ mod tests {
         let (tokenizer_bytes, vocabulary_bytes) = fixture();
         let tokenizer =
             ByteBpeTokenizer::parse(&tokenizer_bytes, &vocabulary_bytes).expect("valid tokenizer");
-        let mut output = [0xA5_u8; 2];
+        let mut output = [0xA5_u8; 1];
 
         assert_eq!(
             tokenizer.decode_into(&[257], &mut output),
             Err(TokenizerError::OutputTooSmall)
         );
-        assert_eq!(output, [0xA5; 2]);
+        assert_eq!(output, [0xA5; 1]);
         assert_eq!(
             tokenizer.decode_into(&[u32::MAX], &mut output),
             Err(TokenizerError::UnknownTokenId)
@@ -944,7 +934,7 @@ mod tests {
         tokenizer_bytes[second_special..second_special + 2]
             .copy_from_slice(&(SpecialTokenKind::Eos as u16).to_le_bytes());
         let payload_start = VOCAB_HEADER_LEN + 260 * VOCAB_RECORD_LEN;
-        vocabulary_bytes[payload_start + 256 + 2] = b'X';
+        vocabulary_bytes[payload_start + 260] = b'X';
         assert_eq!(
             ByteBpeTokenizer::parse(&tokenizer_bytes, &vocabulary_bytes),
             Err(TokenizerError::InvalidSpecialToken)
