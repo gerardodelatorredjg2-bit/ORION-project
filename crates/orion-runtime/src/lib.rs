@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod kernels;
+pub mod ops;
 
 /// Presupuesto de memoria configurable para una ejecución.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
