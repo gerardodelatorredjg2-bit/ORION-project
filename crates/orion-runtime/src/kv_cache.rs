@@ -230,6 +230,44 @@ impl<'a> KvCache<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::attention::{grouped_query_attention_f32, GqaConfig};
+
+    #[test]
+    fn rejects_buffers_with_wrong_capacity() {
+        assert_eq!(
+            KvCache::new(&mut [0.0_f32; 3], &mut [0.0_f32; 4], 1, 1, 1, 4).err(),
+            Some(KvCacheError::BufferLengthMismatch)
+        );
+    }
+
+    #[test]
+    fn cache_prefix_feeds_incremental_gqa() {
+        let mut keys = [0.0_f32; 4];
+        let mut values = [0.0_f32; 4];
+        let mut cache = KvCache::new(&mut keys, &mut values, 1, 2, 1, 2).expect("cache");
+        let view = cache
+            .append_layer(0, &[1.0, 0.0], &[5.0, 6.0])
+            .expect("K/V append");
+        let mut scores = [0.0_f64; 2];
+        let mut output = [0.0_f32; 2];
+
+        grouped_query_attention_f32(
+            &[1.0, 0.0],
+            view.keys,
+            view.values,
+            GqaConfig {
+                query_heads: 1,
+                kv_heads: 1,
+                head_dim: 2,
+                context_len: view.context_len,
+            },
+            &mut scores,
+            &mut output,
+        )
+        .expect("attention over cached prefix");
+
+        assert_eq!(output, [5.0, 6.0]);
+    }
 
     #[test]
     fn required_memory_is_checked_and_exact() {
