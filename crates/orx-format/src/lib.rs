@@ -9,6 +9,7 @@
 use core::fmt;
 
 pub mod codec;
+pub mod reader;
 
 /// Magic de un contenedor ORX.
 pub const MAGIC: [u8; 4] = *b"ORX\0";
@@ -100,8 +101,8 @@ impl Default for ParseLimits {
         Self {
             max_file_size: 8 * 1024 * 1024 * 1024,
             max_directory_entries: 65_536,
-            max_block_stored_length: 4 * 1024 * 1024 * 1024,
-            max_block_unpacked_length: 8 * 1024 * 1024 * 1024,
+            max_block_stored_length: 64 * 1024 * 1024,
+            max_block_unpacked_length: 320 * 1024 * 1024,
             max_total_unpacked_length: 16 * 1024 * 1024 * 1024,
         }
     }
@@ -154,6 +155,12 @@ pub enum ParseError {
     DuplicateManifest,
     /// Un offset no cabe en el tamaño direccionable de esta plataforma.
     AddressSpaceExceeded,
+    /// Error de lectura o posicionamiento del origen.
+    IoError,
+    /// El buffer del llamador no tiene el tamaño exacto del bloque.
+    BufferLengthMismatch,
+    /// El índice solicitado no existe en el directorio.
+    BlockIndexOutOfBounds,
 }
 
 impl fmt::Display for ParseError {
