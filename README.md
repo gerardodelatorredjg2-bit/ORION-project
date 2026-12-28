@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.9 — bucle de generación, muestreo y cancelación**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
+> Estado: **0.0.1.10 — proyección densa de referencia y baseline de arquitectura**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
 
 ## Objetivo
 
@@ -47,6 +47,7 @@ Construir un asistente conversacional que:
 │   │   ├── src/memory.rs    # arena scratch de capacidad fija
 │   │   ├── src/manifest.rs  # parser ORMF v1
 │   │   ├── src/generation.rs # loop de generación, muestreo y EOS
+│   │   ├── src/linear.rs     # proyección densa f32 de referencia
 │   │   └── src/simd.rs      # dispatch AVX2 / NEON
 │   ├── orion-cli/
 │   │   └── src/main.rs     # orion-inspect
@@ -74,21 +75,24 @@ cargo bench -p orx-format --bench ternary5
 cargo bench -p orion-runtime --bench ternary5_matvec
 cargo bench -p orion-runtime --bench core_ops
 cargo bench -p orion-runtime --bench sampling
+cargo bench -p orion-runtime --bench linear
 cargo bench -p orion-tokenizer --bench encode
 cargo run -p orion-tools --bin orion-inspect -- ruta/al/modelo.orx
 rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
-## Alcance real de 0.0.1.9
+## Alcance real de 0.0.1.10
 
 La base incluye el contenedor ORX, el parser de manifiestos ORMF, el tokenizador byte-BPE OTK/OTV, operaciones matemáticas, TERNARY5, buffers de memoria acotados y dispatch residual AVX2/NEON.
 
 El runtime incluye ahora un bucle autoregresivo independiente de la arquitectura. Gestiona prefill, logits, muestreo Greedy/TopK/TopP, semillas reproducibles, límites de tokens, EOS y cancelación. La salida, los logits y el scratch pertenecen al llamador; el muestreador reutiliza buffers y no asigna memoria por token. Las implementaciones de modelo deben mantener su propio estado o KV cache dentro de límites explícitos.
 
-Esto todavía no conecta una arquitectura neuronal completa ni pesos entrenados. No existe un checkpoint ORION que genere conversaciones útiles; los tests usan modelos simulados para verificar el bucle y no representan inteligencia del sistema. La selección entre Transformer local, arquitectura recurrente o híbrida sigue pendiente de una implementación de referencia y mediciones reales en CPU/ARM.
+La revisión 0.0.1.10 añade una proyección densa f32 row-major con acumulación f64, bias opcional, validación numérica, pruebas y benchmark aislado. También define el mapa de tensores de ORION Decoder Baseline v1 y documenta la comparación con RWKV-7 y Mamba-2. El Transformer es solo una referencia de corrección, no una arquitectura final elegida.
 
-Consulta la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [roadmap](ROADMAP.md).
+Esto todavía no conecta una arquitectura neuronal completa ni pesos entrenados. No existe un checkpoint ORION que genere conversaciones útiles; los tests del bucle siguen usando modelos simulados y no representan inteligencia del sistema. La carga de los tensores ORX, GQA/RoPE, KV cache y entrenamiento siguen pendientes.
+
+Consulta la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [roadmap](ROADMAP.md).
 
 ## Rendimiento
 
