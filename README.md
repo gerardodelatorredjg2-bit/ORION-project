@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto de investigación para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.5 — operaciones vectoriales básicas del runtime**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
+> Estado: **0.0.1.6 — memoria temporal acotada y primer dispatch SIMD**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
 
 ## Objetivo
 
@@ -41,6 +41,8 @@ Investigar y construir un asistente conversacional que:
 │   ├── orion-runtime/
 │   │   ├── src/kernels.rs  # kernel TERNARY5 matrix-vector
 │   │   ├── src/ops.rs      # operaciones vectoriales generales
+│   │   ├── src/memory.rs   # arena scratch de capacidad fija
+│   │   └── src/simd.rs     # dispatch AVX2 / NEON con fallback
 │   │   └── benches/        # benchmarks del runtime
 │   └── orx-format/         # contenedor, parser y codecs ORX
 ├── docs/
@@ -63,13 +65,15 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo bench -p orx-format --bench ternary5
 cargo bench -p orion-runtime --bench ternary5_matvec
 cargo bench -p orion-runtime --bench core_ops
+rustup target add aarch64-unknown-linux-gnu
+cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
-## Alcance real de 0.0.1.5
+## Alcance real de 0.0.1.6
 
-La base incluye parsing del directorio ORX, lectura por bloques, verificación SHA-256, codificación y decodificación TERNARY5, un kernel escalar matriz-vector y operaciones vectoriales generales: RMSNorm, SiLU×Up, softmax, residual add, embedding lookup y argmax. El crate orx-format se limita al contenedor y a los codecs de almacenamiento; orion-runtime contiene las operaciones matemáticas. **Todavía no incluye esquema interno definitivo de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.**
+La base incluye parsing del directorio ORX, lectura por bloques, verificación SHA-256, codificación y decodificación TERNARY5, un kernel escalar matriz-vector y operaciones vectoriales generales: RMSNorm, SiLU×Up, softmax, residual add, embedding lookup y argmax. La suma residual selecciona AVX2 o NEON mediante detección de CPU en tiempo de ejecución, con fallback escalar. El runtime añade una arena temporal de capacidad fija y perfiles iniciales de memoria para 2 y 4 GiB. El crate orx-format se limita al contenedor y a los codecs de almacenamiento; orion-runtime contiene las operaciones matemáticas. **Todavía no incluye esquema interno definitivo de MANIFEST, entrenamiento, tokenizer, pesos neuronales ni generación de texto.** La ruta TERNARY5 matrix-vector continúa siendo escalar; aún no hay resultados en ARM físico ni mediciones RSS de un modelo completo.
 
-Lee la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [kernels ternarios](docs/KERNELS.md), las [operaciones vectoriales](docs/OPS.md), los [benchmarks registrados](docs/BENCHMARKS.md), los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
+Lee la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [arquitectura](docs/ARCHITECTURE.md), las [notas de investigación del modelo](docs/MODEL-RESEARCH.md), los [kernels ternarios](docs/KERNELS.md), las [operaciones vectoriales](docs/OPS.md), los [benchmarks registrados](docs/BENCHMARKS.md), los [objetivos de rendimiento](docs/PERFORMANCE.md), la [especificación ORX 0.0.1](specifications/ORX-0.0.1.md) y el [roadmap](ROADMAP.md).
 
 ## Rendimiento
 

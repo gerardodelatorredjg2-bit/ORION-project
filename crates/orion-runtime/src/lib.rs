@@ -4,10 +4,12 @@
 //! ejecuta operaciones matemáticas propias. Todavía no incluye un grafo neuronal
 //! completo ni un bucle de generación de tokens.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod kernels;
+pub mod memory;
 pub mod ops;
+pub mod simd;
 
 /// Presupuesto de memoria configurable para una ejecución.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,6 +22,36 @@ pub struct MemoryBudget {
     pub runtime_reserve_bytes: u64,
     /// Reserva para estado, contexto y buffers de trabajo.
     pub workspace_reserve_bytes: u64,
+}
+
+impl MemoryBudget {
+    /// Perfil inicial conservador para un dispositivo con 2 GiB de RAM física.
+    ///
+    /// Las reservas son hipótesis configurables, no una medición del sistema:
+    /// 512 MiB para sistema, 128 MiB para runtime y 256 MiB para workspace.
+    pub const fn conservative_2_gib() -> Self {
+        const MIB: u64 = 1024 * 1024;
+        Self {
+            total_limit_bytes: 2 * 1024 * MIB,
+            system_reserve_bytes: 512 * MIB,
+            runtime_reserve_bytes: 128 * MIB,
+            workspace_reserve_bytes: 256 * MIB,
+        }
+    }
+
+    /// Perfil inicial conservador para un dispositivo con 4 GiB de RAM física.
+    ///
+    /// Las reservas son hipótesis configurables, no una medición del sistema:
+    /// 768 MiB para sistema, 256 MiB para runtime y 512 MiB para workspace.
+    pub const fn conservative_4_gib() -> Self {
+        const MIB: u64 = 1024 * 1024;
+        Self {
+            total_limit_bytes: 4 * 1024 * MIB,
+            system_reserve_bytes: 768 * MIB,
+            runtime_reserve_bytes: 256 * MIB,
+            workspace_reserve_bytes: 512 * MIB,
+        }
+    }
 }
 
 /// Valida el encabezado ORX antes de que el runtime reserve memoria o cargue bloques.
@@ -76,6 +108,15 @@ mod tests {
         };
 
         assert_eq!(budget.available_for_weights(), Ok(1_024));
+    }
+
+    #[test]
+    fn conservative_memory_profiles_leave_explicit_weight_budgets() {
+        let two_gib = MemoryBudget::conservative_2_gib();
+        let four_gib = MemoryBudget::conservative_4_gib();
+
+        assert_eq!(two_gib.available_for_weights(), Ok(1_152 * 1024 * 1024));
+        assert_eq!(four_gib.available_for_weights(), Ok(2_560 * 1024 * 1024));
     }
 
     #[test]

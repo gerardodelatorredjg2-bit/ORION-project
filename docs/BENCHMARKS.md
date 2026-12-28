@@ -97,3 +97,10 @@ Los resultados pueden variar por carga del runner, frecuencia, caché y compilad
 Relación de almacenamiento: 5.0× menos bytes en TERNARY5. Error absoluto máximo: 0.00000000.
 
 La ruta empaquetada alcanzó aproximadamente el 79% de la velocidad de la referencia i8 en este host AMD. El resultado es distinto del runner Intel de la primera línea base; no deben compararse las velocidades absolutas de ambos equipos. Esta repetición confirma el tamaño y exactitud del almacenamiento, pero deja trabajo pendiente para reducir el coste escalar de decodificación.
+
+
+## ORION 0.0.1.6 — Estado de medición SIMD
+
+El benchmark core_ops imprime ahora el backend de CPU seleccionado para ResidualAdd: Scalar, Avx2 o Neon. El nuevo backend debe ser comparado con una ejecución escalar en el mismo host antes de atribuirle una aceleración.
+
+En esta revisión aún no se publica una cifra de speedup AVX2/NEON ni un resultado de ejecución en ARM físico. La comprobación cruzada AArch64 de CI solo demuestra que el código compila para ese target. Los benchmarks TERNARY5 registrados arriba siguen siendo escalares.

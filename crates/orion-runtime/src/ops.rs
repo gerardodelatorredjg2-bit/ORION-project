@@ -60,12 +60,15 @@ pub fn rms_norm_f32(
         return Err(MathError::NumericOverflow);
     }
 
-    for ((&value, &weight), output_value) in input.iter().zip(scale).zip(output.iter_mut()) {
-        let result = value * inverse_rms * weight;
-        if !result.is_finite() {
+    // Preflight: los errores numéricos no deben dejar una salida parcialmente escrita.
+    for (&value, &weight) in input.iter().zip(scale) {
+        if !(value * inverse_rms * weight).is_finite() {
             return Err(MathError::NumericOverflow);
         }
-        *output_value = result;
+    }
+
+    for ((&value, &weight), output_value) in input.iter().zip(scale).zip(output.iter_mut()) {
+        *output_value = value * inverse_rms * weight;
     }
 
     Ok(())
@@ -80,21 +83,27 @@ pub fn silu_mul_in_place(gate: &mut [f32], up: &[f32]) -> Result<(), MathError> 
         return Err(MathError::InvalidLength);
     }
 
-    for (gate_value, &up_value) in gate.iter_mut().zip(up) {
-        if !gate_value.is_finite() || !up_value.is_finite() {
+    // Valida todo antes de tocar el buffer, para mantener semántica transaccional.
+    for (&value, &up_value) in gate.iter().zip(up) {
+        if !value.is_finite() || !up_value.is_finite() {
             return Err(MathError::NonFiniteInput);
         }
-
-        let value = *gate_value;
-        let sigmoid = 1.0 / (1.0 + (-value).exp());
-        let result = (value * sigmoid) * up_value;
-        if !result.is_finite() {
+        if !silu_product(value, up_value).is_finite() {
             return Err(MathError::NumericOverflow);
         }
-        *gate_value = result;
+    }
+
+    for (gate_value, &up_value) in gate.iter_mut().zip(up) {
+        *gate_value = silu_product(*gate_value, up_value);
     }
 
     Ok(())
+}
+
+#[inline]
+fn silu_product(value: f32, up_value: f32) -> f32 {
+    let sigmoid = 1.0 / (1.0 + (-value).exp());
+    (value * sigmoid) * up_value
 }
 
 /// Softmax estable in-place.
@@ -146,10 +155,7 @@ pub fn residual_add_in_place(values: &mut [f32], residual: &[f32]) -> Result<(),
         }
     }
 
-    for (value, &residual_value) in values.iter_mut().zip(residual) {
-        *value += residual_value;
-    }
-
+    crate::simd::residual_add_validated(values, residual);
     Ok(())
 }
 
@@ -276,6 +282,27 @@ mod tests {
             silu_mul_in_place(&mut [f32::INFINITY], &[1.0]),
             Err(MathError::NonFiniteInput)
         );
+    }
+
+    #[test]
+    fn rms_norm_does_not_partially_write_output_on_overflow() {
+        let mut output = [17.0_f32, 19.0];
+        assert_eq!(
+            rms_norm_f32(&[0.0, 1.0], &[1.0, f32::MAX], 1.0e-6, &mut output),
+            Err(MathError::NumericOverflow)
+        );
+        assert_eq!(output, [17.0, 19.0]);
+    }
+
+    #[test]
+    fn silu_multiply_does_not_partially_modify_gate_on_overflow() {
+        let mut gate = [0.0_f32, 100.0];
+        let original = gate;
+        assert_eq!(
+            silu_mul_in_place(&mut gate, &[1.0, f32::MAX]),
+            Err(MathError::NumericOverflow)
+        );
+        assert_eq!(gate, original);
     }
 
     #[test]

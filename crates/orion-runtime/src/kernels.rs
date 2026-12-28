@@ -57,6 +57,12 @@ pub fn ternary5_matvec_f32(
         }
     }
 
+    // Valida todos los códigos antes de escribir la primera fila. Así un
+    // código reservado tardío no deja el vector de salida a medio actualizar.
+    for &packed_code in packed_weights {
+        decode_ternary5_group(packed_code)?;
+    }
+
     for (row_index, output_value) in output.iter_mut().enumerate() {
         let row_start = row_index
             .checked_mul(columns)
@@ -205,6 +211,16 @@ mod tests {
             ternary5_matvec_f32(&[243], 1, 5, &[1.0; 5], &[1.0], &mut [0.0]),
             Err(Ternary5Error::InvalidCode)
         );
+    }
+
+    #[test]
+    fn ternary_matvec_validates_all_codes_before_writing_output() {
+        let mut output = [17.0_f32, 19.0];
+        assert_eq!(
+            ternary5_matvec_f32(&[0, 243], 2, 5, &[1.0; 5], &[1.0; 2], &mut output),
+            Err(Ternary5Error::InvalidCode)
+        );
+        assert_eq!(output, [17.0, 19.0]);
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Operaciones vectoriales del runtime ORION
 
-Estado: primeras implementaciones escalares de referencia para ORION 0.0.1.5.
+Estado: operaciones de referencia y dispatch residual SIMD para ORION 0.0.1.6.
 
 Estas operaciones forman una base generalista para probar arquitecturas neuronales pequeñas. No están ligadas a una arquitectura concreta ni constituyen todavía un grafo neuronal completo.
 
@@ -20,15 +20,15 @@ Estas operaciones forman una base generalista para probar arquitecturas neuronal
 - Las operaciones reciben slices del llamador.
 - No crean tensores temporales.
 - Los resultados se escriben en un buffer existente o in-place.
-- El módulo prohíbe unsafe.
+- El módulo matemático de referencia prohíbe unsafe; los intrinsics viven aislados en simd.rs.
 - Las dimensiones se comprueban antes de procesar.
 - Las operaciones numéricas comprueban NaN, infinito y desbordamiento cuando corresponde.
 
-La búsqueda de embeddings necesita copiar la fila elegida al buffer de salida, pero no crea una nueva asignación. Softmax opera in-place y usa el máximo para estabilizar el cálculo. La suma residual valida los resultados antes de modificar el destino.
+La búsqueda de embeddings necesita copiar la fila elegida al buffer de salida, pero no crea una nueva asignación. Softmax opera in-place y usa el máximo para estabilizar el cálculo. La suma residual valida los resultados antes de modificar el destino y después selecciona AVX2, NEON o escalar. RMSNorm y SiLU×Up también validan el resultado completo antes de modificar la salida, por lo que un overflow no deja un vector parcialmente actualizado.
 
 ## Precisión
 
-Todas las primitivas actuales usan f32. El objetivo es tener una referencia simple y portable. Las futuras rutas SIMD deben demostrar equivalencia dentro de una tolerancia publicada y compararse en ARM y x86.
+Todas las primitivas actuales usan f32. El objetivo es tener una referencia simple y portable. La suma residual ya tiene rutas AVX2 y NEON, verificadas contra la referencia escalar en tests. Aún faltan benchmarks en hardware físico ARM y x86 y kernels SIMD para las demás operaciones.
 
 Todavía no hay kernels f16, bf16, int8 ni ternarios para estas operaciones. Tampoco hay paralelismo ni autodiferenciación.
 

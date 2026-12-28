@@ -1,6 +1,6 @@
 # ORION CPU kernels
 
-Estado: implementación escalar de referencia para ORION 0.0.1.5. Las operaciones vectoriales generales están documentadas en OPS.md.
+Estado: TERNARY5 matvec escalar de referencia para ORION 0.0.1.6. La suma residual general tiene SIMD aparte. Las operaciones vectoriales generales están documentadas en OPS.md.
 
 ## Separación de responsabilidades
 
@@ -42,7 +42,7 @@ La escala se recibe del llamador; todavía no existe un esquema de almacenamient
 - Los buffers y las escalas pertenecen al llamador.
 - El runtime procesa una fila cada vez, pero consume los grupos TERNARY5 del flujo continuo; no inserta ni almacena padding entre filas.
 
-La implementación actual es escalar y sirve como referencia correcta para futuras optimizaciones.
+La implementación actual es escalar y sirve como referencia correcta para futuras optimizaciones. Los códigos del flujo completo se validan antes de modificar la salida, evitando resultados parciales si aparece un código reservado en una fila posterior.
 
 ## Límites actuales
 

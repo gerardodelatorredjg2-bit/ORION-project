@@ -10,6 +10,7 @@ use orion_runtime::ops::{
     argmax_f32, embedding_lookup_f32, residual_add_in_place, rms_norm_f32, silu_mul_in_place,
     softmax_in_place, MathError,
 };
+use orion_runtime::simd::selected_backend;
 
 fn report(name: &str, elements: usize, iterations: usize, elapsed: std::time::Duration) {
     let total = elements.saturating_mul(iterations);
@@ -61,6 +62,7 @@ fn main() -> Result<(), MathError> {
         residual_add_in_place(black_box(&mut residual), black_box(&residual_source))?;
     }
     report("ResidualAdd", ELEMENTS, ITERATIONS, start.elapsed());
+    println!("ResidualAdd backend: {:?}", selected_backend());
 
     const VOCABULARY: usize = 4_096;
     const EMBEDDING: usize = 256;
