@@ -676,8 +676,11 @@ impl BpeScratch {
         if maximum_input_bytes >= u32::MAX as usize {
             return Err(TokenizerError::SizeOverflow);
         }
+        // Initial pairs are at most n-1. Each successful merge pops one
+        // candidate and enqueues at most two, so the live heap never exceeds
+        // 2*n-2 entries. Reserve 2*n to keep encoding allocation-free.
         let heap_capacity = maximum_input_bytes
-            .checked_mul(3)
+            .checked_mul(2)
             .ok_or(TokenizerError::SizeOverflow)?;
 
         let mut nodes = Vec::new();
