@@ -9,6 +9,7 @@
 pub mod generation;
 pub mod kernels;
 pub mod linear;
+pub mod attention;
 pub mod manifest;
 pub mod memory;
 pub mod ops;
