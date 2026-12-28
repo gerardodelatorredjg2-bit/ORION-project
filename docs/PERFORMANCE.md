@@ -4,7 +4,7 @@
 
 Construir un modelo generalista pequeño que pueda ejecutarse en dispositivos de recursos limitados. El escenario mínimo de investigación es un equipo con 2 GiB de RAM física.
 
-Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1.1 ya pueda ejecutar un modelo neuronal en ese hardware.
+Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1.4 ya pueda ejecutar un modelo neuronal en ese hardware.
 
 ## Reglas
 
@@ -32,7 +32,7 @@ Este objetivo es una meta de ingeniería, no una afirmación de que ORION 0.0.1.
 | Arranque | Tiempo desde apertura hasta primera respuesta |
 | Lectura ORX | Tiempo, RSS y asignaciones al validar el contenedor |
 | Codec | Pesos/s y bytes/s para encode/decode |
-| Packed matvec | Filas/s, pesos/s, latencia y error frente a referencia i8 |
+| Runtime matvec | Filas/s, pesos/s, latencia y error frente a referencia i8 |
 
 ## Presupuesto
 
@@ -55,13 +55,14 @@ El límite teórico de entropía de una fuente ternaria equiprobable es log2(3),
 
 El codec de referencia ya está implementado. Escribe en buffers del llamador y no realiza asignaciones internas. La reducción de almacenamiento puede aumentar el coste de decodificación; por eso se medirán también instrucciones por peso, ancho de banda y tokens/s.
 
-Ejecuta el microbenchmark con:
+Ejecuta los microbenchmarks por separado:
 
 ~~~bash
 cargo bench -p orx-format --bench ternary5
+cargo bench -p orion-runtime --bench ternary5_matvec
 ~~~
 
-Este benchmark mide el codec TERNARY5 sobre buffers de prueba. No mide una inferencia neuronal ni demuestra que el formato sea más rápido que otros.
+El primer benchmark mide el codec TERNARY5 sobre buffers de prueba. El segundo mide el kernel escalar matriz-vector del runtime frente a una referencia i8. Ninguno mide un modelo neuronal completo ni tokens por segundo.
 
 ## Publicación de benchmarks
 
@@ -89,3 +90,10 @@ Para comparar el lector de archivos, medir:
 - throughput secuencial y aleatorio.
 
 Un benchmark de lectura debe declarar tamaño del archivo, cantidad de bloques, distribución de tamaños y si la caché del sistema operativo estaba fría o caliente.
+
+
+## Separación entre codec y kernel
+
+El codec TERNARY5 vive en orx-format y se encarga de codificar, decodificar y exponer un grupo de cinco pesos. El kernel matriz-vector vive en orion-runtime y ejecuta la operación directamente sobre esos grupos. Esta separación permite cambiar el formato de almacenamiento sin acoplarlo a las operaciones matemáticas.
+
+El benchmark de codec se ejecuta con cargo bench -p orx-format --bench ternary5. El benchmark del kernel se ejecuta con cargo bench -p orion-runtime --bench ternary5_matvec. Ambos deben reportarse por separado.
