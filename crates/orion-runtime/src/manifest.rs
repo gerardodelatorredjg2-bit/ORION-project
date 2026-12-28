@@ -746,8 +746,11 @@ mod tests {
 
         let mut wrong_dtype = bytes.clone();
         wrong_dtype[second + 8] = TensorDType::I8 as u8;
+        let mut wrong_dtype_directory = directory.clone();
+        wrong_dtype_directory[4].unpacked_length = 1;
+        wrong_dtype_directory[4].stored_length = 1;
         assert_eq!(
-            ModelManifest::parse(&wrong_dtype, &directory),
+            ModelManifest::parse(&wrong_dtype, &wrong_dtype_directory),
             Err(ManifestError::InvalidScaleTensor)
         );
 
