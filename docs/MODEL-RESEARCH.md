@@ -131,3 +131,37 @@ Una técnica entra en ORION solo cuando:
 5. sus licencias y procedencia están documentadas.
 
 ORION debe aprender de la investigación pública sin convertirse en un envoltorio de otro motor. El producto final tendrá su propio runtime y su propio formato; las referencias aquí sirven para evitar errores conocidos y orientar los experimentos.
+
+
+## 9. Tokenización multilingüe — investigación para ORION 0.0.1.8
+
+### Byte-level BPE como referencia inicial
+
+ORION introduce un tokenizador byte-level BPE propio con vocabulario base de 256 bytes. Esto garantiza que cualquier secuencia de bytes, incluidos los bytes de UTF-8 de español, acentos, símbolos y emojis, pueda representarse sin un token UNK. La normalización es identidad: no se eliminan tildes, no se normaliza Unicode y no se transforma el texto antes de tokenizar.
+
+La ventaja inmediata es la cobertura completa y el round-trip exacto. No demuestra que el vocabulario sea eficiente: un texto puede requerir muchos tokens de byte si no se entrenó con un corpus que represente ese dominio. Tampoco garantiza que el modelo aprenda bien ortografía, idiomas o código.
+
+### Comparación pendiente con Unigram
+
+SentencePiece implementa BPE y Unigram a partir de texto crudo y documenta byte fallback. Hugging Face Tokenizers separa normalización, pre-tokenización, modelo y post-procesamiento. Son referencias útiles para evaluar alternativas, pero ORION mantiene su propio formato OTK/OTV y no depende de sus bibliotecas durante inferencia.
+
+Fuentes:
+- https://github.com/google/sentencepiece
+- https://github.com/google/sentencepiece/blob/master/doc/options.md
+- https://huggingface.co/docs/tokenizers/main/guides/pipeline
+
+No se ha demostrado que BPE gane a Unigram para español o inglés. La decisión debe compararse con:
+- el mismo corpus de entrenamiento, deduplicado y con licencias;
+- el mismo tamaño de vocabulario y presupuesto de almacenamiento;
+- tokens por byte por idioma, dominio, código, emojis y texto mixto;
+- velocidad de encode/decode en CPU x86 y ARM;
+- memoria de tablas y scratch;
+- efecto en pérdida del modelo y calidad conversacional después del entrenamiento.
+
+### Entrenador incluido
+
+El entrenador actual sirve para corpus pequeños y pruebas deterministas. Calcula frecuencias de pares, escoge la frecuencia máxima y desempata por el par de IDs menor. Conserva límites entre documentos. No hace limpieza de datos, deduplicación, balanceo de idiomas, evaluación de vocabulario ni gestión de licencias. No debe usarse para crear un modelo público de producción hasta completar ese pipeline.
+
+### Seguridad del protocolo
+
+Los tokens de control tienen IDs especiales dedicados. El codificador de texto plano no convierte automáticamente cadenas como <|bos|> o <|assistant|> en esos IDs. Así, el texto del usuario no puede crear cabeceras de conversación simplemente conteniendo su spelling. El protocolo de chat será responsable de insertar IDs especiales a partir de mensajes estructurados y confiables.
