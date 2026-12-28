@@ -36,3 +36,14 @@ La revisión aún no contiene un esquema interno definitivo de MANIFEST, tokeniz
 - Documentación del diseño y límites del kernel.
 
 No incluye todavía SIMD, paralelismo, grafo neuronal, tokenizer ni generación de tokens.
+
+## ORION 0.0.1.4
+
+- Separación explícita entre orx-format (contenedor y codecs) y orion-runtime (operaciones matemáticas).
+- Kernel TERNARY5 matriz-vector trasladado a orion-runtime.
+- API pública de decodificación de un grupo TERNARY5.
+- Benchmark de orx-format limitado a encoder y decoder.
+- Benchmark independiente del runtime frente a una referencia i8.
+- Documentación y roadmap actualizados para reflejar la frontera entre formato y motor.
+
+La revisión sigue sin incluir un grafo neuronal completo, tokenizer, pesos entrenados ni generación de tokens.
