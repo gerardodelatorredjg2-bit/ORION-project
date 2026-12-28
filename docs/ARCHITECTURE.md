@@ -40,7 +40,7 @@ La especificación actual está en specifications/ORX-0.0.1.md.
 
 Ejecuta el modelo. Debe ser CPU-first, evitar asignaciones en el bucle de tokens y ofrecer kernels optimizados por arquitectura cuando estén disponibles.
 
-La ruta genérica debe seguir funcionando sin SIMD específico. Los caminos NEON, AVX2 u otros serán optimizaciones opcionales y deberán producir resultados equivalentes dentro de una tolerancia definida.
+La ruta genérica debe seguir funcionando sin SIMD específico. ORION ya incluye un primer kernel escalar TERNARY5 matriz-vector que opera directamente sobre pesos empaquetados y escribe en buffers del llamador. Los caminos NEON, AVX2 u otros serán optimizaciones opcionales y deberán producir resultados equivalentes dentro de una tolerancia definida.
 
 ### ORION Knowledge Packs
 
@@ -61,7 +61,7 @@ No se debe prometer que un modelo conoce todos los acontecimientos de una fecha.
 6. Ejecutar el bucle de generación con asignaciones controladas.
 7. Liberar recursos al terminar la sesión.
 
-La implementación de estos pasos se hará gradualmente. En 0.0.1 solo existen primitivas iniciales de validación y presupuesto de memoria.
+La implementación de estos pasos se hará gradualmente. En 0.0.1.3 existen un parser, un lector por bloques, codecs TERNARY5 y un kernel escalar matriz-vector. Todavía no hay capas neuronales, tokenizer, pesos entrenados ni generación de tokens.
 
 ## 4. Restricciones de memoria
 
