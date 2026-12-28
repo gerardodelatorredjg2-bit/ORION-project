@@ -23,7 +23,6 @@ pub fn parse_orx_header(bytes: &[u8]) -> Result<orx_format::Header, orx_format::
     orx_format::Header::parse(bytes)
 }
 
-
 /// Valida el contenedor ORX completo y devuelve una vista prestada sobre sus bloques.
 pub fn parse_orx_container(
     bytes: &[u8],
