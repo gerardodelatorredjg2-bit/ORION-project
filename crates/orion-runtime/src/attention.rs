@@ -173,9 +173,7 @@ pub fn grouped_query_attention_f32(
             let dot = query_vector
                 .iter()
                 .zip(key_vector)
-                .fold(0.0_f64, |sum, (&q, &k)| {
-                    sum + f64::from(q) * f64::from(k)
-                });
+                .fold(0.0_f64, |sum, (&q, &k)| sum + f64::from(q) * f64::from(k));
             let score = dot * scale;
             *score_slot = score;
             maximum = maximum.max(score);
@@ -190,9 +188,7 @@ pub fn grouped_query_attention_f32(
         let output_start = query_head * head_dim;
         for dimension in 0..head_dim {
             let mut sum = 0.0_f64;
-            for (position, &unnormalized_weight) in
-                scores.iter().take(context_len).enumerate()
-            {
+            for (position, &unnormalized_weight) in scores.iter().take(context_len).enumerate() {
                 let kv_index = position * kv_width + kv_head * head_dim + dimension;
                 let probability = unnormalized_weight / denominator;
                 sum += probability * f64::from(values[kv_index]);
@@ -276,18 +272,8 @@ mod tests {
         let mut scores = [0.0_f64; 1];
         let mut output = [0.0_f32; 8];
 
-        grouped_query_attention_f32(
-            &query,
-            &keys,
-            &values,
-            4,
-            2,
-            2,
-            1,
-            &mut scores,
-            &mut output,
-        )
-        .expect("GQA");
+        grouped_query_attention_f32(&query, &keys, &values, 4, 2, 2, 1, &mut scores, &mut output)
+            .expect("GQA");
 
         assert_eq!(output, [10.0, 20.0, 10.0, 20.0, 30.0, 40.0, 30.0, 40.0]);
     }
@@ -300,18 +286,8 @@ mod tests {
         let mut scores = [0.0_f64; 2];
         let mut output = [0.0_f32; 2];
 
-        grouped_query_attention_f32(
-            &query,
-            &keys,
-            &values,
-            1,
-            1,
-            2,
-            2,
-            &mut scores,
-            &mut output,
-        )
-        .expect("GQA");
+        grouped_query_attention_f32(&query, &keys, &values, 1, 1, 2, 2, &mut scores, &mut output)
+            .expect("GQA");
         assert!(output[0].is_finite());
         assert!(output[1].is_finite());
         assert!((output[0] - 2.0).abs() < 1.0e-5);
