@@ -17,6 +17,8 @@ pub enum AttentionError {
     ScratchTooSmall,
     /// Una entrada contiene NaN o infinito.
     NonFiniteInput,
+    /// Una componente rotada no se puede representar como f32 finito.
+    NumericOverflow,
 }
 
 /// Aplica Rotary Position Embedding (RoPE) in-place a cabezas concatenadas.
@@ -51,6 +53,33 @@ pub fn rope_apply_in_place(
     }
 
     let theta = f64::from(theta);
+    let max_f32 = f64::from(f32::MAX);
+
+    // Preflight para que un overflow tardío no deje el vector parcialmente rotado.
+    for pair in 0..(head_dim / 2) {
+        let exponent = -2.0 * pair as f64 / head_dim as f64;
+        let frequency = theta.powf(exponent);
+        let angle = f64::from(position) * frequency;
+        let (sin, cos) = angle.sin_cos();
+
+        for head in 0..heads {
+            let index = head * head_dim + pair * 2;
+            let x = f64::from(values[index]);
+            let y = f64::from(values[index + 1]);
+            let rotated_x = x * cos - y * sin;
+            let rotated_y = x * sin + y * cos;
+            if !rotated_x.is_finite()
+                || !rotated_y.is_finite()
+                || rotated_x > max_f32
+                || rotated_x < -max_f32
+                || rotated_y > max_f32
+                || rotated_y < -max_f32
+            {
+                return Err(AttentionError::NumericOverflow);
+            }
+        }
+    }
+
     for pair in 0..(head_dim / 2) {
         let exponent = -2.0 * pair as f64 / head_dim as f64;
         let frequency = theta.powf(exponent);
@@ -224,6 +253,17 @@ mod tests {
         assert_eq!(
             rope_apply_in_place(&mut values, 1, 2, 3, 10_000.0),
             Err(AttentionError::NonFiniteInput)
+        );
+        assert_eq!(values, original);
+    }
+
+    #[test]
+    fn rope_rejects_f32_output_overflow_transactionally() {
+        let mut values = [f32::MAX, f32::MAX];
+        let original = values;
+        assert_eq!(
+            rope_apply_in_place(&mut values, 1, 2, 1, 10_000.0),
+            Err(AttentionError::NumericOverflow)
         );
         assert_eq!(values, original);
     }
