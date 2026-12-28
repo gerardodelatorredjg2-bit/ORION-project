@@ -28,12 +28,16 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [ ] Definir y validar el esquema interno del MANIFEST.
 - [ ] Añadir fuzzing sostenido y vectores de archivos adversariales.
 
-## 0.0.1.2 — Lectura desde archivos y memoria controlada
+## 0.0.1.2 — Lectura por bloques y memoria controlada
 
-- [ ] Implementar lector incremental desde archivos/streams.
-- [ ] Añadir lectura por bloque sin cargar el contenedor entero.
-- [ ] Medir RSS y asignaciones durante apertura y lectura.
-- [ ] Evaluar memory mapping como opción por plataforma, nunca como requisito universal.
+- [x] Implementar lector con Read + Seek que no carga todo el modelo.
+- [x] Leer encabezado y directorio sin copiar pesos.
+- [x] Leer bloques en un buffer reutilizable proporcionado por el llamador.
+- [x] Verificar checksum al leer cada bloque.
+- [x] Aplicar límites conservadores al tamaño de bloques.
+- [ ] Añadir lectura parcial de rangos dentro de bloques grandes.
+- [ ] Añadir origen secuencial no seekable.
+- [ ] Medir RSS y asignaciones en dispositivos ARM de poca memoria.
 - [ ] Añadir herramienta CLI para inspeccionar archivos ORX.
 
 ## 0.0.1.3 — Núcleo matemático
