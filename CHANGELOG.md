@@ -2,6 +2,21 @@
 
 Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la versión del proyecto ORION y las versiones Cargo de cada crate son independientes.
 
+## ORION 0.0.1.6
+
+- Arena scratch de capacidad fija sobre un buffer proporcionado por el llamador.
+- Reservas alineadas, handles invalidados al reset y seguimiento de high-water mark.
+- Perfiles explícitos de presupuesto de memoria para escenarios de 2 GiB y 4 GiB.
+- Detección de CPU una vez por proceso y dispatch de suma residual AVX2 / NEON.
+- Fallback escalar disponible en todas las arquitecturas.
+- Intrinsics aislados en un módulo dedicado y documentados con sus precondiciones.
+- RMSNorm y SiLU×Up validan overflow antes de modificar la salida.
+- TERNARY5 matvec valida el flujo de códigos antes de escribir el resultado.
+- Pruebas de equivalencia SIMD, colas, alineación y errores transaccionales.
+- CI añade comprobación de compilación cruzada AArch64.
+
+La revisión no declara aceleración medida hasta registrar benchmarks en hardware identificado. El kernel TERNARY5 matvec permanece escalar; todavía no hay tokenizer, modelo entrenado ni generación de tokens.
+
 ## ORION 0.0.1.1
 
 - Lector de contenedores ORX con directorio validado y límites configurables.
@@ -49,21 +64,6 @@ No incluye todavía SIMD, paralelismo, grafo neuronal, tokenizer ni generación 
 - Publicada la primera línea base TERNARY5 con comparación frente a i8.
 
 La revisión sigue sin incluir un grafo neuronal completo, tokenizer, pesos entrenados ni generación de tokens.
-
-## ORION 0.0.1.6
-
-- Arena scratch de capacidad fija sobre un buffer proporcionado por el llamador.
-- Reservas alineadas, handles invalidados al reset y seguimiento de high-water mark.
-- Perfiles explícitos de presupuesto de memoria para escenarios de 2 GiB y 4 GiB.
-- Detección de CPU una vez por proceso y dispatch de suma residual AVX2 / NEON.
-- Fallback escalar disponible en todas las arquitecturas.
-- Intrinsics aislados en un módulo dedicado y documentados con sus precondiciones.
-- RMSNorm y SiLU×Up validan overflow antes de modificar la salida.
-- TERNARY5 matvec valida el flujo de códigos antes de escribir el resultado.
-- Pruebas de equivalencia SIMD, colas, alineación y errores transaccionales.
-- CI añade comprobación de compilación cruzada AArch64.
-
-La revisión no declara aceleración medida hasta registrar benchmarks en hardware identificado. El kernel TERNARY5 matvec permanece escalar; todavía no hay tokenizer, modelo entrenado ni generación de tokens.
 
 ## ORION 0.0.1.5
 
