@@ -114,11 +114,6 @@ fn run() -> Result<(), String> {
     println!("Tokenizer: byte-BPE v1");
     println!("Tokens: {}", tokenizer.vocab_size());
     println!("Merges: {}", tokenizer.merge_count());
-    println!(
-        "Bloques tokenizer/vocabulario: {}/{}",
-        manifest.tokenizer_block_index, manifest.vocabulary_block_index
-    );
-
     println!("Descriptores de tensor:");
     for index in 0..manifest.tensor_count as usize {
         let tensor = manifest
