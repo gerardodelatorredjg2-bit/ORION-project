@@ -1,18 +1,31 @@
 # Versionado ORION
 
-ORION usa una versión de proyecto de cuatro componentes después del primer hito:
+ORION mantiene una versión de proyecto independiente de las versiones de los crates Cargo y del contenedor ORX.
 
-- 0.0.1: primer hito público de investigación;
-- 0.0.1.1: primera revisión incremental de ese hito;
-- 0.0.1.2: segunda revisión incremental;
-- 0.0.2: siguiente hito menor del proyecto, cuando corresponda.
+## Hitos de desarrollo
 
-La cadena oficial del proyecto se guarda en el archivo VERSION. Los cambios incrementales de documentación, especificación o implementación podrán aumentar el cuarto componente.
+Durante la construcción del motor se usa el archivo VERSION con cuatro componentes:
+
+- 0.0.1: fundamentos del workspace, el formato y el runtime;
+- 0.0.1.1 a 0.0.1.9: revisiones incrementales del primer hito;
+- 0.0.2, 0.0.3 y 0.0.4: modelo ejecutable, calidad y endurecimiento;
+- después de cumplir los criterios de publicación, 0.1.0-beta.1.
+
+La cadena oficial de desarrollo se guarda en VERSION. Un número mayor no implica por sí solo un modelo inteligente, rendimiento demostrado ni estado de beta.
+
+## Publicación beta y estable
+
+Los artefactos publicados usarán versiones SemVer:
+
+- 0.1.0-beta.1, 0.1.0-beta.2, etc. para versiones beta públicas;
+- 0.1.0 para la primera edición estable después de resolver los problemas bloqueantes.
+
+La beta solo se publicará si cumple los criterios de ROADMAP.md: modelo conversacional funcional, evaluación reproducible, instalación sin red, métricas reales de memoria/velocidad y licencias verificadas.
 
 ## Cargo y SemVer
 
-Cargo usa versiones compatibles con Semantic Versioning de tres componentes (major.minor.patch). Por eso los crates Rust mantienen una versión Cargo válida, inicialmente 0.0.1, mientras que la versión global ORION sigue el esquema de cuatro componentes. No se debe escribir 0.0.1.1 como versión de paquete Cargo.
+Cargo usa versiones compatibles con Semantic Versioning de tres componentes. Por eso los crates Rust mantienen una versión Cargo válida, inicialmente 0.0.1, mientras que VERSION puede seguir el esquema de cuatro componentes durante el desarrollo. No se debe escribir 0.0.1.1 como versión de paquete Cargo.
 
-## Formato ORX
+## Formato ORX y modelo
 
-El contenedor tiene su propio número de versión. La versión del formato no debe confundirse con la versión del motor ni con la versión del modelo.
+El contenedor ORX tiene su propio número de versión. El manifiesto, el tokenizer y los pesos también tendrán sus identificadores/versiones propios. Ninguno debe confundirse con la versión del motor, de la aplicación o del modelo entrenado.
