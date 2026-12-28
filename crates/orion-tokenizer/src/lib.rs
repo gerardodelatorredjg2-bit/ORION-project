@@ -494,14 +494,17 @@ impl<'a> ByteBpeTokenizer<'a> {
             let Some(left) = scratch.nodes.get(candidate.left as usize).copied() else {
                 continue;
             };
-            let Some(right) = scratch.nodes.get(candidate.right as usize).copied() else {
+            let right_index = left.next;
+            if right_index == INVALID_NODE {
+                continue;
+            }
+            let Some(right) = scratch.nodes.get(right_index as usize).copied() else {
                 continue;
             };
             if left.generation != candidate.left_generation
                 || right.generation != candidate.right_generation
                 || left.token_id == INVALID_NODE
                 || right.token_id == INVALID_NODE
-                || left.next != candidate.right
                 || right.previous != candidate.left
             {
                 continue;
@@ -523,7 +526,7 @@ impl<'a> ByteBpeTokenizer<'a> {
                 left_node.generation = left_node.generation.wrapping_add(1);
             }
             {
-                let right_node = &mut scratch.nodes[candidate.right as usize];
+                let right_node = &mut scratch.nodes[right_index as usize];
                 right_node.token_id = INVALID_NODE;
                 right_node.generation = right_node.generation.wrapping_add(1);
             }
@@ -623,7 +626,6 @@ impl<'a> ByteBpeTokenizer<'a> {
         scratch.heap.push(Reverse(MergeCandidate {
             rank: rule.result_id - BASE_BYTE_COUNT,
             left: left_index,
-            right: right_index,
             left_generation: left.generation,
             right_generation: right.generation,
         }));
@@ -707,7 +709,6 @@ struct Node {
 struct MergeCandidate {
     rank: u32,
     left: u32,
-    right: u32,
     left_generation: u32,
     right_generation: u32,
 }
