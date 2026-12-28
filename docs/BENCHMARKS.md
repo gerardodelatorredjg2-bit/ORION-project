@@ -64,8 +64,8 @@ CI registra la arquitectura, el sistema y la versión de Rust antes de ejecutar 
 - CI run: 101 (GitHub Actions).
 - Commit: 328913d3ddb55e3ef84714bc5d919adb58a4dba9.
 - Compilador: rustc 1.101.0, LLVM 23.1.8.
-- Host: Linux x86_64, 4 vCPU virtualizados, KVM.
-- CPU reportada: Intel Xeon 6975P-C.
+- Host: Linux x86_64, 4 vCPU virtualizados, AMD-V / Microsoft Hypervisor.
+- CPU reportada: AMD EPYC 9V45 96-Core Processor (2 cores virtualizados expuestos, 4 hilos).
 - Vectores principales: 16 384 elementos; 500 iteraciones. Embedding lookup usa dimensión 256 y 500 consultas.
 
 | Operación | Rendimiento medido |
