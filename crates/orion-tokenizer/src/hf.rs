@@ -745,30 +745,39 @@ impl<'a> HfByteBpeTokenizer<'a> {
 
             let segment_start = pending_prefix_start.take().unwrap_or(matched.start());
             let piece = &normalized[matched.start()..matched.end()];
-            let trailing_prefix = if piece.chars().all(char::is_whitespace)
+            let trailing_split = if piece.chars().all(char::is_whitespace)
                 && !piece.contains('\n')
                 && !piece.contains('\r')
             {
                 matches.peek().and_then(|next| {
                     let next_piece = &normalized[next.start()..next.end()];
                     let first = next_piece.chars().next()?;
-                    // GPT-2/Qwen's optional prefix character belongs to a
-                    // following letter/punctuation piece, but not to a number.
-                    if first.is_whitespace() || first.is_numeric() {
+                    if first.is_whitespace() {
                         return None;
                     }
                     piece
                         .char_indices()
                         .next_back()
-                        .map(|(offset, _)| matched.start() + offset)
+                        .map(|(offset, _)| (matched.start() + offset, first.is_numeric()))
+                        .filter(|(offset, _)| *offset > matched.start())
                 })
             } else {
                 None
             };
 
-            let segment_end = if let Some(prefix_start) = trailing_prefix {
-                pending_prefix_start = Some(prefix_start);
-                prefix_start
+            // The original Qwen regex ends with \s+(?!\S)|\s+. When a whitespace
+            // run is followed by a number, the look-ahead splits its final character
+            // into a distinct segment (numbers have no optional leading-space arm).
+            // Before letters/punctuation, that same final character belongs to the
+            // next segment through the regex's optional prefix arm.
+            let mut detached_whitespace_start = None;
+            let segment_end = if let Some((split_start, followed_by_number)) = trailing_split {
+                if followed_by_number {
+                    detached_whitespace_start = Some(split_start);
+                } else {
+                    pending_prefix_start = Some(split_start);
+                }
+                split_start
             } else {
                 matched.end()
             };
@@ -776,6 +785,18 @@ impl<'a> HfByteBpeTokenizer<'a> {
             if segment_start < segment_end {
                 let count = self.encode_bpe_bytes(
                     &scratch.normalized[segment_start..segment_end],
+                    &mut scratch.nodes,
+                    &mut scratch.heap,
+                    output,
+                    written,
+                )?;
+                written = written
+                    .checked_add(count)
+                    .ok_or(HfTokenizerError::SizeOverflow)?;
+            }
+            if let Some(detached_start) = detached_whitespace_start {
+                let count = self.encode_bpe_bytes(
+                    &scratch.normalized[detached_start..matched.end()],
                     &mut scratch.nodes,
                     &mut scratch.heap,
                     output,
@@ -1201,6 +1222,34 @@ mod tests {
             .encode_into("  ", &mut scratch, &mut ids)
             .expect("encode trailing spaces");
         assert_eq!(&ids[..count], &[257]);
+    }
+
+    #[test]
+    fn keeps_the_final_space_separate_before_qwen_digit_segments() {
+        let mut vocab = byte_level_vocab();
+        vocab.push(Some(b"  ".to_vec()));
+        let data = HfBpeData {
+            vocab,
+            merges: vec![(u32::from(b' '), u32::from(b' '), 256)],
+            added_tokens: Vec::new(),
+            bos_token_id: None,
+            eos_token_id: None,
+            pad_token_id: None,
+        };
+        let (otk, otv) = data.serialize().expect("serialize");
+        let tokenizer = HfByteBpeTokenizer::parse(&otk, &otv).expect("parse");
+        let mut scratch = HfBpeScratch::new(32).expect("scratch");
+        let mut ids = [0_u32; 16];
+
+        let count = tokenizer
+            .encode_into(" 1", &mut scratch, &mut ids)
+            .expect("encode two spaces before a number");
+        assert_eq!(&ids[..count], &[u32::from(b' '), u32::from(b' '), u32::from(b'1')]);
+
+        let count = tokenizer
+            .encode_into("   1", &mut scratch, &mut ids)
+            .expect("encode three spaces before a number");
+        assert_eq!(&ids[..count], &[256, u32::from(b' '), u32::from(b'1')]);
     }
 
     #[test]
