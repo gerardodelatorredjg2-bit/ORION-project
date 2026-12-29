@@ -19,7 +19,7 @@ use crate::decoder_layer::{
 use crate::generation::AutoregressiveModel;
 use crate::kv_cache::{kv_cache_required_elements, KvCache, KvCacheError};
 use crate::linear::{
-    matrix_matvec_f32, validate_matrix_weights, LinearError, MatrixWeights,
+    matrix_matvec_f32_validated, validate_matrix_weights, LinearError, MatrixWeights,
 };
 use crate::ops::{
     embedding_lookup_f32, embedding_lookup_ternary5_f32, rms_norm_f32, MathError,
@@ -279,7 +279,7 @@ impl OrionDecoderSession<'_, '_, '_> {
         )?;
 
         // LM head tied: reutiliza la matriz de embeddings sin almacenar otra copia.
-        matrix_matvec_f32(
+        matrix_matvec_f32_validated(
             self.model.weights.token_embeddings,
             config.vocabulary_size,
             hidden_size,
