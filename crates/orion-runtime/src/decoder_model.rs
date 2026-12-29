@@ -479,7 +479,7 @@ mod tests {
         key: [f32; 2],
         value: [f32; 2],
         attention: [f32; HIDDEN],
-        scores: [f64; CONTEXT],
+        scores: Vec<f64>,
         gate: [f32; INTERMEDIATE],
         up: [f32; INTERMEDIATE],
     }
@@ -495,7 +495,7 @@ mod tests {
                 key: [0.0; 2],
                 value: [0.0; 2],
                 attention: [0.0; HIDDEN],
-                scores: [0.0; CONTEXT],
+                scores: vec![0.0; CONTEXT],
                 gate: [0.0; INTERMEDIATE],
                 up: [0.0; INTERMEDIATE],
             }
@@ -539,8 +539,6 @@ mod tests {
     }
 
     fn tiny_weights<'a>(
-        embeddings: &'a [f32; 16],
-        final_norm: &'a [f32; 4],
         attention_norm: &'a [f32; 4],
         square: &'a [f32; 16],
         kv: &'a [f32; 8],
@@ -557,7 +555,6 @@ mod tests {
             up_projection: ffn,
             down_projection: ffn,
         };
-        let _ = (embeddings, final_norm);
         [layer; LAYERS]
     }
 
@@ -601,7 +598,7 @@ mod tests {
         let square = [0.0_f32; 16];
         let kv = [0.0_f32; 8];
         let ffn = [0.0_f32; 16];
-        let layers = tiny_weights(&embeddings, &norm, &attention_norm, &square, &kv, &ffn);
+        let layers = tiny_weights(&attention_norm, &square, &kv, &ffn);
         let model = make_model(&embeddings, &norm, &layers);
         let elements = kv_cache_required_elements(LAYERS, CONTEXT, 1, 2).expect("KV elements");
         let mut keys = vec![0.0_f32; elements];
@@ -766,7 +763,7 @@ mod tests {
         let mut keys = vec![0.0_f32; elements];
         let mut values = vec![0.0_f32; elements];
         let mut scratch_buffers = TinyScratch::default();
-        scratch_buffers.scores = [0.0_f64; 2];
+        scratch_buffers.scores = vec![0.0_f64; 2];
         let scratch = scratch_buffers.as_scratch();
 
         assert_eq!(
