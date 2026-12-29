@@ -12,6 +12,7 @@
 
 use core::fmt;
 
+use crate::attention::RopeLayout;
 use crate::decoder_layer::{
     decoder_layer_forward_validated, DecoderLayerConfig, DecoderLayerError, DecoderLayerScratch,
     DecoderLayerWeights,
@@ -526,6 +527,7 @@ mod tests {
                 intermediate_size: INTERMEDIATE,
                 rms_epsilon: 1.0e-5,
                 rope_theta: 10_000.0,
+                rope_layout: RopeLayout::Interleaved,
             },
             vocabulary_size: VOCABULARY,
             max_context: CONTEXT,
@@ -543,6 +545,9 @@ mod tests {
             query_projection: MatrixWeights::F32(square),
             key_projection: MatrixWeights::F32(kv),
             value_projection: MatrixWeights::F32(kv),
+            query_bias: None,
+            key_bias: None,
+            value_bias: None,
             ffn_norm: attention_norm,
             attention_output: MatrixWeights::F32(square),
             gate_projection: MatrixWeights::F32(ffn),
