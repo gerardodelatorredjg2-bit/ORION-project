@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.29 — pruebas golden de tokenizer multilingüe**. CI compara el conversor y runtime OTK/OTV v2 con Hugging Face Tokenizers usando el tokenizer Qwen2.5-0.5B-Instruct fijado por revisión, sin descargar sus pesos. La prueba cubre español, inglés, CJK, emojis, espacios y tokens de control; el modelo neuronal aún no está integrado.
+> Estado: **0.0.1.30 — primitivas matemáticas Qwen2**. El decoder admite RoPE split-half además del formato intercalado de ORION v1, y biases opcionales Q/K/V. El loader ORX v1 sigue sin cambios; aún no puede cargar pesos Qwen. Las pruebas golden del tokenizer Qwen pasan en CI, pero la integración del decoder y BF16 sigue pendiente.
 
 ## Objetivo
 
