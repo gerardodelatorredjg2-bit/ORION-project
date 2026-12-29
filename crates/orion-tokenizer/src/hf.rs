@@ -736,21 +736,55 @@ impl<'a> HfByteBpeTokenizer<'a> {
 
         let mut previous_end = 0_usize;
         let mut written = output_offset;
-        for matched in self.pretokenizer.find_iter(normalized) {
+        let mut pending_prefix_start = None;
+        let mut matches = self.pretokenizer.find_iter(normalized).peekable();
+        while let Some(matched) = matches.next() {
             if matched.start() != previous_end {
                 return Err(HfTokenizerError::PretokenizerGap);
             }
-            let piece_bytes = &scratch.normalized[matched.start()..matched.end()];
-            let count = self.encode_bpe_bytes(
-                piece_bytes,
-                &mut scratch.nodes,
-                &mut scratch.heap,
-                output,
-                written,
-            )?;
-            written = written
-                .checked_add(count)
-                .ok_or(HfTokenizerError::SizeOverflow)?;
+
+            let segment_start = pending_prefix_start.take().unwrap_or(matched.start());
+            let piece = &normalized[matched.start()..matched.end()];
+            let trailing_prefix = if piece.chars().all(char::is_whitespace)
+                && !piece.contains('\n')
+                && !piece.contains('\r')
+            {
+                matches.peek().and_then(|next| {
+                    let next_piece = &normalized[next.start()..next.end()];
+                    let first = next_piece.chars().next()?;
+                    // GPT-2/Qwen's optional prefix character belongs to a
+                    // following letter/punctuation piece, but not to a number.
+                    if first.is_whitespace() || first.is_numeric() {
+                        return None;
+                    }
+                    piece
+                        .char_indices()
+                        .next_back()
+                        .map(|(offset, _)| matched.start() + offset)
+                })
+            } else {
+                None
+            };
+
+            let segment_end = if let Some(prefix_start) = trailing_prefix {
+                pending_prefix_start = Some(prefix_start);
+                prefix_start
+            } else {
+                matched.end()
+            };
+
+            if segment_start < segment_end {
+                let count = self.encode_bpe_bytes(
+                    normalized[segment_start..segment_end].as_bytes(),
+                    &mut scratch.nodes,
+                    &mut scratch.heap,
+                    output,
+                    written,
+                )?;
+                written = written
+                    .checked_add(count)
+                    .ok_or(HfTokenizerError::SizeOverflow)?;
+            }
             previous_end = matched.end();
         }
         if previous_end != normalized.len() {
