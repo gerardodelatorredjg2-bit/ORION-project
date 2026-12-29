@@ -454,6 +454,22 @@ La CLI solo genera los dos bloques de tokenizer. Los IDs BOS/EOS/PAD y el tamañ
 
 Esta prueba valida el perfil para la revisión fijada, no todos los tokenizers. El decoder Qwen aún requiere soporte de biases Q/K/V y RoPE split-half; el modelo y sus pesos no se importan en este hito.
 
+## 0.0.1.30 — Primitivas de decoder para Qwen2
+
+- [x] Añadir `RopeLayout::SplitHalf` manteniendo el layout Interleaved por defecto.
+- [x] Mantener `rope_apply_in_place` con su semántica histórica y añadir API explícita para el layout.
+- [x] Añadir bias opcional para proyecciones Q/K/V después del matvec y antes de RoPE.
+- [x] Validar formas y valores finitos de los bias al crear el modelo y en la ruta pública de capa.
+- [x] Mantener ORION_DECODER_V1 sin cambios de semántica: intercalado y sin bias.
+- [x] Añadir tests de RoPE split-half, QKV bias y rechazo de formas incorrectas.
+- [x] Documentar el plan Qwen2.5-0.5B, el mapping que falta y el presupuesto de memoria.
+- [ ] Definir ODC/ORMF versionado para seleccionar layout RoPE y sesgos sin reinterpretar V1.
+- [ ] Añadir BF16 nativo en ORX y matvec para conservar los pesos del checkpoint a 16 bits.
+- [ ] Inspeccionar y fijar el tensor map real de Safetensors Qwen, incluidos tensores de bias y embeddings atados.
+- [ ] Implementar el importador Qwen por streaming y validar logits contra la referencia.
+
+Las nuevas primitivas no convierten todavía el checkpoint Qwen en un artefacto ORX ejecutable. El loader actual sigue siendo exclusivo de `ORION_DECODER_V1`.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
