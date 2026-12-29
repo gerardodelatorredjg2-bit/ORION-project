@@ -26,6 +26,10 @@ La beta solo se publicará si cumple los criterios de ROADMAP.md: modelo convers
 
 Cargo usa versiones compatibles con Semantic Versioning de tres componentes. Por eso los crates Rust mantienen una versión Cargo válida, inicialmente 0.0.1, mientras que VERSION puede seguir el esquema de cuatro componentes durante el desarrollo. No se debe escribir 0.0.1.1 como versión de paquete Cargo.
 
+## Formatos de tokenizer
+
+Los bloques TOKENIZER/TOKEN_VOCAB conservan su propia versión OTK/OTV, independiente de la versión ORION. OTK/OTV v1 es el byte-BPE nativo; v2 es el perfil externo ByteLevel BPE definido en `specifications/ORION-TOKENIZER-2.md`. El loader detecta ambas versiones y mantiene APIs de scratch diferenciadas mediante `TokenizerScratch`.
+
 ## Formato ORX y modelo
 
 El contenedor ORX tiene su propio número de versión. El manifiesto, el tokenizer y los pesos también tendrán sus identificadores/versiones propios. Ninguno debe confundirse con la versión del motor, de la aplicación o del modelo entrenado.
