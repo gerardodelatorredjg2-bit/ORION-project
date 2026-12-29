@@ -182,7 +182,9 @@ impl SafeTensorIndex {
         tensor_name: &str,
         destination: &mut W,
     ) -> Result<u64, ImportError> {
-        let tensor = self.tensor(tensor_name).ok_or(ImportError::TensorNotFound)?;
+        let tensor = self
+            .tensor(tensor_name)
+            .ok_or(ImportError::TensorNotFound)?;
         let actual_size = source.seek(SeekFrom::End(0))?;
         if actual_size != self.file_size {
             return Err(ImportError::SourceFileChanged);
@@ -270,10 +272,11 @@ pub fn inspect_safetensors<R: Read + Seek>(
         if tensor.shape.len() > limits.max_rank {
             return Err(ImportError::RankTooLarge);
         }
-        let bits_per_element =
-            dtype_bits(&tensor.dtype).ok_or(ImportError::UnsupportedDType)?;
+        let bits_per_element = dtype_bits(&tensor.dtype).ok_or(ImportError::UnsupportedDType)?;
         let element_count = tensor.shape.iter().try_fold(1_u64, |product, dimension| {
-            product.checked_mul(*dimension).ok_or(ImportError::SizeOverflow)
+            product
+                .checked_mul(*dimension)
+                .ok_or(ImportError::SizeOverflow)
         })?;
         let total_bits = element_count
             .checked_mul(bits_per_element)
@@ -384,7 +387,10 @@ mod tests {
         assert_eq!(index.tensors[0].file_offset, index.payload_offset);
         assert_eq!(index.tensors[0].byte_length, 16);
         assert_eq!(index.tensors[1].name, "bias");
-        assert_eq!(index.metadata.get("format").map(String::as_str), Some("ORION-test"));
+        assert_eq!(
+            index.metadata.get("format").map(String::as_str),
+            Some("ORION-test")
+        );
         assert_eq!(index.total_tensor_bytes(), 20);
 
         let mut copied = Vec::new();
@@ -404,7 +410,8 @@ mod tests {
         }"#;
         let bytes = make_file(header, &payload);
         let mut source = Cursor::new(bytes);
-        let index = inspect_safetensors(&mut source, ImportLimits::default()).expect("valid dtypes");
+        let index =
+            inspect_safetensors(&mut source, ImportLimits::default()).expect("valid dtypes");
         assert_eq!(index.tensors[0].name, "packed");
         assert_eq!(index.tensors[0].element_count, 2);
         assert_eq!(index.tensors[1].name, "scalar");
@@ -441,10 +448,19 @@ mod tests {
             let result = inspect_safetensors(&mut source, ImportLimits::default());
             assert!(matches!(
                 (result, expected),
-                (Err(ImportError::TensorByteLengthMismatch), ImportError::TensorByteLengthMismatch)
-                    | (Err(ImportError::InvalidTensorOffsets), ImportError::InvalidTensorOffsets)
-                    | (Err(ImportError::UnsupportedDType), ImportError::UnsupportedDType)
-                    | (Err(ImportError::PayloadLengthMismatch), ImportError::PayloadLengthMismatch)
+                (
+                    Err(ImportError::TensorByteLengthMismatch),
+                    ImportError::TensorByteLengthMismatch
+                ) | (
+                    Err(ImportError::InvalidTensorOffsets),
+                    ImportError::InvalidTensorOffsets
+                ) | (
+                    Err(ImportError::UnsupportedDType),
+                    ImportError::UnsupportedDType
+                ) | (
+                    Err(ImportError::PayloadLengthMismatch),
+                    ImportError::PayloadLengthMismatch
+                )
             ));
         }
 
@@ -515,7 +531,8 @@ mod tests {
 
     #[test]
     fn rejects_shape_overflow_and_header_limits() {
-        let overflow = r#"{"x":{"dtype":"F64","shape":[18446744073709551615,2],"data_offsets":[0,0]}}"#;
+        let overflow =
+            r#"{"x":{"dtype":"F64","shape":[18446744073709551615,2],"data_offsets":[0,0]}}"#;
         let mut source = Cursor::new(make_file(overflow, &[]));
         assert!(matches!(
             inspect_safetensors(&mut source, ImportLimits::default()),
@@ -534,5 +551,4 @@ mod tests {
             Err(ImportError::HeaderTooLarge)
         ));
     }
-
 }
