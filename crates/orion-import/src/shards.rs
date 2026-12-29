@@ -482,11 +482,26 @@ mod tests {
                 | Err(ShardImportError::Index(ShardIndexError::MissingIndexedTensor))
         ));
 
-        let wrong = make_index(&[("actual", "model-00002-of-00002.safetensors")], None);
+        let other_file = "model-00002-of-00002.safetensors";
+        let other_shard = safetensors_file(&[("other", &[3, 4][..])]);
+        let wrong = make_index(&[("actual", other_file), ("other", other_file)], None);
         assert!(matches!(
-            inspect_fixture(&wrong, &[(file, shard.clone())], ImportLimits::default()),
-            Err(ShardImportError::Index(ShardIndexError::MissingShard))
-                | Err(ShardImportError::Index(ShardIndexError::TensorShardMismatch))
+            inspect_fixture(
+                &wrong,
+                &[(file, shard.clone()), (other_file, other_shard)],
+                ImportLimits::default()
+            ),
+            Err(ShardImportError::Index(ShardIndexError::TensorShardMismatch))
+        ));
+
+        let missing_index_entry = make_index(&[("actual", file), ("absent", file)], None);
+        assert!(matches!(
+            inspect_fixture(
+                &missing_index_entry,
+                &[(file, shard.clone())],
+                ImportLimits::default()
+            ),
+            Err(ShardImportError::Index(ShardIndexError::MissingIndexedTensor))
         ));
 
         let no_file = make_index(&[("actual", file)], None);
