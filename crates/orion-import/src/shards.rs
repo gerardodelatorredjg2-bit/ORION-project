@@ -736,7 +736,7 @@ mod tests {
 
         let other_file = "model-00002-of-00002.safetensors";
         let other_shard = safetensors_file(&[("other", &[3, 4][..])]);
-        let wrong = make_index(&[("actual", other_file), ("other", other_file)], None);
+        let wrong = make_index(&[("actual", other_file), ("other", file)], None);
         assert!(matches!(
             inspect_fixture(
                 &wrong,
