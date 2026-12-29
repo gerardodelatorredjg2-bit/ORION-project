@@ -214,6 +214,23 @@ La caché es una primitiva de almacenamiento; todavía no hay decoder completo n
 
 La función decoder_layer_forward ejecuta una capa y un token; no carga pesos ni constituye por sí sola un modelo completo. El objetivo 0.0.2 sigue pendiente hasta tener el recorrido completo, un checkpoint y generación offline reproducible.
 
+## 0.0.1.14 — Pila decoder y sesión autoregresiva
+
+- [x] Añadir OrionDecoder como wrapper de toda la pila ORION Decoder Baseline v1.
+- [x] Validar dimensiones, formas row-major y finitud de embeddings, normas y pesos de todas las capas al crear el modelo.
+- [x] Conectar embedding lookup, recorrido secuencial de todas las capas, RMSNorm final y cabeza LM con embeddings compartidos.
+- [x] Añadir OrionDecoderSession como implementación de AutoregressiveModel con prefill y avance token a token.
+- [x] Mantener KV cache de capacidad fija y scratch F32/F64 en buffers externos del llamador, sin crecimiento en inferencia.
+- [x] Rechazar prompts vacíos, IDs inválidos, contexto excedido y scratch insuficiente.
+- [x] Restablecer el estado de la sesión si falla un forward después de modificar la KV cache.
+- [x] Probar una pila sintética de dos capas y su integración con generate_into.
+- [ ] Añadir carga de tensores ORX por bloques con checksums y presupuesto global de memoria.
+- [ ] Conectar OTK/OTV, tokens de control y protocolo de conversación.
+- [ ] Crear fixture ORX determinista de extremo a extremo y pruebas golden.
+- [ ] Entrenar y publicar un checkpoint ORION útil con datos y licencias verificables.
+
+Esta revisión completa el recorrido de inferencia de la arquitectura de referencia cuando el llamador ya dispone de pesos F32 válidos. No carga pesos desde ORX, no incluye un tokenizer integrado ni un checkpoint entrenado; los tests sintéticos prueban integración funcional, no inteligencia ni calidad conversacional. El objetivo 0.0.2 sigue pendiente.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
