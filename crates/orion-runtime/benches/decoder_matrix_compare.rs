@@ -194,8 +194,7 @@ fn quantize_rows(values: &[f32], rows: usize, columns: usize) -> PackedMatrix {
     let encoded_length =
         ternary5_encoded_len(ternary.len()).expect("bounded benchmark tensor length");
     let mut bytes = vec![0_u8; encoded_length];
-    encode_ternary5(&ternary, &mut bytes)
-        .expect("ternary quantizer only emits valid values");
+    encode_ternary5(&ternary, &mut bytes).expect("ternary quantizer only emits valid values");
 
     PackedMatrix { bytes, scales }
 }
@@ -396,10 +395,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mean_absolute_logit_error = absolute_error_sum / VOCABULARY as f64;
     let tokens_per_run = PROMPT_LEN * ITERATIONS;
-    let float_tokens_per_second =
-        tokens_per_run as f64 / float_elapsed.as_secs_f64();
-    let packed_tokens_per_second =
-        tokens_per_run as f64 / packed_elapsed.as_secs_f64();
+    let float_tokens_per_second = tokens_per_run as f64 / float_elapsed.as_secs_f64();
+    let packed_tokens_per_second = tokens_per_run as f64 / packed_elapsed.as_secs_f64();
     let packed_over_float = packed_tokens_per_second / float_tokens_per_second;
     let float_bytes = float_storage_bytes(&float_storage);
     let packed_bytes = packed_storage_bytes(&packed_storage);
