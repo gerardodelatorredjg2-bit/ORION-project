@@ -63,6 +63,49 @@ pub fn ternary5_matvec_f32(
         decode_ternary5_group(packed_code)?;
     }
 
+    ternary5_matvec_f32_validated(
+        packed_weights,
+        rows,
+        columns,
+        activations,
+        scales,
+        output,
+    )
+}
+
+/// Variante rápida para matrices ya validadas al construir/cargar el modelo.
+///
+/// La validez de todos los códigos TERNARY5 y del padding final debe haberse
+/// comprobado previamente con validate_matrix_weights. Esta función evita
+/// volver a recorrer todo el tensor antes de cada token.
+pub(crate) fn ternary5_matvec_f32_validated(
+    packed_weights: &[u8],
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    scales: &[f32],
+    output: &mut [f32],
+) -> Result<(), Ternary5Error> {
+    if rows == 0 || columns == 0 {
+        return Err(Ternary5Error::InvalidLength);
+    }
+    if activations.len() != columns || scales.len() != rows || output.len() != rows {
+        return Err(Ternary5Error::InvalidLength);
+    }
+    let total_weights = rows
+        .checked_mul(columns)
+        .ok_or(Ternary5Error::InvalidLength)?;
+    if packed_weights.len()
+        != ternary5_encoded_len(total_weights).ok_or(Ternary5Error::InvalidLength)?
+    {
+        return Err(Ternary5Error::InvalidLength);
+    }
+    if activations.iter().any(|value| !value.is_finite())
+        || scales.iter().any(|value| !value.is_finite())
+    {
+        return Err(Ternary5Error::InvalidValue);
+    }
+
     for (row_index, output_value) in output.iter_mut().enumerate() {
         let row_start = row_index
             .checked_mul(columns)
@@ -103,7 +146,11 @@ pub fn ternary5_matvec_f32(
             }
         }
 
-        *output_value = sum * scales[row_index];
+        let scaled = sum * scales[row_index];
+        if !scaled.is_finite() {
+            return Err(Ternary5Error::InvalidValue);
+        }
+        *output_value = scaled;
     }
 
     Ok(())
