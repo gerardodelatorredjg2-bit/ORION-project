@@ -364,11 +364,8 @@ fn validate_config(
     if !all_finite(weights.final_norm) {
         return Err(DecoderModelError::NonFiniteWeights);
     }
-    validate_matrix_weights(weights.token_embeddings, config.vocabulary_size, hidden)?;
+    validate_model_matrix(weights.token_embeddings, config.vocabulary_size, hidden)?;
 
-    let kv_projection_len = kv_width
-        .checked_mul(hidden)
-        .ok_or(DecoderModelError::InvalidConfiguration)?;
     for layer_weights in weights.layers {
         if layer_weights.attention_norm.len() != hidden || layer_weights.ffn_norm.len() != hidden {
             return Err(DecoderModelError::BufferLengthMismatch);
@@ -376,17 +373,17 @@ fn validate_config(
         if !all_finite(layer_weights.attention_norm) || !all_finite(layer_weights.ffn_norm) {
             return Err(DecoderModelError::NonFiniteWeights);
         }
-        validate_matrix_weights(layer_weights.query_projection, hidden, hidden)?;
-        validate_matrix_weights(layer_weights.key_projection, kv_projection_len, hidden)?;
-        validate_matrix_weights(layer_weights.value_projection, kv_projection_len, hidden)?;
-        validate_matrix_weights(layer_weights.attention_output, hidden, hidden)?;
-        validate_matrix_weights(
+        validate_model_matrix(layer_weights.query_projection, hidden, hidden)?;
+        validate_model_matrix(layer_weights.key_projection, kv_width, hidden)?;
+        validate_model_matrix(layer_weights.value_projection, kv_width, hidden)?;
+        validate_model_matrix(layer_weights.attention_output, hidden, hidden)?;
+        validate_model_matrix(
             layer_weights.gate_projection,
             layer.intermediate_size,
             hidden,
         )?;
-        validate_matrix_weights(layer_weights.up_projection, layer.intermediate_size, hidden)?;
-        validate_matrix_weights(
+        validate_model_matrix(layer_weights.up_projection, layer.intermediate_size, hidden)?;
+        validate_model_matrix(
             layer_weights.down_projection,
             hidden,
             layer.intermediate_size,
@@ -402,6 +399,18 @@ fn validate_config(
     )?;
 
     Ok(())
+}
+
+fn validate_model_matrix(
+    weights: MatrixWeights<'_>,
+    rows: usize,
+    columns: usize,
+) -> Result<(), DecoderModelError> {
+    validate_matrix_weights(weights, rows, columns).map_err(|error| match error {
+        LinearError::InvalidLength => DecoderModelError::BufferLengthMismatch,
+        LinearError::NonFiniteInput => DecoderModelError::NonFiniteWeights,
+        other => DecoderModelError::Linear(other),
+    })
 }
 
 fn validate_scratch(
