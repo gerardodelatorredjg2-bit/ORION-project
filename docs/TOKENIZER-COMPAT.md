@@ -47,6 +47,24 @@ La normalización NFC y ByteLevel pretokenization se ejecutan offline-local dura
 
 El regex original contiene una anticipación negativa para separar ciertos límites de whitespace. Rust regex no implementa look-around; el runtime compila un patrón equivalente para segmentos no whitespace y reproduce ese límite mediante una separación explícita del último carácter whitespace cuando lo sigue un carácter no whitespace. Hay pruebas que diferencian espacios al final de la entrada de espacios previos a texto.
 
+## CLI offline
+
+El workspace incluye `orion-tokenizer-import`. Ejemplo:
+
+```bash
+cargo run -p orion-tools --bin orion-tokenizer-import -- \
+  --input tokenizer.json \
+  --vocab-size 151936 \
+  --eos-id 151645 \
+  --pad-id 151643 \
+  --out-otk tokenizer.otk \
+  --out-otv token_vocab.otv
+```
+
+Los valores son ilustrativos: `--vocab-size`, BOS/EOS/PAD deben copiarse de la configuración real del modelo. La herramienta no consulta el Hub y no inventa IDs. Rechaza archivos de entrada mayores de 64 MiB y no sobrescribe ninguna de las salidas. Los dos ficheros generados contienen los bloques listos para incorporarse como TOKENIZER y TOKEN_VOCAB en un empaquetado ORX; no constituyen por sí solos un modelo ORX completo.
+
+`orion-inspect` puede inspeccionar ahora manifests que referencien OTK/OTV v1 o v2.
+
 ## Tests y límites pendientes
 
 Hay pruebas de serialización/parsing OTK/OTV v2, BPE merges, NFC, byte-level mappings, AddedTokens, IDs reservados, whitespace y carga del ORX completo usando v2.
