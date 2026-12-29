@@ -571,8 +571,7 @@ mod tests {
 
         assert!(hidden.iter().all(|value| value.is_finite()));
         assert_eq!(cache.context_len(), 1);
-        drop(cache);
-        let expected_value = 1.0_f32 / (1.0_f32 + 1.0e-5).sqrt() + 2.0;
+         let expected_value = 1.0_f32 / (1.0_f32 + 1.0e-5).sqrt() + 2.0;
         assert!((values[0] - expected_value).abs() < 1.0e-4);
     }
 
