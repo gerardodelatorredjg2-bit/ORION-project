@@ -1,13 +1,14 @@
 //! Primitivas y kernels de ejecución del runtime ORION.
 //!
 //! El runtime consume contenedores ORX, aplica presupuestos de memoria y
-//! ejecuta primitivas y un bloque decoder autoregresivo de referencia. Todavía
-//! no incluye un modelo completo, vocabulario entrenado ni pesos conversacionales.
+//! ejecuta una pila decoder autoregresiva de referencia. Todavía no incluye
+//! un checkpoint ORION entrenado ni pesos conversacionales.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
 pub mod attention;
 pub mod decoder_layer;
+pub mod decoder_model;
 pub mod generation;
 pub mod kernels;
 pub mod kv_cache;

@@ -1,5 +1,18 @@
 # Changelog
 
+## ORION 0.0.1.14
+
+- Añade OrionDecoder, wrapper que valida y mantiene embeddings, normas y pesos F32 de toda la pila.
+- Conecta embedding lookup, todas las capas decoder, RMSNorm final y cabeza LM tied con la matriz de embeddings.
+- Añade OrionDecoderSession como implementación de AutoregressiveModel con prefill y advance.
+- Mantiene la KV cache por capas en buffers externos fijos; el scratch se valida antes de ejecutar.
+- Valida dimensiones, formas exactas, pesos no finitos, IDs, prompt vacío, capacidad de contexto y logits.
+- Si una operación falla tras iniciar un forward, reinicia la sesión para evitar conservar un estado KV ambiguo.
+- Añade pruebas de una pila sintética de dos capas, avance incremental, reset e integración con generate_into.
+
+La pila ya puede ejecutar una arquitectura completa de referencia con pesos suministrados por el llamador, pero todavía no carga modelos ORX, integra tokenizer/chat ni dispone de pesos entrenados. Las pruebas no representan calidad conversacional ni inferencia de un checkpoint real.
+
+
 Los cambios del proyecto se documentan aquí. La versión del contenedor ORX, la versión del proyecto ORION y las versiones Cargo de cada crate son independientes.
 
 ## ORION 0.0.1.13
