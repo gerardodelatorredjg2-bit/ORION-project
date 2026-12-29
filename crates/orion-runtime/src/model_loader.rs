@@ -459,25 +459,60 @@ fn build_loaded_weights<'a>(
         let attention_norm = f32_from_storage(base, ranges, float_storage)?;
         let ffn_norm = f32_from_storage(base + 5, ranges, float_storage)?;
         let query_projection = matrix_from_storage(
-            base + 1, base + 9, ranges, float_storage, packed_storage, manifest,
+            base + 1,
+            base + 9,
+            ranges,
+            float_storage,
+            packed_storage,
+            manifest,
         )?;
         let key_projection = matrix_from_storage(
-            base + 2, base + 10, ranges, float_storage, packed_storage, manifest,
+            base + 2,
+            base + 10,
+            ranges,
+            float_storage,
+            packed_storage,
+            manifest,
         )?;
         let value_projection = matrix_from_storage(
-            base + 3, base + 11, ranges, float_storage, packed_storage, manifest,
+            base + 3,
+            base + 11,
+            ranges,
+            float_storage,
+            packed_storage,
+            manifest,
         )?;
         let attention_output = matrix_from_storage(
-            base + 4, base + 12, ranges, float_storage, packed_storage, manifest,
+            base + 4,
+            base + 12,
+            ranges,
+            float_storage,
+            packed_storage,
+            manifest,
         )?;
         let gate_projection = matrix_from_storage(
-            base + 6, base + 13, ranges, float_storage, packed_storage, manifest,
+            base + 6,
+            base + 13,
+            ranges,
+            float_storage,
+            packed_storage,
+            manifest,
         )?;
         let up_projection = matrix_from_storage(
-            base + 7, base + 14, ranges, float_storage, packed_storage, manifest,
+            base + 7,
+            base + 14,
+            ranges,
+            float_storage,
+            packed_storage,
+            manifest,
         )?;
         let down_projection = matrix_from_storage(
-            base + 8, base + 15, ranges, float_storage, packed_storage, manifest,
+            base + 8,
+            base + 15,
+            ranges,
+            float_storage,
+            packed_storage,
+            manifest,
         )?;
         layers.push(DecoderLayerWeights {
             attention_norm,
@@ -551,12 +586,17 @@ fn f32_from_storage<'a>(
     ranges: &[TensorStorageRange],
     float_storage: &'a [f32],
 ) -> Result<&'a [f32], ModelLoadError> {
-    let range = ranges.iter().find(|range| range.tensor_id == tensor_id)
+    let range = ranges
+        .iter()
+        .find(|range| range.tensor_id == tensor_id)
         .ok_or(ModelLoadError::MissingTensor)?;
     if range.kind != StorageKind::F32 {
         return Err(ModelLoadError::UnsupportedTensorEncoding);
     }
-    let end = range.offset.checked_add(range.length).ok_or(ModelLoadError::SizeOverflow)?;
+    let end = range
+        .offset
+        .checked_add(range.length)
+        .ok_or(ModelLoadError::SizeOverflow)?;
     float_storage
         .get(range.offset..end)
         .ok_or(ModelLoadError::WeightBufferLengthMismatch)
@@ -586,18 +626,49 @@ fn validate_decoder_tensor_map(
         u32::try_from(config.vocabulary_size).map_err(|_| ModelLoadError::SizeOverflow)?;
 
     let mut expected_count = 2_u32
-        .checked_add(manifest.layer_count.checked_mul(9).ok_or(ModelLoadError::SizeOverflow)?)
+        .checked_add(
+            manifest
+                .layer_count
+                .checked_mul(9)
+                .ok_or(ModelLoadError::SizeOverflow)?,
+        )
         .ok_or(ModelLoadError::SizeOverflow)?;
     let mut parameter_sum = 0_u64;
     let mut max_block = 0_u64;
-    validate_norm_tensor(manifest, directory, 2, [hidden, 0, 0, 0], &mut parameter_sum)?;
-    validate_matrix_tensor(manifest, directory, 1, [vocabulary, hidden, 0, 0], 2, 3,
-        &mut expected_count, &mut parameter_sum, &mut max_block)?;
+    validate_norm_tensor(
+        manifest,
+        directory,
+        2,
+        [hidden, 0, 0, 0],
+        &mut parameter_sum,
+    )?;
+    validate_matrix_tensor(
+        manifest,
+        directory,
+        1,
+        [vocabulary, hidden, 0, 0],
+        2,
+        3,
+        &mut expected_count,
+        &mut parameter_sum,
+        &mut max_block,
+    )?;
 
     for layer_index in 0..manifest.layer_count {
-        let base = 16_u32.checked_add(layer_index.checked_mul(16).ok_or(ModelLoadError::SizeOverflow)?)
+        let base = 16_u32
+            .checked_add(
+                layer_index
+                    .checked_mul(16)
+                    .ok_or(ModelLoadError::SizeOverflow)?,
+            )
             .ok_or(ModelLoadError::SizeOverflow)?;
-        validate_norm_tensor(manifest, directory, base, [hidden, 0, 0, 0], &mut parameter_sum)?;
+        validate_norm_tensor(
+            manifest,
+            directory,
+            base,
+            [hidden, 0, 0, 0],
+            &mut parameter_sum,
+        )?;
         validate_norm_tensor(manifest, directory, base + 5, [hidden, 0, 0, 0], &mut parameter_sum)?;
         for (offset, dimensions, scale_offset) in [
             (1, [hidden, hidden, 0, 0], 9),
@@ -608,8 +679,17 @@ fn validate_decoder_tensor_map(
             (7, [intermediate, hidden, 0, 0], 14),
             (8, [hidden, intermediate, 0, 0], 15),
         ] {
-            validate_matrix_tensor(manifest, directory, base + offset, dimensions, 2,
-                base + scale_offset, &mut expected_count, &mut parameter_sum, &mut max_block)?;
+            validate_matrix_tensor(
+                manifest,
+                directory,
+                base + offset,
+                dimensions,
+                2,
+                base + scale_offset,
+                &mut expected_count,
+                &mut parameter_sum,
+                &mut max_block,
+            )?;
         }
     }
 
@@ -624,7 +704,8 @@ fn validate_decoder_tensor_map(
         if !is_expected_tensor_id(tensor.tensor_id, manifest)? {
             return Err(ModelLoadError::MissingTensor);
         }
-        expected_parameter_count = expected_parameter_count.checked_add(tensor.element_count)
+        expected_parameter_count = expected_parameter_count
+            .checked_add(tensor.element_count)
             .ok_or(ModelLoadError::SizeOverflow)?;
     }
     if parameter_sum != expected_parameter_count || parameter_sum != manifest.parameter_count {
@@ -642,7 +723,9 @@ fn is_expected_tensor_id(
         return Ok(true);
     }
     if tensor_id == 3 {
-        return Ok(manifest.find_tensor(1).is_some_and(|tensor| tensor.dtype == TensorDType::Ternary));
+        return Ok(manifest
+            .find_tensor(1)
+            .is_some_and(|tensor| tensor.dtype == TensorDType::Ternary));
     }
     if tensor_id < 16 {
         return Ok(false);
@@ -658,8 +741,15 @@ fn is_expected_tensor_id(
     }
     if (9..=15).contains(&offset) {
         let matrix_offset = offset - 8;
-        let matrix_id = base + if matrix_offset >= 5 { matrix_offset + 1 } else { matrix_offset };
-        let matrix = manifest.find_tensor(matrix_id).ok_or(ModelLoadError::MissingTensor)?;
+        let matrix_id = base
+            + if matrix_offset >= 5 {
+                matrix_offset + 1
+            } else {
+                matrix_offset
+            };
+        let matrix = manifest
+            .find_tensor(matrix_id)
+            .ok_or(ModelLoadError::MissingTensor)?;
         return Ok(matrix.dtype == TensorDType::Ternary);
     }
     Ok(false)
@@ -672,9 +762,13 @@ fn validate_norm_tensor(
     dimensions: [u32; 4],
     parameter_sum: &mut u64,
 ) -> Result<(), ModelLoadError> {
-    let tensor = manifest.find_tensor(tensor_id).ok_or(ModelLoadError::MissingTensor)?;
-    if tensor.dtype != TensorDType::F32 || tensor.quantization != 0
-        || tensor.rank != 1 || tensor.dimensions != dimensions
+    let tensor = manifest
+        .find_tensor(tensor_id)
+        .ok_or(ModelLoadError::MissingTensor)?;
+    if tensor.dtype != TensorDType::F32
+        || tensor.quantization != 0
+        || tensor.rank != 1
+        || tensor.dimensions != dimensions
         || tensor.scale_tensor_id != NO_SCALE_TENSOR
     {
         return Err(ModelLoadError::TensorShapeMismatch);
@@ -700,7 +794,9 @@ fn validate_matrix_tensor(
     parameter_sum: &mut u64,
     max_block: &mut u64,
 ) -> Result<(), ModelLoadError> {
-    let tensor = manifest.find_tensor(tensor_id).ok_or(ModelLoadError::MissingTensor)?;
+    let tensor = manifest
+        .find_tensor(tensor_id)
+        .ok_or(ModelLoadError::MissingTensor)?;
     if tensor.rank != rank || tensor.dimensions != dimensions {
         return Err(ModelLoadError::TensorShapeMismatch);
     }
@@ -715,10 +811,21 @@ fn validate_matrix_tensor(
             if tensor.quantization != 1 || tensor.scale_tensor_id != scale_tensor_id {
                 return Err(ModelLoadError::UnsupportedTensorEncoding);
             }
-            validate_norm_tensor(manifest, directory, scale_tensor_id,
-                [u32::try_from(rows).map_err(|_| ModelLoadError::SizeOverflow)?, 0, 0, 0],
-                parameter_sum)?;
-            *expected_count = expected_count.checked_add(1).ok_or(ModelLoadError::SizeOverflow)?;
+            validate_norm_tensor(
+                manifest,
+                directory,
+                scale_tensor_id,
+                [
+                    u32::try_from(rows).map_err(|_| ModelLoadError::SizeOverflow)?,
+                    0,
+                    0,
+                    0,
+                ],
+                parameter_sum,
+            )?;
+            *expected_count = expected_count
+                .checked_add(1)
+                .ok_or(ModelLoadError::SizeOverflow)?;
         }
         _ => return Err(ModelLoadError::UnsupportedTensorEncoding),
     }
