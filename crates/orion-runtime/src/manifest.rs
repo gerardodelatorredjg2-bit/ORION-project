@@ -286,8 +286,7 @@ pub fn serialize_manifest(
         record[10] = tensor.rank;
         for (dimension_index, dimension) in tensor.dimensions.iter().enumerate() {
             let dimension_start = 12 + dimension_index * 4;
-            record[dimension_start..dimension_start + 4]
-                .copy_from_slice(&dimension.to_le_bytes());
+            record[dimension_start..dimension_start + 4].copy_from_slice(&dimension.to_le_bytes());
         }
         record[28..36].copy_from_slice(&tensor.element_count.to_le_bytes());
         record[36..40].copy_from_slice(&tensor.scale_tensor_id.to_le_bytes());
@@ -1112,5 +1111,4 @@ mod tests {
             Err(ManifestError::TensorLengthMismatch)
         );
     }
-
 }
