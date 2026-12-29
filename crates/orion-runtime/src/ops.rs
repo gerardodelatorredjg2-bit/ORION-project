@@ -243,6 +243,10 @@ pub fn embedding_lookup_ternary5_f32(
     let first_group = row_start / 5;
     let end_group = ternary5_encoded_len(row_end).ok_or(MathError::InvalidLength)?;
 
+    // Valida todos los grupos de la fila antes de modificar el embedding.
+    for code in packed.iter().take(end_group).skip(first_group) {
+        decode_ternary5_group(*code).map_err(MathError::Ternary5)?;
+    }
     for (group_index, code) in packed
         .iter()
         .enumerate()
