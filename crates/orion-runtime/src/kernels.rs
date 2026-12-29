@@ -108,34 +108,47 @@ pub(crate) fn ternary5_matvec_f32_validated(
             .ok_or(Ternary5Error::InvalidLength)?;
         let first_group = row_start / 5;
         let end_group = ternary5_encoded_len(row_end).ok_or(Ternary5Error::InvalidLength)?;
+        let last_group = end_group - 1;
         let mut sum = 0.0_f32;
 
-        // Los grupos TERNARY5 son un flujo continuo y pueden cruzar filas.
-        // La fila consume solo los pesos cuyo índice global cae en su intervalo.
-        for (group_index, packed_code) in packed_weights
-            .iter()
-            .enumerate()
-            .take(end_group)
-            .skip(first_group)
-        {
-            let decoded = decode_ternary5_group(*packed_code)?;
+        // El flujo TERNARY5 cruza filas. Solo el primer y el último grupo de
+        // cada fila pueden estar parcialmente ocupados; los grupos interiores
+        // consumen directamente sus cinco valores, sin una rama por peso.
+        for group_index in first_group..end_group {
+            let decoded = decode_ternary5_group(packed_weights[group_index])?;
             let group_start = group_index
                 .checked_mul(5)
                 .ok_or(Ternary5Error::InvalidLength)?;
 
-            for (position, weight) in decoded.into_iter().enumerate() {
-                let global_index = group_start
-                    .checked_add(position)
-                    .ok_or(Ternary5Error::InvalidLength)?;
-                if (row_start..row_end).contains(&global_index) {
-                    let column = global_index - row_start;
-                    match weight {
-                        -1 => sum -= activations[column],
-                        0 => {}
-                        1 => sum += activations[column],
-                        _ => return Err(Ternary5Error::InvalidCode),
-                    }
-                }
+            let first_position = if group_index == first_group {
+                row_start - group_start
+            } else {
+                0
+            };
+            let end_position = if group_index == last_group {
+                row_end - group_start
+            } else {
+                5
+            };
+
+            let first_column = group_start
+                .checked_add(first_position)
+                .and_then(|index| index.checked_sub(row_start))
+                .ok_or(Ternary5Error::InvalidLength)?;
+            let activations_end = first_column
+                .checked_add(end_position - first_position)
+                .ok_or(Ternary5Error::InvalidLength)?;
+            let activation_slice = activations
+                .get(first_column..activations_end)
+                .ok_or(Ternary5Error::InvalidLength)?;
+
+            for (&weight, &activation) in decoded[first_position..end_position]
+                .iter()
+                .zip(activation_slice)
+            {
+                // Los pesos validados solo pueden ser -1, 0 o +1. Esta
+                // multiplicación evita el match de tres ramas por elemento.
+                sum += f32::from(weight) * activation;
             }
         }
 
@@ -186,8 +199,8 @@ mod tests {
 
     #[test]
     fn small_matrix_shapes_match_i8_reference_across_group_offsets() {
-        for rows in 1..=4 {
-            for columns in 1..=8 {
+        for rows in 1..=12 {
+            for columns in 1..=17 {
                 let total_weights = rows * columns;
                 let weights: Vec<i8> = (0..total_weights)
                     .map(|index| match index % 3 {
