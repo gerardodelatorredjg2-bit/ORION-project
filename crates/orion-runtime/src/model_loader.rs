@@ -1086,9 +1086,8 @@ mod tests {
     }
 
     fn tokenizer_blocks_v2() -> (Vec<u8>, Vec<u8>) {
-        let mut vocab: Vec<Option<Vec<u8>>> = (0_u16..=255)
-            .map(|byte| Some(vec![byte as u8]))
-            .collect();
+        let mut vocab: Vec<Option<Vec<u8>>> =
+            (0_u16..=255).map(|byte| Some(vec![byte as u8])).collect();
         vocab.push(Some(b"<|eos|>".to_vec()));
         let data = orion_tokenizer::HfBpeData {
             vocab,
@@ -1247,10 +1246,7 @@ mod tests {
         make_orx_file_with_tokenizer_blocks(tokenizer, vocabulary)
     }
 
-    fn make_orx_file_with_tokenizer_blocks(
-        tokenizer: Vec<u8>,
-        vocabulary: Vec<u8>,
-    ) -> Vec<u8> {
+    fn make_orx_file_with_tokenizer_blocks(tokenizer: Vec<u8>, vocabulary: Vec<u8>) -> Vec<u8> {
         let tensors = make_tensors();
         assert_eq!(tensors.len(), TENSOR_COUNT);
 
@@ -1440,7 +1436,10 @@ mod tests {
             MatrixWeights::Ternary5 { .. }
         ));
 
-        let mut bpe_scratch = artifact.tokenizer.new_scratch(16).expect("tokenizer scratch");
+        let mut bpe_scratch = artifact
+            .tokenizer
+            .new_scratch(16)
+            .expect("tokenizer scratch");
         let mut encoded = [0_u32; 16];
         let encoded_len = artifact
             .tokenizer
