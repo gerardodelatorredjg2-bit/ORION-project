@@ -14,8 +14,8 @@ pub mod mapping;
 pub mod shards;
 
 pub use shards::{
-    inspect_safetensors_shard_set, ShardFileInfo, ShardImportError, ShardIndexError,
-    ShardSetIndex, ShardTensorInfo, ValidatedShardTensorMapping,
+    inspect_safetensors_shard_set, ShardFileInfo, ShardImportError, ShardIndexError, ShardSetIndex,
+    ShardTensorInfo, ValidatedShardTensorMapping,
 };
 
 pub use mapping::{
