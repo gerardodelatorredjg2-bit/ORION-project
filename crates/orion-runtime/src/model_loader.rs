@@ -196,12 +196,8 @@ pub fn inspect_decoder_load_requirements<R: Read + Seek>(
     config_buffer: &mut [u8],
 ) -> Result<DecoderLoadRequirements, ModelLoadError> {
     let manifest_index = find_unique_block(reader.entries(), BLOCK_MANIFEST)?;
-    let manifest_len = read_raw_checked_block(
-        reader,
-        manifest_index,
-        BLOCK_MANIFEST,
-        manifest_buffer,
-    )?;
+    let manifest_len =
+        read_raw_checked_block(reader, manifest_index, BLOCK_MANIFEST, manifest_buffer)?;
     let manifest = ModelManifest::parse(&manifest_buffer[..manifest_len], reader.entries())?;
     let config_index = manifest
         .model_config_block_index
@@ -216,8 +212,12 @@ pub fn inspect_decoder_load_requirements<R: Read + Seek>(
     {
         return Err(ModelLoadError::InvalidBlock);
     }
-    let config_len =
-        read_raw_checked_block(reader, config_index as usize, BLOCK_MODEL_CONFIG, config_buffer)?;
+    let config_len = read_raw_checked_block(
+        reader,
+        config_index as usize,
+        BLOCK_MODEL_CONFIG,
+        config_buffer,
+    )?;
 
     let config = parse_decoder_config(&config_buffer[..config_len], &manifest)?;
     validate_decoder_tensor_map(&manifest, reader.entries(), config)?;
@@ -359,7 +359,9 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
 
     let mut cursor = 0_usize;
     for index in 0..manifest.tensor_count as usize {
-        let tensor = manifest.tensor(index).ok_or(ModelLoadError::MissingTensor)?;
+        let tensor = manifest
+            .tensor(index)
+            .ok_or(ModelLoadError::MissingTensor)?;
         let entry = *reader
             .entries()
             .get(tensor.block_index as usize)
@@ -457,12 +459,16 @@ fn build_loaded_weights<'a>(
         let value_projection = take_weight_slice(
             storage,
             &mut offset,
-            kv_width.checked_mul(hidden).ok_or(ModelLoadError::SizeOverflow)?,
+            kv_width
+                .checked_mul(hidden)
+                .ok_or(ModelLoadError::SizeOverflow)?,
         )?;
         let attention_output = take_weight_slice(
             storage,
             &mut offset,
-            hidden.checked_mul(hidden).ok_or(ModelLoadError::SizeOverflow)?,
+            hidden
+                .checked_mul(hidden)
+                .ok_or(ModelLoadError::SizeOverflow)?,
         )?;
         let ffn_norm = take_weight_slice(storage, &mut offset, hidden)?;
         let gate_projection = take_weight_slice(
@@ -966,14 +972,23 @@ mod tests {
                 [KV_WIDTH as u32, HIDDEN as u32, 0, 0],
                 (KV_WIDTH * HIDDEN) as u64,
             ),
-            ([KV_WIDTH as u32, HIDDEN as u32, 0, 0], (KV_WIDTH * HIDDEN) as u64),
-            ([HIDDEN as u32, HIDDEN as u32, 0, 0], (HIDDEN * HIDDEN) as u64),
+            (
+                [KV_WIDTH as u32, HIDDEN as u32, 0, 0],
+                (KV_WIDTH * HIDDEN) as u64,
+            ),
+            (
+                [HIDDEN as u32, HIDDEN as u32, 0, 0],
+                (HIDDEN * HIDDEN) as u64,
+            ),
             ([HIDDEN as u32, 0, 0, 0], HIDDEN as u64),
             (
                 [INTERMEDIATE as u32, HIDDEN as u32, 0, 0],
                 (INTERMEDIATE * HIDDEN) as u64,
             ),
-            ([INTERMEDIATE as u32, HIDDEN as u32, 0, 0], (INTERMEDIATE * HIDDEN) as u64),
+            (
+                [INTERMEDIATE as u32, HIDDEN as u32, 0, 0],
+                (INTERMEDIATE * HIDDEN) as u64,
+            ),
             (
                 [HIDDEN as u32, INTERMEDIATE as u32, 0, 0],
                 (HIDDEN * INTERMEDIATE) as u64,
