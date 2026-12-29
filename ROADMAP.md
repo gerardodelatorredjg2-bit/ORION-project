@@ -477,7 +477,7 @@ Las nuevas primitivas no convierten todavía el checkpoint Qwen en un artefacto 
 - [x] Validar dimensiones Qwen2 y exigir coincidencia con vocabulario, hidden_size y contexto ORMF.
 - [x] Definir un mapa explícito de 12 tensores por capa, con IDs Q/K/V bias diferenciados de las escalas TERNARY5 de V1.
 - [x] Validar BF16 RAW, F32 RAW, formas, tamaños, checksum kind, IDs reservados y conteo exacto del mapa.
-- [x] Añadir `TensorDType::Bf16` (código ORMF 5) y tamaño de elemento RAW de dos bytes.
+- [x] Añadir `TensorDType::Bf16` (código ORMF v1.2, dtype 5) y tamaño RAW de dos bytes; mantener el rechazo en v1.0/v1.1.
 - [x] Probar QDC1 round-trip, mapa de 24 capas, bias, BF16 y rechazo de configuraciones/mapas alterados.
 - [x] Documentar la arquitectura y su tensor map en `specifications/QWEN2-DECODER-1.md`.
 - [ ] Inspeccionar el header Safetensors real de la revisión fijada y comprobar nombres, formas, alias y pesos atados.
