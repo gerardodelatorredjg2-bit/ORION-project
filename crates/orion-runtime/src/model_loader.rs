@@ -224,21 +224,23 @@ pub fn inspect_decoder_load_requirements<R: Read + Seek>(
 
     let vocabulary_index = manifest.vocabulary_block_index as usize;
     let tokenizer_index = manifest.tokenizer_block_index as usize;
-    let tokenizer_entry = checked_metadata_entry(reader.entries(), tokenizer_index, BLOCK_TOKENIZER)?;
+    let tokenizer_entry =
+        checked_metadata_entry(reader.entries(), tokenizer_index, BLOCK_TOKENIZER)?;
     let vocabulary_entry =
         checked_metadata_entry(reader.entries(), vocabulary_index, BLOCK_TOKEN_VOCAB)?;
 
     let mut tensor_buffer_bytes = 0_usize;
     for index in 0..manifest.tensor_count as usize {
-        let tensor = manifest.tensor(index).ok_or(ModelLoadError::MissingTensor)?;
+        let tensor = manifest
+            .tensor(index)
+            .ok_or(ModelLoadError::MissingTensor)?;
         let entry = reader
             .entries()
             .get(tensor.block_index as usize)
             .ok_or(ModelLoadError::InvalidBlock)?;
         require_checked_raw_tensor(entry)?;
-        tensor_buffer_bytes = tensor_buffer_bytes.max(
-            usize::try_from(entry.stored_length).map_err(|_| ModelLoadError::SizeOverflow)?,
-        );
+        tensor_buffer_bytes = tensor_buffer_bytes
+            .max(usize::try_from(entry.stored_length).map_err(|_| ModelLoadError::SizeOverflow)?);
     }
 
     let hidden = config.layer.hidden_size;
@@ -248,8 +250,8 @@ pub fn inspect_decoder_load_requirements<R: Read + Seek>(
         .checked_mul(config.layer.head_dim)
         .ok_or(ModelLoadError::SizeOverflow)?;
     let layers = usize::try_from(manifest.layer_count).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let weight_buffer_elements = usize::try_from(manifest.parameter_count)
-        .map_err(|_| ModelLoadError::SizeOverflow)?;
+    let weight_buffer_elements =
+        usize::try_from(manifest.parameter_count).map_err(|_| ModelLoadError::SizeOverflow)?;
     let weight_buffer_bytes = weight_buffer_elements
         .checked_mul(core::mem::size_of::<f32>())
         .ok_or(ModelLoadError::SizeOverflow)?;
@@ -313,8 +315,7 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
     tensor_buffer: &mut [u8],
     weight_storage: &'weights mut [f32],
 ) -> Result<LoadedDecoderArtifact<'weights, 'manifest, 'tokenizer>, ModelLoadError> {
-    let requirements =
-        inspect_decoder_load_requirements(reader, manifest_buffer, config_buffer)?;
+    let requirements = inspect_decoder_load_requirements(reader, manifest_buffer, config_buffer)?;
 
     if weight_storage.len() != requirements.weight_buffer_elements {
         return Err(ModelLoadError::WeightBufferLengthMismatch);
@@ -379,7 +380,10 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
             .ok_or(ModelLoadError::WeightBufferLengthMismatch)?;
 
         reader.read_block_into(tensor.block_index as usize, &mut tensor_buffer[..block_len])?;
-        for (value, bytes) in target.iter_mut().zip(tensor_buffer[..block_len].chunks_exact(4)) {
+        for (value, bytes) in target
+            .iter_mut()
+            .zip(tensor_buffer[..block_len].chunks_exact(4))
+        {
             *value = f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
             if !value.is_finite() {
                 return Err(ModelLoadError::NonFiniteWeight);
@@ -421,7 +425,9 @@ fn build_loaded_weights<'a>(
     let token_embeddings = take_weight_slice(
         storage,
         &mut offset,
-        vocabulary.checked_mul(hidden).ok_or(ModelLoadError::SizeOverflow)?,
+        vocabulary
+            .checked_mul(hidden)
+            .ok_or(ModelLoadError::SizeOverflow)?,
     )?;
     let final_norm = take_weight_slice(storage, &mut offset, hidden)?;
 
@@ -437,12 +443,16 @@ fn build_loaded_weights<'a>(
         let query_projection = take_weight_slice(
             storage,
             &mut offset,
-            hidden.checked_mul(hidden).ok_or(ModelLoadError::SizeOverflow)?,
+            hidden
+                .checked_mul(hidden)
+                .ok_or(ModelLoadError::SizeOverflow)?,
         )?;
         let key_projection = take_weight_slice(
             storage,
             &mut offset,
-            kv_width.checked_mul(hidden).ok_or(ModelLoadError::SizeOverflow)?,
+            kv_width
+                .checked_mul(hidden)
+                .ok_or(ModelLoadError::SizeOverflow)?,
         )?;
         let value_projection = take_weight_slice(
             storage,
@@ -534,8 +544,8 @@ fn validate_decoder_tensor_map(
     .map_err(|_| ModelLoadError::SizeOverflow)?;
     let intermediate =
         u32::try_from(layer.intermediate_size).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let vocabulary = u32::try_from(config.vocabulary_size)
-        .map_err(|_| ModelLoadError::SizeOverflow)?;
+    let vocabulary =
+        u32::try_from(config.vocabulary_size).map_err(|_| ModelLoadError::SizeOverflow)?;
 
     let expected_count = 2_u32
         .checked_add(
@@ -667,13 +677,16 @@ fn parse_decoder_config(
         return Err(ModelLoadError::InvalidModelConfig);
     }
 
-    let query_heads = usize::try_from(read_u32(bytes, 12)).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let kv_heads = usize::try_from(read_u32(bytes, 16)).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let query_heads =
+        usize::try_from(read_u32(bytes, 12)).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let kv_heads =
+        usize::try_from(read_u32(bytes, 16)).map_err(|_| ModelLoadError::SizeOverflow)?;
     let intermediate_size =
         usize::try_from(read_u32(bytes, 20)).map_err(|_| ModelLoadError::SizeOverflow)?;
     let rope_theta = f32::from_bits(read_u32(bytes, 24));
     let rms_epsilon = f32::from_bits(read_u32(bytes, 28));
-    let hidden_size = usize::try_from(manifest.hidden_size).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let hidden_size =
+        usize::try_from(manifest.hidden_size).map_err(|_| ModelLoadError::SizeOverflow)?;
     let vocabulary_size =
         usize::try_from(manifest.vocabulary_size).map_err(|_| ModelLoadError::SizeOverflow)?;
     let max_context =
@@ -782,7 +795,6 @@ fn read_u32(bytes: &[u8], offset: usize) -> u32 {
     ])
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -790,7 +802,7 @@ mod tests {
     use crate::generation::{
         generate_into, GenerationConfig, SamplerScratch, Sampling, StopReason,
     };
-    use orx_format::{sha256, MAGIC, DIRECTORY_ENTRY_LEN, HEADER_LEN};
+    use orx_format::{sha256, DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC};
     use std::io::Cursor;
     use std::sync::atomic::AtomicBool;
 
@@ -838,11 +850,10 @@ mod tests {
                 special
             };
             let record = 16 + token_id * 8;
-            vocabulary[record..record + 4]
-                .copy_from_slice(&(payload_cursor as u32).to_le_bytes());
-            vocabulary[record + 4..record + 8]
-                .copy_from_slice(&(token.len() as u32).to_le_bytes());
-            vocabulary[payload_offset + payload_cursor..payload_offset + payload_cursor + token.len()]
+            vocabulary[record..record + 4].copy_from_slice(&(payload_cursor as u32).to_le_bytes());
+            vocabulary[record + 4..record + 8].copy_from_slice(&(token.len() as u32).to_le_bytes());
+            vocabulary
+                [payload_offset + payload_cursor..payload_offset + payload_cursor + token.len()]
                 .copy_from_slice(&token);
             payload_cursor += token.len();
         }
@@ -947,14 +958,26 @@ mod tests {
         );
         let dims = [
             ([HIDDEN as u32, 0, 0, 0], HIDDEN as u64),
-            ([HIDDEN as u32, HIDDEN as u32, 0, 0], (HIDDEN * HIDDEN) as u64),
-            ([KV_WIDTH as u32, HIDDEN as u32, 0, 0], (KV_WIDTH * HIDDEN) as u64),
+            (
+                [HIDDEN as u32, HIDDEN as u32, 0, 0],
+                (HIDDEN * HIDDEN) as u64,
+            ),
+            (
+                [KV_WIDTH as u32, HIDDEN as u32, 0, 0],
+                (KV_WIDTH * HIDDEN) as u64,
+            ),
             ([KV_WIDTH as u32, HIDDEN as u32, 0, 0], (KV_WIDTH * HIDDEN) as u64),
             ([HIDDEN as u32, HIDDEN as u32, 0, 0], (HIDDEN * HIDDEN) as u64),
             ([HIDDEN as u32, 0, 0, 0], HIDDEN as u64),
+            (
+                [INTERMEDIATE as u32, HIDDEN as u32, 0, 0],
+                (INTERMEDIATE * HIDDEN) as u64,
+            ),
             ([INTERMEDIATE as u32, HIDDEN as u32, 0, 0], (INTERMEDIATE * HIDDEN) as u64),
-            ([INTERMEDIATE as u32, HIDDEN as u32, 0, 0], (INTERMEDIATE * HIDDEN) as u64),
-            ([HIDDEN as u32, INTERMEDIATE as u32, 0, 0], (HIDDEN * INTERMEDIATE) as u64),
+            (
+                [HIDDEN as u32, INTERMEDIATE as u32, 0, 0],
+                (HIDDEN * INTERMEDIATE) as u64,
+            ),
         ];
         for (layer_tensor, (dimensions, count)) in dims.into_iter().enumerate() {
             tensor_descriptor(
@@ -962,7 +985,11 @@ mod tests {
                 layer_tensor + 2,
                 16 + layer_tensor as u32,
                 6 + layer_tensor as u32,
-                if layer_tensor == 0 || layer_tensor == 5 { 1 } else { 2 },
+                if layer_tensor == 0 || layer_tensor == 5 {
+                    1
+                } else {
+                    2
+                },
                 dimensions,
                 count,
             );
@@ -1040,7 +1067,10 @@ mod tests {
         )
         .expect("inspect model");
         assert_eq!(requirements.weight_buffer_elements, WEIGHT_ELEMENTS);
-        assert_eq!(requirements.kv_buffer_elements_each, LAYERS * CONTEXT * 1 * 2);
+        assert_eq!(
+            requirements.kv_buffer_elements_each,
+            LAYERS * CONTEXT * 1 * 2
+        );
         assert_eq!(requirements.scratch_f64_elements, CONTEXT);
 
         let mut tokenizer_buffer = vec![0_u8; requirements.tokenizer_buffer_bytes];
@@ -1059,7 +1089,10 @@ mod tests {
         .expect("load ORX model");
 
         assert_eq!(artifact.config.vocabulary_size, VOCABULARY);
-        assert_eq!(artifact.manifest.architecture_id, ORION_DECODER_ARCHITECTURE_ID);
+        assert_eq!(
+            artifact.manifest.architecture_id,
+            ORION_DECODER_ARCHITECTURE_ID
+        );
         assert_eq!(artifact.bos_token_id, None);
         assert_eq!(artifact.eos_token_id, 256);
         assert_eq!(artifact.tokenizer.vocab_size(), VOCABULARY as u32);
@@ -1141,8 +1174,8 @@ mod tests {
         let directory_offset = HEADER_LEN;
         let tensor_index = 14;
         let entry = directory_offset + tensor_index * DIRECTORY_ENTRY_LEN;
-        let offset = u64::from_le_bytes(file[entry + 8..entry + 16].try_into().expect("offset"))
-            as usize;
+        let offset =
+            u64::from_le_bytes(file[entry + 8..entry + 16].try_into().expect("offset")) as usize;
         file[offset] ^= 1;
 
         let mut reader = OrxReader::open(Cursor::new(file)).expect("ORX metadata is intact");
