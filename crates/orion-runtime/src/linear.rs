@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::kernels::{ternary5_matvec_f32, ternary5_matvec_f32_validated};
+use crate::kernels::ternary5_matvec_f32_validated;
 use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Error};
 
 /// Matriz de pesos prestada para una proyección lineal.
