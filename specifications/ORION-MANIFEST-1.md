@@ -37,7 +37,7 @@ El manifiesto comienza con 80 bytes fijos. Todos los offsets son relativos al in
 | 52 | 4 | tokenizer_block_index | Índice al bloque TOKENIZER |
 | 56 | 4 | vocabulary_block_index | Índice al bloque TOKEN_VOCAB |
 | 60 | 8 | parameter_count | Suma de element_count de todos los tensores |
-| 68 | 4 | model_config_block_index | En v1.1: índice al bloque MODEL_CONFIG; en v1.0 forma parte de reserved |
+| 68 | 4 | model_config_block_index | En v1.1/v1.2: índice al bloque MODEL_CONFIG; en v1.0 forma parte de reserved |
 | 72 | 8 | reserved | Todo cero en ambas revisiones |
 
 La revisión 1.0 conserva bytes 68..80 a cero. Las revisiones 1.1 y 1.2 usan bytes 68..72 como índice al bloque MODEL_CONFIG y mantienen bytes 72..80 a cero. La revisión 1.2 incorpora el dtype BF16=5; el parser rechaza BF16 cuando el manifiesto declara minor=0 o minor=1. Las tres revisiones exigen encabezado de 80 bytes y descriptor de 48 bytes. Un lector debe rechazar cualquier minor que no implemente explícitamente.
@@ -82,7 +82,7 @@ Los valores TERNARY son {-1, 0, +1}. Su almacenamiento usa la codificación TERN
 El manifiesto apunta a dos bloques de metadatos:
 - TOKENIZER: debe existir, usar RAW y quantization=0.
 - TOKEN_VOCAB: debe existir, usar RAW y quantization=0.
-- MODEL_CONFIG (solo ORMF v1.1): debe existir, usar RAW, quantization=0 y flags=0; contiene los parámetros específicos de arquitectura. Para ORION_DECODER_V1, su esquema es ODC1 (ver ORION-DECODER-BASELINE-1.md).
+- MODEL_CONFIG (solo ORMF v1.1): debe existir, usar RAW, quantization=0 y flags=0; contiene los parámetros específicos de arquitectura. Para ORION_DECODER_V1, su esquema es ODC1 (ver ORION-DECODER-BASELINE-1.md); para QWEN2_DECODER_V1, QDC1 (ver QWEN2-DECODER-1.md).
 
 Cada descriptor de tensor debe referir un bloque TENSOR_DATA. Los índices siempre se refieren al orden de las entradas en el directorio ORX, no al offset físico del archivo.
 
@@ -125,7 +125,7 @@ ORMF v1.0/v1.1 no define todavía:
 - firmas criptográficas ni autenticidad del autor;
 - compatibilidad estable entre arquitecturas o revisiones.
 
-Estos puntos deben especificarse antes de publicar un modelo ejecutable. ORMF v1 solo garantiza que los metadatos estructurales aquí definidos sean interpretables y consistentes.
+Estos puntos deben especificarse antes de publicar un modelo ejecutable. ORMF v1.x solo garantiza que los metadatos estructurales aquí definidos sean interpretables y consistentes.
 
 ## 8. Compatibilidad
 
