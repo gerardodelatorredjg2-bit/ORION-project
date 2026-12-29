@@ -330,6 +330,8 @@ pub enum ShardImportError {
     Shard(ImportError),
     /// El índice global no corresponde al conjunto de shards.
     Index(ShardIndexError),
+    /// Error al copiar o convertir un tensor conforme al mapa.
+    MappingCopy(MappingCopyError),
 }
 
 impl fmt::Display for ShardImportError {
@@ -410,17 +412,27 @@ where
     F: FnMut(&str) -> io::Result<R>,
     R: Read + Seek,
 {
+    const INDEX_READ_BUFFER_BYTES: usize = 64 * 1024;
     let limit = INDEX_BYTES_LIMIT.min(limits.max_header_bytes);
-    let capacity = usize::try_from(limit).map_err(|_| ShardIndexError::AllocationFailed)?;
     let mut index_bytes = Vec::new();
-    index_bytes
-        .try_reserve_exact(capacity.min(1024 * 1024))
-        .map_err(|_| ShardIndexError::AllocationFailed)?;
-    index_reader
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut index_bytes)?;
-    if u64::try_from(index_bytes.len()).unwrap_or(u64::MAX) > limit {
-        return Err(ShardIndexError::InvalidShardIndex.into());
+    let mut buffer = [0_u8; INDEX_READ_BUFFER_BYTES];
+    let mut total_read = 0_u64;
+    loop {
+        let count = index_reader.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        let count_u64 = u64::try_from(count).map_err(|_| ShardIndexError::InvalidShardIndex)?;
+        total_read = total_read
+            .checked_add(count_u64)
+            .ok_or(ShardIndexError::InvalidShardIndex)?;
+        if total_read > limit {
+            return Err(ShardIndexError::InvalidShardIndex.into());
+        }
+        index_bytes
+            .try_reserve(count)
+            .map_err(|_| ShardIndexError::AllocationFailed)?;
+        index_bytes.extend_from_slice(&buffer[..count]);
     }
 
     let document: ShardIndexDocument =
