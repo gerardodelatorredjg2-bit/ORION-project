@@ -630,7 +630,6 @@ mod tests {
             &directory,
         )
         .expect("serialize Qwen2 manifest fixture");
-        let manifest = ModelManifest::parse(&bytes, &directory).expect("parse manifest fixture");
         let config = Qwen2ModelConfig {
             decoder: DecoderModelConfig {
                 layer: DecoderLayerConfig {
