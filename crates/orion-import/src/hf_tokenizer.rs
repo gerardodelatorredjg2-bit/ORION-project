@@ -202,7 +202,13 @@ pub fn import_huggingface_tokenizer_json(
     if string(required(&root, "version")?)? != "1.0" {
         return Err(HfTokenizerImportError::UnsupportedJsonVersion);
     }
-    if !required(&root, "truncation")?.is_null() || !required(&root, "padding")?.is_null() {
+    if object(&root)?
+        .get("truncation")
+        .is_some_and(|value| !value.is_null())
+        || object(&root)?
+            .get("padding")
+            .is_some_and(|value| !value.is_null())
+    {
         return Err(HfTokenizerImportError::UnsupportedModel);
     }
 
