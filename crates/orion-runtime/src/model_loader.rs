@@ -237,7 +237,7 @@ pub fn inspect_decoder_load_requirements<R: Read + Seek>(
         .kv_heads
         .checked_mul(config.layer.head_dim)
         .ok_or(ModelLoadError::SizeOverflow)?;
-    let layers = config.layer_count();
+    let layers = usize::try_from(manifest.layer_count).map_err(|_| ModelLoadError::SizeOverflow)?;
     let weight_buffer_elements = usize::try_from(manifest.parameter_count)
         .map_err(|_| ModelLoadError::SizeOverflow)?;
     let weight_buffer_bytes = weight_buffer_elements
@@ -391,12 +391,6 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
         eos_token_id,
         requirements,
     })
-}
-
-impl DecoderModelConfig {
-    fn layer_count(&self) -> usize {
-        self.max_context.checked_sub(self.max_context).unwrap_or(0) + 0
-    }
 }
 
 fn build_loaded_weights<'a>(
@@ -659,13 +653,7 @@ fn parse_decoder_config(
         || read_u16(bytes, 6) != 0
         || read_u16(bytes, 8) as usize != DECODER_CONFIG_BLOCK_LEN
         || read_u16(bytes, 10) != 0
-        || read_u32(bytes, 12) == 0
-        || bytes[0..4] != DECODER_CONFIG_MAGIC
-        || bytes[28..32].len() != 4
     {
-        return Err(ModelLoadError::InvalidModelConfig);
-    }
-    if bytes[0..4] != DECODER_CONFIG_MAGIC {
         return Err(ModelLoadError::InvalidModelConfig);
     }
 
