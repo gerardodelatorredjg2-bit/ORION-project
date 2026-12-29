@@ -38,6 +38,8 @@ pub enum TensorDType {
     I8 = 3,
     /// Peso ternario {-1, 0, +1} almacenado con TERNARY5.
     Ternary = 4,
+    /// IEEE-754 bfloat16, almacenamiento little-endian de 16 bits.
+    Bf16 = 5,
 }
 
 impl TensorDType {
@@ -47,6 +49,7 @@ impl TensorDType {
             2 => Ok(Self::F16),
             3 => Ok(Self::I8),
             4 => Ok(Self::Ternary),
+            5 => Ok(Self::Bf16),
             _ => Err(ManifestError::UnsupportedTensorDType),
         }
     }
@@ -54,7 +57,7 @@ impl TensorDType {
     fn raw_element_size(self) -> Option<u64> {
         match self {
             Self::F32 => Some(4),
-            Self::F16 => Some(2),
+            Self::F16 | Self::Bf16 => Some(2),
             Self::I8 => Some(1),
             Self::Ternary => None,
         }
