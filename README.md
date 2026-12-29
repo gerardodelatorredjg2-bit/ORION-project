@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.14 — pila decoder completa y sesión autoregresiva**. Todavía no existe un modelo ORION entrenado ni un motor capaz de ejecutar una red neuronal completa.
+> Estado: **0.0.1.14 — pila decoder completa y sesión autoregresiva**. Todavía no existe un modelo ORION entrenado; el runtime ya ejecuta la pila de referencia cuando recibe pesos F32 válidos.
 
 ## Objetivo
 
