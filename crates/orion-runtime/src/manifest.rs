@@ -216,7 +216,7 @@ pub fn serialize_manifest(
         return Err(ManifestError::InvalidArchitectureId);
     }
     match (spec.schema_minor, spec.model_config_block_index) {
-        (0, None) | (1, Some(_)) => {}
+        (0, None) | (1 | 2, Some(_)) => {}
         _ => return Err(ManifestError::InvalidModelConfigBlock),
     }
 
