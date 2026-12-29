@@ -710,7 +710,7 @@ impl<'a> Tokenizer<'a> {
             2 => Ok(Self::HuggingFace(Box::new(
                 HfByteBpeTokenizer::parse(tokenizer_block, vocabulary_block)
                     .map_err(TokenizerError::HuggingFace)?,
-            )),
+            ))),
             _ => Err(TokenizerError::UnsupportedVersion),
         }
     }
