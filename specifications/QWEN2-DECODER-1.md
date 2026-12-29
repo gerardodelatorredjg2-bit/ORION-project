@@ -6,7 +6,7 @@ Estado: contrato experimental añadido en ORION 0.0.1.31. Define la arquitectura
 
 Identificador ORMF: `QWEN2_DECODER_V1` (16 bytes ASCII).
 
-Este perfil usa ORMF v1.1 y un bloque MODEL_CONFIG propio, QDC1. No usa ODC1 ni el grafo `ORION_DECODER_V1`. Los lectores deben seleccionar el parser usando el `architecture_id` exacto y rechazar combinaciones cruzadas.
+Este perfil usa ORMF v1.2 y un bloque MODEL_CONFIG propio, QDC1. No usa ODC1 ni el grafo `ORION_DECODER_V1`. Los lectores deben seleccionar el parser usando el `architecture_id` exacto y rechazar combinaciones cruzadas.
 
 ORION Decoder v1 conserva su semántica histórica: RoPE intercalado, sin bias Q/K/V y su mapa de tensores original. Qwen2 usa RoPE split-half, bias Q/K/V y un mapa semántico separado.
 
@@ -79,13 +79,13 @@ El perfil fija SiLU/SwiGLU, RMSNorm pre-atención/pre-MLP, GQA causal y RoPE spl
 
 ## 4. Dtype BF16 en ORMF
 
-Se añade el código de dtype `5 = BF16`:
+Se añade en ORMF v1.2 el código de dtype `5 = BF16`:
 
 | dtype | quantization | codec ORX | stored_length | unpacked_length |
 |---|---:|---|---|---|
 | BF16 | 0 | RAW | element_count × 2 bytes | element_count × 2 bytes |
 
-El parser ORMF puede validar tamaño y estructura de un tensor BF16 sin expandirlo. Esta capacidad de formato no equivale a cómputo BF16: los kernels, embedding lookup, buffers del loader y la ejecución end-to-end BF16 siguen pendientes.
+El parser ORMF v1.2 puede validar tamaño y estructura de un tensor BF16 sin expandirlo. Los lectores v1.0 y v1.1 deben rechazar dtype 5. Esta capacidad de formato no equivale a cómputo BF16: los kernels, embedding lookup, buffers del loader y la ejecución end-to-end BF16 siguen pendientes.
 
 ## 5. Perfil fijo de Qwen2.5-0.5B-Instruct
 
