@@ -466,6 +466,12 @@ impl<'a> ModelManifest<'a> {
         for index in 0..manifest.tensor_count as usize {
             let tensor = manifest.tensor_at(index)?;
 
+            // BF16 was added in ORMF v1.2; older minor versions must not
+            // silently accept a dtype introduced by a later schema revision.
+            if schema_minor < 2 && tensor.dtype == TensorDType::Bf16 {
+                return Err(ManifestError::UnsupportedTensorDType);
+            }
+
             if tensor.tensor_id == 0 || tensor.tensor_id <= previous_tensor_id {
                 return Err(ManifestError::TensorIdsNotCanonical);
             }
@@ -993,24 +999,36 @@ mod tests {
     }
 
     #[test]
-    fn accepts_bf16_raw_tensor_storage_and_rejects_wrong_byte_length() {
+    fn accepts_bf16_raw_tensor_storage_only_in_ormf_v1_2() {
         let (mut bytes, mut directory) = valid_fixture();
         let record = MANIFEST_HEADER_LEN;
+        bytes[6..8].copy_from_slice(&2_u16.to_le_bytes());
+        bytes[68..72].copy_from_slice(&4_u32.to_le_bytes());
         bytes[record + 8] = TensorDType::Bf16 as u8;
         directory[3].stored_length = 8;
         directory[3].unpacked_length = 8;
+        directory.push(directory_entry(BLOCK_MODEL_CONFIG, CODEC_RAW, 0, 32, 32));
 
         let parsed = ModelManifest::parse(&bytes, &directory).expect("BF16 raw tensor");
+        assert_eq!(parsed.schema_minor, 2);
         assert_eq!(
             parsed.tensor(0).expect("tensor descriptor").dtype,
             TensorDType::Bf16
         );
 
-        directory[3].stored_length = 16;
-        directory[3].unpacked_length = 16;
+        let mut wrong_length = directory.clone();
+        wrong_length[3].stored_length = 16;
+        wrong_length[3].unpacked_length = 16;
         assert_eq!(
-            ModelManifest::parse(&bytes, &directory),
+            ModelManifest::parse(&bytes, &wrong_length),
             Err(ManifestError::TensorLengthMismatch)
+        );
+
+        let mut old_schema = bytes;
+        old_schema[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        assert_eq!(
+            ModelManifest::parse(&old_schema, &directory),
+            Err(ManifestError::UnsupportedTensorDType)
         );
     }
 
