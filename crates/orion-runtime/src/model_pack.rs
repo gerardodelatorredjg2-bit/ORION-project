@@ -396,4 +396,104 @@ mod tests {
             Err(ModelPackError::InvalidManifestIndex)
         );
     }
+
+    #[test]
+    fn builds_complete_orx_from_file_backed_tensor_ranges() {
+        let trained = train_byte_bpe(
+            &["streamed ORION fixture", "streamed ORION fixture"],
+            BpeTrainingConfig {
+                vocabulary_size: 270,
+                min_frequency: 2,
+            },
+            &[SpecialTokenKind::Bos, SpecialTokenKind::Eos],
+        )
+        .expect("train fixture tokenizer");
+        let (tokenizer_block, vocabulary_block) =
+            trained.serialize().expect("serialize fixture tokenizer");
+
+        let weights = [0_u8; 16];
+        let mut weight_source = Cursor::new(
+            [vec![0xEE], weights.to_vec(), vec![0xFF]].concat(),
+        );
+        let tensors = [TensorDescriptor {
+            tensor_id: 1,
+            block_index: 3,
+            dtype: TensorDType::F32,
+            quantization: 0,
+            rank: 2,
+            dimensions: [2, 2, 0, 0],
+            element_count: 4,
+            scale_tensor_id: NO_SCALE_TENSOR,
+        }];
+        let blocks = vec![
+            BlockSourceInput {
+                block_kind: BLOCK_TOKENIZER,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 8,
+                unpacked_length: tokenizer_block.len() as u64,
+                data: BlockData::Borrowed(&tokenizer_block),
+            },
+            BlockSourceInput {
+                block_kind: BLOCK_TOKEN_VOCAB,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 8,
+                unpacked_length: vocabulary_block.len() as u64,
+                data: BlockData::Borrowed(&vocabulary_block),
+            },
+            BlockSourceInput {
+                block_kind: BLOCK_TENSOR_DATA,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 64,
+                unpacked_length: weights.len() as u64,
+                data: BlockData::Reader {
+                    source: &mut weight_source,
+                    offset: 1,
+                    length: weights.len() as u64,
+                },
+            },
+        ];
+        let spec = ModelOrxSourceSpec {
+            manifest: ManifestSpec {
+                schema_minor: 0,
+                architecture_id: "ORION_TEST_STREAM",
+                vocabulary_size: trained.vocab_size(),
+                hidden_size: 16,
+                layer_count: 2,
+                max_context: 64,
+                tokenizer_block_index: 1,
+                vocabulary_block_index: 2,
+                model_config_block_index: None,
+                tensors: &tensors,
+            },
+            manifest_block_index: 0,
+            blocks,
+        };
+
+        let mut output = Cursor::new(Vec::new());
+        let file_size = write_model_orx_from_sources(spec, &mut output)
+            .expect("write ORX using file-backed tensor");
+        assert_eq!(file_size as usize, output.get_ref().len());
+
+        let container = Container::parse(output.get_ref()).expect("parse streamed ORX");
+        let manifest = ModelManifest::from_container(&container).expect("load ORMF");
+        assert_eq!(manifest.architecture_id, "ORION_TEST_STREAM");
+        assert_eq!(manifest.parameter_count, 4);
+        assert_eq!(container.block(3), Some(&weights[..]));
+        assert!(container.entries.iter().all(|entry| entry.checksum_kind == 1));
+
+        let tokenizer = ByteBpeTokenizer::parse(
+            container
+                .block(manifest.tokenizer_block_index as usize)
+                .expect("tokenizer block"),
+            container
+                .block(manifest.vocabulary_block_index as usize)
+                .expect("vocabulary block"),
+        )
+        .expect("reload streamed tokenizer");
+        assert_eq!(tokenizer.vocab_size(), manifest.vocabulary_size);
+    }
+
 }
