@@ -669,7 +669,13 @@ fn validate_decoder_tensor_map(
             [hidden, 0, 0, 0],
             &mut parameter_sum,
         )?;
-        validate_norm_tensor(manifest, directory, base + 5, [hidden, 0, 0, 0], &mut parameter_sum)?;
+        validate_norm_tensor(
+            manifest,
+            directory,
+            base + 5,
+            [hidden, 0, 0, 0],
+            &mut parameter_sum,
+        )?;
         for (offset, dimensions, scale_offset) in [
             (1, [hidden, hidden, 0, 0], 9),
             (2, [kv_width, hidden, 0, 0], 10),
