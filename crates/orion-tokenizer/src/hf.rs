@@ -196,6 +196,9 @@ impl HfBpeData {
                 return Err(HfTokenizerError::InvalidAddedToken);
             }
             let spelling = self.vocab[token.token_id as usize].as_ref().unwrap();
+            if token.kind.is_some() && !token.special {
+                return Err(HfTokenizerError::InvalidSpecialToken);
+            }
             if seen_spellings.iter().any(|existing| existing == spelling) {
                 return Err(HfTokenizerError::InvalidAddedToken);
             }
@@ -524,7 +527,9 @@ impl<'a> HfByteBpeTokenizer<'a> {
             {
                 return Err(HfTokenizerError::InvalidAddedToken);
             }
-            if kind != 0 && SpecialTokenKind::parse(kind).is_err() {
+            if kind != 0
+                && (flags & FLAG_ADDED_SPECIAL == 0 || SpecialTokenKind::parse(kind).is_err())
+            {
                 return Err(HfTokenizerError::InvalidSpecialToken);
             }
             previous_id = Some(id);
