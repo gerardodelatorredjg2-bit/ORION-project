@@ -1,5 +1,20 @@
 # Changelog
 
+## ORION 0.0.1.16
+
+- Añade MatrixWeights para proyecciones F32 y TERNARY5 empaquetadas con escala F32 por fila.
+- Conecta Q/K/V/O, Gate/Up/Down, embedding lookup y LM head tied al camino directo TERNARY5.
+- Mantiene matrices ternarias en bytes packed durante la carga y la inferencia; no las expande a F32.
+- Separa el preflight de almacenamiento F32 (normas y escalas) y bytes packed.
+- Valida todos los códigos TERNARY5 y el padding neutro al construir el modelo; evita reexaminar toda la matriz en cada token.
+- Actualiza el loader ORX para validar descriptor, codec, cuantización, escala y campo quantization del directorio.
+- Añade prueba ORX end-to-end mixta F32/TERNARY5 con 1 397 parámetros lógicos; genera EOS usando el decoder.
+- Añade tests para padding, código reservado, escalas no finitas, checksum corrupto y metadatos de cuantización inconsistentes.
+- Actualiza el benchmark decoder_layer al contrato MatrixWeights.
+
+Validación CI: formato, Clippy, 95 tests, compilación cruzada AArch64 y nueve smoke benchmarks pasaron. Son pruebas de integración y microbenchmarks; todavía no existe benchmark comparativo de velocidad TERNARY5/F32 en hardware físico ni RSS de un modelo real. Los pesos del fixture son sintéticos, no un checkpoint entrenado.
+
+
 ## ORION 0.0.1.15
 
 - Extiende ORMF a v1.1 con una referencia al bloque ODC1; mantiene lectura de ORMF v1.0.

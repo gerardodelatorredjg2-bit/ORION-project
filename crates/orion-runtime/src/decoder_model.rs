@@ -13,13 +13,15 @@
 use core::fmt;
 
 use crate::decoder_layer::{
-    decoder_layer_forward, DecoderLayerConfig, DecoderLayerError, DecoderLayerScratch,
+    decoder_layer_forward_validated, DecoderLayerConfig, DecoderLayerError, DecoderLayerScratch,
     DecoderLayerWeights,
 };
 use crate::generation::AutoregressiveModel;
 use crate::kv_cache::{kv_cache_required_elements, KvCache, KvCacheError};
-use crate::linear::{dense_matvec_f32, LinearError};
-use crate::ops::{embedding_lookup_f32, rms_norm_f32, MathError};
+use crate::linear::{
+    matrix_matvec_f32_validated, validate_matrix_weights, LinearError, MatrixWeights,
+};
+use crate::ops::{embedding_lookup_f32, embedding_lookup_ternary5_f32, rms_norm_f32, MathError};
 
 /// Configuración global de una pila ORION Decoder Baseline v1.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,7 +41,7 @@ pub struct DecoderModelConfig {
 #[derive(Debug, Clone, Copy)]
 pub struct DecoderModelWeights<'a> {
     /// Tabla [vocabulary_size, hidden_size].
-    pub token_embeddings: &'a [f32],
+    pub token_embeddings: MatrixWeights<'a>,
     /// Escala RMSNorm final [hidden_size].
     pub final_norm: &'a [f32],
     /// Pesos de capa en orden de ejecución, longitud layer_count.
@@ -234,16 +236,26 @@ impl OrionDecoderSession<'_, '_, '_> {
             u32::try_from(self.cache.context_len()).map_err(|_| DecoderModelError::ContextFull)?;
         let hidden_size = config.layer.hidden_size;
 
-        embedding_lookup_f32(
-            self.model.weights.token_embeddings,
-            config.vocabulary_size,
-            hidden_size,
-            token_id as usize,
-            self.scratch.hidden,
-        )?;
+        match self.model.weights.token_embeddings {
+            MatrixWeights::F32(table) => embedding_lookup_f32(
+                table,
+                config.vocabulary_size,
+                hidden_size,
+                token_id as usize,
+                self.scratch.hidden,
+            )?,
+            MatrixWeights::Ternary5 { packed, row_scales } => embedding_lookup_ternary5_f32(
+                packed,
+                row_scales,
+                config.vocabulary_size,
+                hidden_size,
+                token_id as usize,
+                self.scratch.hidden,
+            )?,
+        }
 
         for (layer_index, layer_weights) in self.model.weights.layers.iter().enumerate() {
-            decoder_layer_forward(
+            decoder_layer_forward_validated(
                 config.layer,
                 layer_index,
                 position,
@@ -262,7 +274,7 @@ impl OrionDecoderSession<'_, '_, '_> {
         )?;
 
         // LM head tied: reutiliza la matriz de embeddings sin almacenar otra copia.
-        dense_matvec_f32(
+        matrix_matvec_f32_validated(
             self.model.weights.token_embeddings,
             config.vocabulary_size,
             hidden_size,
@@ -346,58 +358,36 @@ fn validate_config(
         .kv_heads
         .checked_mul(layer.head_dim)
         .ok_or(DecoderModelError::InvalidConfiguration)?;
-    let embedding_len = config
-        .vocabulary_size
-        .checked_mul(hidden)
-        .ok_or(DecoderModelError::InvalidConfiguration)?;
-    let square_len = hidden
-        .checked_mul(hidden)
-        .ok_or(DecoderModelError::InvalidConfiguration)?;
-    let kv_projection_len = kv_width
-        .checked_mul(hidden)
-        .ok_or(DecoderModelError::InvalidConfiguration)?;
-    let gate_projection_len = layer
-        .intermediate_size
-        .checked_mul(hidden)
-        .ok_or(DecoderModelError::InvalidConfiguration)?;
-    let down_projection_len = hidden
-        .checked_mul(layer.intermediate_size)
-        .ok_or(DecoderModelError::InvalidConfiguration)?;
-
-    if weights.token_embeddings.len() != embedding_len || weights.final_norm.len() != hidden {
+    if weights.final_norm.len() != hidden {
         return Err(DecoderModelError::BufferLengthMismatch);
     }
-
-    if !all_finite(weights.token_embeddings) || !all_finite(weights.final_norm) {
+    if !all_finite(weights.final_norm) {
         return Err(DecoderModelError::NonFiniteWeights);
     }
+    validate_model_matrix(weights.token_embeddings, config.vocabulary_size, hidden)?;
 
     for layer_weights in weights.layers {
-        if layer_weights.attention_norm.len() != hidden
-            || layer_weights.query_projection.len() != square_len
-            || layer_weights.key_projection.len() != kv_projection_len
-            || layer_weights.value_projection.len() != kv_projection_len
-            || layer_weights.attention_output.len() != square_len
-            || layer_weights.ffn_norm.len() != hidden
-            || layer_weights.gate_projection.len() != gate_projection_len
-            || layer_weights.up_projection.len() != gate_projection_len
-            || layer_weights.down_projection.len() != down_projection_len
-        {
+        if layer_weights.attention_norm.len() != hidden || layer_weights.ffn_norm.len() != hidden {
             return Err(DecoderModelError::BufferLengthMismatch);
         }
-
-        if !all_finite(layer_weights.attention_norm)
-            || !all_finite(layer_weights.query_projection)
-            || !all_finite(layer_weights.key_projection)
-            || !all_finite(layer_weights.value_projection)
-            || !all_finite(layer_weights.attention_output)
-            || !all_finite(layer_weights.ffn_norm)
-            || !all_finite(layer_weights.gate_projection)
-            || !all_finite(layer_weights.up_projection)
-            || !all_finite(layer_weights.down_projection)
-        {
+        if !all_finite(layer_weights.attention_norm) || !all_finite(layer_weights.ffn_norm) {
             return Err(DecoderModelError::NonFiniteWeights);
         }
+        validate_model_matrix(layer_weights.query_projection, hidden, hidden)?;
+        validate_model_matrix(layer_weights.key_projection, kv_width, hidden)?;
+        validate_model_matrix(layer_weights.value_projection, kv_width, hidden)?;
+        validate_model_matrix(layer_weights.attention_output, hidden, hidden)?;
+        validate_model_matrix(
+            layer_weights.gate_projection,
+            layer.intermediate_size,
+            hidden,
+        )?;
+        validate_model_matrix(layer_weights.up_projection, layer.intermediate_size, hidden)?;
+        validate_model_matrix(
+            layer_weights.down_projection,
+            hidden,
+            layer.intermediate_size,
+        )?;
     }
 
     // Comprueba también los productos de la caché antes de crear una sesión.
@@ -409,6 +399,18 @@ fn validate_config(
     )?;
 
     Ok(())
+}
+
+fn validate_model_matrix(
+    weights: MatrixWeights<'_>,
+    rows: usize,
+    columns: usize,
+) -> Result<(), DecoderModelError> {
+    validate_matrix_weights(weights, rows, columns).map_err(|error| match error {
+        LinearError::InvalidLength => DecoderModelError::BufferLengthMismatch,
+        LinearError::NonFiniteInput => DecoderModelError::NonFiniteWeights,
+        other => DecoderModelError::Linear(other),
+    })
 }
 
 fn validate_scratch(
@@ -537,14 +539,14 @@ mod tests {
     ) -> [DecoderLayerWeights<'a>; LAYERS] {
         let layer = DecoderLayerWeights {
             attention_norm,
-            query_projection: square,
-            key_projection: kv,
-            value_projection: kv,
+            query_projection: MatrixWeights::F32(square),
+            key_projection: MatrixWeights::F32(kv),
+            value_projection: MatrixWeights::F32(kv),
             ffn_norm: attention_norm,
-            attention_output: square,
-            gate_projection: ffn,
-            up_projection: ffn,
-            down_projection: ffn,
+            attention_output: MatrixWeights::F32(square),
+            gate_projection: MatrixWeights::F32(ffn),
+            up_projection: MatrixWeights::F32(ffn),
+            down_projection: MatrixWeights::F32(ffn),
         };
         [layer; LAYERS]
     }
@@ -557,7 +559,7 @@ mod tests {
         OrionDecoder::new(
             tiny_config(),
             DecoderModelWeights {
-                token_embeddings: embeddings,
+                token_embeddings: MatrixWeights::F32(embeddings),
                 final_norm,
                 layers,
             },
@@ -635,7 +637,7 @@ mod tests {
         let model = OrionDecoder::new(
             tiny_config(),
             DecoderModelWeights {
-                token_embeddings: &embeddings,
+                token_embeddings: MatrixWeights::F32(&embeddings),
                 final_norm: &huge_final_norm,
                 layers: &layers,
             },
@@ -719,7 +721,7 @@ mod tests {
         let mut layers = tiny_weights(&attention_norm, &square, &kv, &ffn);
 
         let invalid_layer = DecoderLayerWeights {
-            query_projection: &[0.0_f32; 4],
+            query_projection: MatrixWeights::F32(&[0.0_f32; 4]),
             ..layers[0]
         };
         layers[0] = invalid_layer;
@@ -727,7 +729,7 @@ mod tests {
             OrionDecoder::new(
                 tiny_config(),
                 DecoderModelWeights {
-                    token_embeddings: &embeddings,
+                    token_embeddings: MatrixWeights::F32(&embeddings),
                     final_norm: &norm,
                     layers: &layers,
                 },
@@ -743,7 +745,7 @@ mod tests {
             OrionDecoder::new(
                 tiny_config(),
                 DecoderModelWeights {
-                    token_embeddings: &embeddings,
+                    token_embeddings: MatrixWeights::F32(&embeddings),
                     final_norm: &non_finite_norm,
                     layers: &layers,
                 },

@@ -1,5 +1,18 @@
 # ORION benchmark record
 
+## ORION 0.0.1.16 — integración de TERNARY5 en matrices decoder
+
+- Commit validado: `15d6e1e5d9f40e16569e8f55bd8708beb8bfc1f6`.
+- GitHub Actions run: 168.
+- CI: formato, Clippy, 95 tests, cross-check AArch64 y nueve smoke benchmarks completados correctamente.
+- El fixture ORX usa 1 397 parámetros lógicos: 353 valores F32 (normas/escalas y matrices no cuantizadas) y 210 bytes de pesos TERNARY5.
+- El test end-to-end comprueba que embedding y proyección Q se conservan como `MatrixWeights::Ternary5` y que el decoder genera EOS sin expandir las matrices.
+
+La fórmula de almacenamiento de una matriz TERNARY5 con R filas y C columnas es `ceil(R × C / 5) + 4 × R` bytes, frente a `4 × R × C` para F32. Para matrices grandes el payload se aproxima a 20× menos bytes, pero las escalas, normas, matrices que sigan F32, KV cache, activaciones y logits reducen la mejora total.
+
+No se publica aquí un throughput comparativo TERNARY5/F32 de la nueva ruta ni una medición RSS: los smoke benchmarks de CI no son un estudio comparativo del decoder completo. El kernel de inferencia ternaria sigue siendo escalar. Se requieren pruebas idénticas en CPU física y ARM real para decidir si una LUT o SIMD mejora el tiempo sin comprometer el presupuesto de memoria.
+
+
 Los resultados de esta página son mediciones de referencia, no garantías de rendimiento. No deben compararse entre dispositivos distintos sin repetir la prueba con el mismo procedimiento.
 
 ## Resultado de CI — TERNARY5 scalar matvec baseline

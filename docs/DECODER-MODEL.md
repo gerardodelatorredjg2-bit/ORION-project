@@ -1,6 +1,6 @@
 # Pila decoder y sesión autoregresiva
 
-Estado: implementado en ORION 0.0.1.14 como runtime de referencia con pesos F32 aportados por el llamador. No incluye un checkpoint entrenado ni un loader ORX.
+Estado: implementado en ORION 0.0.1.16. Admite pesos F32 o matrices TERNARY5 packed con una escala F32 por fila, ya sea aportados por el llamador o cargados desde ORX. No incluye un checkpoint entrenado.
 
 ## Flujo de ejecución
 
@@ -32,9 +32,19 @@ La pila implementa ORION Decoder Baseline v1. Las formas son:
 | gate_projection / up_projection | [I, H] por capa |
 | down_projection | [H, I] por capa |
 
-V es vocabulary_size, H es hidden_size, Nkv es kv_heads, D es head_dim e I es intermediate_size. Los pesos son F32 row-major y sin bias, como fija la especificación de esta referencia.
+V es vocabulary_size, H es hidden_size, Nkv es kv_heads, D es head_dim e I es intermediate_size. Las normas y escalas son F32; cada matriz puede ser F32 row-major o TERNARY5 packed row-major con un factor F32 por fila. No se usan bias en esta referencia.
 
-El constructor valida la configuración, los productos de dimensiones con checked arithmetic, cada longitud de tensor y todos los valores finitos. La verificación completa se realiza una vez, no en cada token.
+El constructor valida la configuración, los productos de dimensiones con checked arithmetic, cada longitud de tensor y todos los valores finitos. Para TERNARY5 también valida una vez los códigos base-3 y el padding neutro final. El hot path por token no vuelve a escanear todas las matrices; procesa los grupos packed directamente.
+
+## Almacenamiento matricial
+
+`MatrixWeights::F32` conserva una matriz row-major F32. `MatrixWeights::Ternary5` contiene el flujo continuo TERNARY5 y un slice de escalas F32, una por fila. El embedding es también la cabeza LM tied y puede usar cualquiera de los dos almacenamientos.
+
+Para R filas y C columnas:
+- F32: `4 × R × C` bytes.
+- TERNARY5: `ceil(R × C / 5) + 4 × R` bytes para pesos y escalas.
+
+El payload ternario es 5 valores por byte (1.6 bits por peso), más las escalas. El ahorro total depende del tamaño de las filas y de cuántas matrices se cuantizan. KV cache, activaciones, scratch, logits, normas y escalas siguen en F32. Esta fórmula es un cálculo de almacenamiento, no una medición de RSS.
 
 ## Buffers y RAM
 
@@ -73,9 +83,10 @@ Los tests usan pesos sintéticos diminutos y deterministas. Demuestran que las o
 
 ## Trabajo pendiente
 
-- Soporte cuantizado directo en la ruta del decoder sin expansión F32 permanente.
+- Comparar cuantización TERNARY5 contra F32 con métricas de velocidad y memoria en hardware físico.
 - Integración de un protocolo de chat con tokens de control verificados y reglas anti-spoofing.
 - Aplicación de la política MemoryBudget de proceso completo y medición de RSS real.
+- Optimización LUT/SIMD para TERNARY5 basada en benchmarks comparativos.
 - Protocolo de chat confiable que inserte los IDs especiales sin permitir que texto ordinario fabrique cabeceras.
 - Checkpoint entrenado, corpus con procedencia y licencias, evaluación de calidad y métricas reales.
 

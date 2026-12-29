@@ -102,7 +102,7 @@ El estado de posición se reinicia por sesión. Si el prompt supera C tokens, la
 La referencia implementa decoder_layer_forward para un token y una capa. El orden es:
 
 1. Copiar hidden al buffer residual proporcionado por el llamador.
-2. RMSNorm pre-atención y proyecciones Q, K, V F32 row-major.
+2. RMSNorm pre-atención y proyecciones Q, K, V con matrices F32 row-major o TERNARY5 packed row-major y escalas F32 por fila.
 3. Aplicar RoPE a Q y K en la posición absoluta del token.
 4. Escribir K/V en la capa correspondiente de la KV cache y obtener su vista de prefijo.
 5. Ejecutar GQA causal incremental sobre ese prefijo.
@@ -120,6 +120,14 @@ Para cada nuevo token, las capas deben llamar append_layer en orden 0, 1, ..., L
 
 La longitud del vector K y del vector V por append es exactamente Nkv × D. Se rechazan NaN e infinito antes de copiar. El llamador debe calcular kv_cache_required_bytes y comprobar el MemoryBudget total antes de asignar los buffers. La caché comprueba overflow aritmético y el tamaño exacto de los slices, pero no asigna memoria ni administra el presupuesto por sí sola.
 
+## Representación de matrices TERNARY5
+
+Para una matriz de R filas y C columnas, el flujo lógico es row-major y continuo entre filas. Cinco valores ternarios {-1, 0, +1} se codifican en un byte TERNARY5; el tamaño exacto del flujo es `ceil(R × C / 5)` bytes. No hay padding entre filas; solo se permite padding neutro al final del tensor.
+
+Cada fila de salida tiene una escala F32. El descriptor TERNARY referencia el tensor de escalas mediante scale_tensor_id; este debe ser F32, rank 1, longitud R y quantization=0. El descriptor TERNARY usa quantization=1 y el bloque ORX usa codec TERNARY5. El quantization del directorio debe coincidir con el descriptor. Normas y sesgos (no se usan bias en este baseline) siguen en F32.
+
+El loader valida todos los códigos y el padding al construir OrionDecoder. Durante inferencia, matvec y embedding lookup leen el flujo packed y multiplican por las escalas sin materializar matrices F32. El runtime no afirma que el camino escalar sea más rápido que F32: hacen falta benchmarks comparativos en hardware físico.
+
 ## Compatibilidad y validación
 
 Un cargador conforme debe validar antes de ejecutar:
@@ -127,7 +135,7 @@ Un cargador conforme debe validar antes de ejecutar:
 - `architecture_id` exacto.
 - Cantidad, IDs y formas de todos los tensores requeridos.
 - Ausencia de IDs duplicados y de tensores requeridos ausentes.
-- Tipo F32, codec RAW, cuantización 0 y longitud exacta de bytes.
+- Normas/escalas en F32 RAW con quantization=0; matrices en F32 RAW o TERNARY5 con codec y quantization coherentes, escalas F32 por fila cuando corresponda y longitud exacta de bytes.
 - `parameter_count` y todos los productos de dimensiones sin overflow.
 - Todos los pesos finitos antes de iniciar la generación.
 - La suma de memoria de pesos, KV cache y scratch contra el presupuesto asignado.
@@ -136,7 +144,7 @@ Los tensores desconocidos con IDs reservados de extensión se rechazan en esta r
 
 ## Fuera de alcance
 
-En ORION 0.0.1.14 el runtime implementa OrionDecoder y OrionDecoderSession: embedding inicial, todas las capas, RMSNorm final, cabeza LM tied y AutoregressiveModel. En ORION 0.0.1.15 el loader ORX carga este mapa F32 RAW por bloques y valida sus dimensiones, metadatos y checksums. Un fixture diminuto ya ejecuta generación hasta EOS a través del decoder real. Esto no implica que exista un checkpoint entrenado ni una IA útil; los pesos del fixture son sintéticos. Solo un modelo entrenado y evaluado permitirá medir calidad, TTFT, tokens/s y RSS de inferencia real.
+En ORION 0.0.1.14 el runtime implementa OrionDecoder y OrionDecoderSession. En 0.0.1.15 el loader ORX conecta el decoder con OTK/OTV y valida ORMF/ODC1. En 0.0.1.16 se admiten matrices F32 o TERNARY5 packed con un tensor F32 de escala por fila; el kernel consume bytes packed sin expansión permanente. El fixture sintético carga embedding y Q ternarios y genera EOS a través del decoder real. No existe un checkpoint entrenado; la prueba no demuestra calidad conversacional, velocidad ni RSS de un modelo real.
 
 ## Configuración ODC1 en ORX
 

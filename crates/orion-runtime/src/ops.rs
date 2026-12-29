@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Error};
+
 /// Errores de dimensiones y estabilidad numérica de las operaciones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MathError {
@@ -18,6 +20,8 @@ pub enum MathError {
     NumericOverflow,
     /// El ID de token está fuera del vocabulario.
     TokenOutOfRange,
+    /// La codificación TERNARY5 contiene códigos o padding inválidos.
+    Ternary5(Ternary5Error),
 }
 
 /// RMSNorm sobre un vector, con escala aprendida.
@@ -195,6 +199,67 @@ pub fn embedding_lookup_f32(
     }
     output.copy_from_slice(embedding);
 
+    Ok(())
+}
+
+/// Copia un embedding TERNARY5 sin expandir la tabla.
+///
+/// Se usa una escala F32 por fila/token. La validez de todo el flujo packed
+/// se comprueba al construir el modelo; aquí solo se leen los grupos usados.
+pub fn embedding_lookup_ternary5_f32(
+    packed: &[u8],
+    row_scales: &[f32],
+    vocabulary_size: usize,
+    embedding_size: usize,
+    token_id: usize,
+    output: &mut [f32],
+) -> Result<(), MathError> {
+    if vocabulary_size == 0 || embedding_size == 0 || output.len() != embedding_size {
+        return Err(MathError::InvalidLength);
+    }
+    let elements = vocabulary_size
+        .checked_mul(embedding_size)
+        .ok_or(MathError::InvalidLength)?;
+    let expected_bytes = ternary5_encoded_len(elements).ok_or(MathError::InvalidLength)?;
+    if packed.len() != expected_bytes || row_scales.len() != vocabulary_size {
+        return Err(MathError::InvalidLength);
+    }
+    if token_id >= vocabulary_size {
+        return Err(MathError::TokenOutOfRange);
+    }
+    let scale = row_scales[token_id];
+    if !scale.is_finite() {
+        return Err(MathError::NonFiniteInput);
+    }
+
+    let row_start = token_id
+        .checked_mul(embedding_size)
+        .ok_or(MathError::InvalidLength)?;
+    let row_end = row_start
+        .checked_add(embedding_size)
+        .ok_or(MathError::InvalidLength)?;
+    let first_group = row_start / 5;
+    let end_group = ternary5_encoded_len(row_end).ok_or(MathError::InvalidLength)?;
+
+    // Valida todos los grupos de la fila antes de modificar el embedding.
+    for code in packed.iter().take(end_group).skip(first_group) {
+        decode_ternary5_group(*code).map_err(MathError::Ternary5)?;
+    }
+    for (group_index, code) in packed.iter().enumerate().take(end_group).skip(first_group) {
+        let decoded = decode_ternary5_group(*code).map_err(MathError::Ternary5)?;
+        let group_start = group_index * 5;
+        for (position, weight) in decoded.into_iter().enumerate() {
+            let global_index = group_start + position;
+            if (row_start..row_end).contains(&global_index) {
+                let column = global_index - row_start;
+                let value = f32::from(weight) * scale;
+                if !value.is_finite() {
+                    return Err(MathError::NumericOverflow);
+                }
+                output[column] = value;
+            }
+        }
+    }
     Ok(())
 }
 

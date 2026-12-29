@@ -15,7 +15,9 @@ use crate::attention::{
     grouped_query_attention_f32, rope_apply_in_place, AttentionError, GqaConfig,
 };
 use crate::kv_cache::{KvCache, KvCacheError};
-use crate::linear::{dense_matvec_f32, LinearError};
+use crate::linear::{
+    matrix_matvec_f32_validated, validate_matrix_weights, LinearError, MatrixWeights,
+};
 use crate::ops::{residual_add_in_place, rms_norm_f32, silu_mul_in_place, MathError};
 
 /// Parámetros dimensionales y numéricos de un bloque decoder.
@@ -37,9 +39,10 @@ pub struct DecoderLayerConfig {
     pub rope_theta: f32,
 }
 
-/// Pesos F32 row-major de una capa ORION Decoder Baseline v1.
+/// Pesos de una capa ORION Decoder Baseline v1.
 ///
-/// Las proyecciones no llevan bias en esta revisión. Q/O usan
+/// Las proyecciones admiten F32 row-major o TERNARY5 empaquetado con una escala
+/// F32 por fila. No llevan bias en esta revisión. Q/O usan
 /// [hidden_size, hidden_size], K/V [kv_heads*head_dim, hidden_size],
 /// Gate/Up [intermediate_size, hidden_size] y Down
 /// [hidden_size, intermediate_size].
@@ -48,21 +51,21 @@ pub struct DecoderLayerWeights<'a> {
     /// Escala aprendida de RMSNorm pre-atención: [hidden_size].
     pub attention_norm: &'a [f32],
     /// Proyección Q: [hidden_size, hidden_size].
-    pub query_projection: &'a [f32],
+    pub query_projection: MatrixWeights<'a>,
     /// Proyección K: [kv_heads*head_dim, hidden_size].
-    pub key_projection: &'a [f32],
+    pub key_projection: MatrixWeights<'a>,
     /// Proyección V: [kv_heads*head_dim, hidden_size].
-    pub value_projection: &'a [f32],
+    pub value_projection: MatrixWeights<'a>,
     /// Escala aprendida de RMSNorm pre-MLP: [hidden_size].
     pub ffn_norm: &'a [f32],
     /// Proyección de salida de atención: [hidden_size, hidden_size].
-    pub attention_output: &'a [f32],
+    pub attention_output: MatrixWeights<'a>,
     /// Proyección Gate: [intermediate_size, hidden_size].
-    pub gate_projection: &'a [f32],
+    pub gate_projection: MatrixWeights<'a>,
     /// Proyección Up: [intermediate_size, hidden_size].
-    pub up_projection: &'a [f32],
+    pub up_projection: MatrixWeights<'a>,
     /// Proyección Down: [hidden_size, intermediate_size].
-    pub down_projection: &'a [f32],
+    pub down_projection: MatrixWeights<'a>,
 }
 
 /// Buffers reutilizables requeridos por el forward de una capa.
@@ -162,6 +165,54 @@ pub fn decoder_layer_forward(
     scratch: &mut DecoderLayerScratch<'_>,
     cache: &mut KvCache<'_>,
 ) -> Result<(), DecoderLayerError> {
+    decoder_layer_forward_impl(
+        config,
+        layer_index,
+        position,
+        weights,
+        hidden,
+        scratch,
+        cache,
+        true,
+    )
+}
+
+/// Ejecuta una capa cuyos pesos ya fueron validados al crear el modelo.
+///
+/// Esta variante evita recorrer todos los bytes TERNARY5 en cada token. Solo
+/// debe llamarse después de una validación completa de cada matriz inmutable.
+pub(crate) fn decoder_layer_forward_validated(
+    config: DecoderLayerConfig,
+    layer_index: usize,
+    position: u32,
+    weights: DecoderLayerWeights<'_>,
+    hidden: &mut [f32],
+    scratch: &mut DecoderLayerScratch<'_>,
+    cache: &mut KvCache<'_>,
+) -> Result<(), DecoderLayerError> {
+    decoder_layer_forward_impl(
+        config,
+        layer_index,
+        position,
+        weights,
+        hidden,
+        scratch,
+        cache,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn decoder_layer_forward_impl(
+    config: DecoderLayerConfig,
+    layer_index: usize,
+    position: u32,
+    weights: DecoderLayerWeights<'_>,
+    hidden: &mut [f32],
+    scratch: &mut DecoderLayerScratch<'_>,
+    cache: &mut KvCache<'_>,
+    validate_weights: bool,
+) -> Result<(), DecoderLayerError> {
     let hidden_size = config.hidden_size;
     let intermediate_size = config.intermediate_size;
 
@@ -210,19 +261,6 @@ pub fn decoder_layer_forward(
         return Err(DecoderLayerError::BufferLengthMismatch);
     }
 
-    let q_matrix_len = hidden_size
-        .checked_mul(hidden_size)
-        .ok_or(DecoderLayerError::InvalidConfiguration)?;
-    let k_matrix_len = kv_width
-        .checked_mul(hidden_size)
-        .ok_or(DecoderLayerError::InvalidConfiguration)?;
-    let gate_matrix_len = intermediate_size
-        .checked_mul(hidden_size)
-        .ok_or(DecoderLayerError::InvalidConfiguration)?;
-    let down_matrix_len = hidden_size
-        .checked_mul(intermediate_size)
-        .ok_or(DecoderLayerError::InvalidConfiguration)?;
-
     if hidden.len() != hidden_size
         || scratch.residual.len() != hidden_size
         || scratch.normalized.len() != hidden_size
@@ -234,15 +272,18 @@ pub fn decoder_layer_forward(
         || scratch.up.len() != intermediate_size
         || weights.attention_norm.len() != hidden_size
         || weights.ffn_norm.len() != hidden_size
-        || weights.query_projection.len() != q_matrix_len
-        || weights.attention_output.len() != q_matrix_len
-        || weights.key_projection.len() != k_matrix_len
-        || weights.value_projection.len() != k_matrix_len
-        || weights.gate_projection.len() != gate_matrix_len
-        || weights.up_projection.len() != gate_matrix_len
-        || weights.down_projection.len() != down_matrix_len
     {
         return Err(DecoderLayerError::BufferLengthMismatch);
+    }
+
+    if validate_weights {
+        validate_matrix_weights(weights.query_projection, hidden_size, hidden_size)?;
+        validate_matrix_weights(weights.key_projection, kv_width, hidden_size)?;
+        validate_matrix_weights(weights.value_projection, kv_width, hidden_size)?;
+        validate_matrix_weights(weights.attention_output, hidden_size, hidden_size)?;
+        validate_matrix_weights(weights.gate_projection, intermediate_size, hidden_size)?;
+        validate_matrix_weights(weights.up_projection, intermediate_size, hidden_size)?;
+        validate_matrix_weights(weights.down_projection, hidden_size, intermediate_size)?;
     }
 
     if hidden.iter().any(|value| !value.is_finite()) {
@@ -258,21 +299,21 @@ pub fn decoder_layer_forward(
         config.rms_epsilon,
         scratch.normalized,
     )?;
-    dense_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.query_projection,
         hidden_size,
         hidden_size,
         scratch.normalized,
         scratch.query,
     )?;
-    dense_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.key_projection,
         kv_width,
         hidden_size,
         scratch.normalized,
         scratch.key,
     )?;
-    dense_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.value_projection,
         kv_width,
         hidden_size,
@@ -311,7 +352,7 @@ pub fn decoder_layer_forward(
     )?;
 
     // Proyección O y primer residual. query ya no contiene datos necesarios de Q.
-    dense_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.attention_output,
         hidden_size,
         hidden_size,
@@ -327,14 +368,14 @@ pub fn decoder_layer_forward(
         config.rms_epsilon,
         scratch.normalized,
     )?;
-    dense_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.gate_projection,
         intermediate_size,
         hidden_size,
         scratch.normalized,
         scratch.gate,
     )?;
-    dense_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.up_projection,
         intermediate_size,
         hidden_size,
@@ -342,7 +383,7 @@ pub fn decoder_layer_forward(
         scratch.up,
     )?;
     silu_mul_in_place(scratch.gate, scratch.up)?;
-    dense_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.down_projection,
         hidden_size,
         intermediate_size,
@@ -371,14 +412,14 @@ mod tests {
     ) -> DecoderLayerWeights<'a> {
         DecoderLayerWeights {
             attention_norm: norm,
-            query_projection: identity,
-            key_projection: identity,
-            value_projection: identity,
+            query_projection: MatrixWeights::F32(identity),
+            key_projection: MatrixWeights::F32(identity),
+            value_projection: MatrixWeights::F32(identity),
             ffn_norm: norm,
-            attention_output: identity,
-            gate_projection: identity,
-            up_projection: identity,
-            down_projection: down,
+            attention_output: MatrixWeights::F32(identity),
+            gate_projection: MatrixWeights::F32(identity),
+            up_projection: MatrixWeights::F32(identity),
+            down_projection: MatrixWeights::F32(down),
         }
     }
 
