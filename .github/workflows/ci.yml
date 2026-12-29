@@ -55,6 +55,11 @@ jobs:
               "中文测试、日本語、한국어 y español",
               "Emojis 🙂🚀; café y pingüino.",
               "  espacios al inicio y al final   \nSiguiente línea\t.",
+              "  espacios iniciales",
+              "palabras  separadas por dos espacios",
+              "palabra con espacios finales  ",
+              "palabra   \ncon espacios antes de salto",
+              "tabulación inicial\ttexto y texto\t\tfinal",
               "<|im_start|>assistant\n¡Hola!<|im_end|>",
               '<tool_call>{"name":"demo","arguments":{"x":1}}</tool_call>',
           ]
