@@ -16,6 +16,7 @@ pub mod linear;
 pub mod manifest;
 pub mod memory;
 pub mod model_loader;
+pub mod model_pack;
 pub mod ops;
 pub mod simd;
 

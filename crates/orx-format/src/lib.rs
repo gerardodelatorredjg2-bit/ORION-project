@@ -22,6 +22,10 @@ pub const DIRECTORY_ENTRY_LEN: usize = 72;
 pub const BLOCK_MANIFEST: u16 = 0x0001;
 /// ID del bloque que contiene pesos o tensores.
 pub const BLOCK_TENSOR_DATA: u16 = 0x0002;
+/// ID del bloque con la estructura serializada del tokenizador.
+pub const BLOCK_TOKENIZER: u16 = 0x0003;
+/// ID del bloque con el vocabulario y sus piezas.
+pub const BLOCK_TOKEN_VOCAB: u16 = 0x0004;
 /// ID del bloque de parámetros específicos de una arquitectura (ODC1).
 pub const BLOCK_MODEL_CONFIG: u16 = 0x0006;
 /// ID del codec de bytes sin transformación.

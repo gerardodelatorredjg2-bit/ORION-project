@@ -1,5 +1,18 @@
 # Changelog
 
+## ORION 0.0.1.21
+
+- Añade `plan_orx_directory`, que comparte el preflight de `write_orx` y devuelve offsets, codecs, alineaciones, longitudes y SHA-256.
+- Refactoriza el escritor para que el planner y la escritura física usen el mismo cálculo de layout.
+- Añade `ModelOrxSpec` y `write_model_orx` para insertar MANIFEST, serializar ORMF y escribir el archivo ORX completo.
+- Evita concatenar los pesos en un segundo buffer global; las entradas de modelo se suministran como slices.
+- Añade prueba end-to-end de empaquetado con tokenizer OTK/OTV generado, ORMF, pesos de fixture, checksums y lectura posterior.
+- Documenta el empaquetador y los límites explícitos de conversión.
+
+El empaquetador trabaja con bloques ya preparados. No importa checkpoints externos ni significa que exista un modelo entrenado.
+
+
+
 ## ORION 0.0.1.20
 
 - Añade `ManifestSpec` y `serialize_manifest` para construir MANIFEST ORMF v1.0/v1.1.

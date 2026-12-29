@@ -15,7 +15,7 @@ use core::fmt;
 use std::io::{Seek, SeekFrom, Write};
 
 use crate::{
-    codec, sha256, BLOCK_MANIFEST, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
+    codec, sha256, DirectoryEntry, BLOCK_MANIFEST, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
     DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC,
 };
 
@@ -95,6 +95,41 @@ struct PreparedBlock {
     checksum: [u8; 32],
 }
 
+struct PreparedContainer {
+    block_count: u32,
+    blocks: Vec<PreparedBlock>,
+    directory_offset: u64,
+    file_size: u64,
+}
+
+/// Calcula el directorio ORX que produciría `write_orx` sin escribir el payload.
+///
+/// Es útil para construir y validar un MANIFEST que referencia bloques por su
+/// índice definitivo. Usa exactamente el mismo preflight de tamaños, codecs,
+/// alineaciones, offsets y SHA-256 que el escritor físico.
+pub fn plan_orx_directory(blocks: &[BlockInput<'_>]) -> Result<Vec<DirectoryEntry>, WriteError> {
+    let prepared = prepare_container(blocks)?;
+    let mut directory = Vec::new();
+    directory
+        .try_reserve_exact(prepared.blocks.len())
+        .map_err(|_| WriteError::AllocationFailed)?;
+    for block in prepared.blocks {
+        directory.push(DirectoryEntry {
+            block_kind: block.block_kind,
+            codec: block.codec,
+            quantization: block.quantization,
+            flags: 0,
+            offset: block.offset,
+            stored_length: block.stored_length,
+            unpacked_length: block.unpacked_length,
+            alignment: block.alignment,
+            checksum_kind: 1,
+            checksum: block.checksum,
+        });
+    }
+    Ok(directory)
+}
+
 /// Escribe un contenedor ORX válido en un destino vacío que implemente
 /// `Write + Seek`.
 ///
@@ -107,6 +142,88 @@ pub fn write_orx<W: Write + Seek>(
     blocks: &[BlockInput<'_>],
     output: &mut W,
 ) -> Result<u64, WriteError> {
+    let PreparedContainer {
+        block_count,
+        blocks: prepared,
+        directory_offset,
+        file_size,
+    } = prepare_container(blocks)?;
+
+    // Rechazar destinos preexistentes evita que bytes antiguos sobrevivan tras
+    // file_size en un archivo reutilizado.
+    let existing_length = output
+        .seek(SeekFrom::End(0))
+        .map_err(|_| WriteError::IoError)?;
+    if existing_length != 0 {
+        return Err(WriteError::OutputNotEmpty);
+    }
+    output
+        .seek(SeekFrom::Start(0))
+        .map_err(|_| WriteError::IoError)?;
+
+    let mut header = [0_u8; HEADER_LEN];
+    header[0..4].copy_from_slice(&MAGIC);
+    header[4..6].copy_from_slice(&0_u16.to_le_bytes());
+    header[6..8].copy_from_slice(&0_u16.to_le_bytes());
+    header[8..10].copy_from_slice(&1_u16.to_le_bytes());
+    header[10..12].copy_from_slice(
+        &u16::try_from(HEADER_LEN)
+            .map_err(|_| WriteError::SizeOverflow)?
+            .to_le_bytes(),
+    );
+    header[16..24].copy_from_slice(&directory_offset.to_le_bytes());
+    header[24..28].copy_from_slice(&block_count.to_le_bytes());
+    header[28..32].copy_from_slice(
+        &u32::try_from(DIRECTORY_ENTRY_LEN)
+            .map_err(|_| WriteError::SizeOverflow)?
+            .to_le_bytes(),
+    );
+    header[32..40].copy_from_slice(&file_size.to_le_bytes());
+    output.write_all(&header).map_err(|_| WriteError::IoError)?;
+
+    let mut position = u64::try_from(HEADER_LEN).map_err(|_| WriteError::SizeOverflow)?;
+    for (block, metadata) in blocks.iter().zip(prepared.iter()) {
+        write_zeros(
+            output,
+            metadata
+                .offset
+                .checked_sub(position)
+                .ok_or(WriteError::SizeOverflow)?,
+        )?;
+        output
+            .write_all(block.data)
+            .map_err(|_| WriteError::IoError)?;
+        position = metadata
+            .offset
+            .checked_add(metadata.stored_length)
+            .ok_or(WriteError::SizeOverflow)?;
+    }
+
+    write_zeros(
+        output,
+        directory_offset
+            .checked_sub(position)
+            .ok_or(WriteError::SizeOverflow)?,
+    )?;
+
+    for metadata in &prepared {
+        let mut entry = [0_u8; DIRECTORY_ENTRY_LEN];
+        entry[0..2].copy_from_slice(&metadata.block_kind.to_le_bytes());
+        entry[2] = metadata.codec;
+        entry[3] = metadata.quantization;
+        entry[8..16].copy_from_slice(&metadata.offset.to_le_bytes());
+        entry[16..24].copy_from_slice(&metadata.stored_length.to_le_bytes());
+        entry[24..32].copy_from_slice(&metadata.unpacked_length.to_le_bytes());
+        entry[32..36].copy_from_slice(&metadata.alignment.to_le_bytes());
+        entry[36..38].copy_from_slice(&1_u16.to_le_bytes());
+        entry[40..72].copy_from_slice(&metadata.checksum);
+        output.write_all(&entry).map_err(|_| WriteError::IoError)?;
+    }
+
+    Ok(file_size)
+}
+
+fn prepare_container(blocks: &[BlockInput<'_>]) -> Result<PreparedContainer, WriteError> {
     if blocks.is_empty() {
         return Err(WriteError::EmptyContainer);
     }
@@ -191,78 +308,12 @@ pub fn write_orx<W: Write + Seek>(
         .checked_add(directory_length)
         .ok_or(WriteError::SizeOverflow)?;
 
-    // Rechazar destinos preexistentes evita que bytes antiguos sobrevivan tras
-    // file_size en un archivo reutilizado.
-    let existing_length = output
-        .seek(SeekFrom::End(0))
-        .map_err(|_| WriteError::IoError)?;
-    if existing_length != 0 {
-        return Err(WriteError::OutputNotEmpty);
-    }
-    output
-        .seek(SeekFrom::Start(0))
-        .map_err(|_| WriteError::IoError)?;
-
-    let mut header = [0_u8; HEADER_LEN];
-    header[0..4].copy_from_slice(&MAGIC);
-    header[4..6].copy_from_slice(&0_u16.to_le_bytes());
-    header[6..8].copy_from_slice(&0_u16.to_le_bytes());
-    header[8..10].copy_from_slice(&1_u16.to_le_bytes());
-    header[10..12].copy_from_slice(
-        &u16::try_from(HEADER_LEN)
-            .map_err(|_| WriteError::SizeOverflow)?
-            .to_le_bytes(),
-    );
-    header[16..24].copy_from_slice(&directory_offset.to_le_bytes());
-    header[24..28].copy_from_slice(&block_count.to_le_bytes());
-    header[28..32].copy_from_slice(
-        &u32::try_from(DIRECTORY_ENTRY_LEN)
-            .map_err(|_| WriteError::SizeOverflow)?
-            .to_le_bytes(),
-    );
-    header[32..40].copy_from_slice(&file_size.to_le_bytes());
-    output.write_all(&header).map_err(|_| WriteError::IoError)?;
-
-    let mut position = u64::try_from(HEADER_LEN).map_err(|_| WriteError::SizeOverflow)?;
-    for (block, metadata) in blocks.iter().zip(prepared.iter()) {
-        write_zeros(
-            output,
-            metadata
-                .offset
-                .checked_sub(position)
-                .ok_or(WriteError::SizeOverflow)?,
-        )?;
-        output
-            .write_all(block.data)
-            .map_err(|_| WriteError::IoError)?;
-        position = metadata
-            .offset
-            .checked_add(metadata.stored_length)
-            .ok_or(WriteError::SizeOverflow)?;
-    }
-
-    write_zeros(
-        output,
-        directory_offset
-            .checked_sub(position)
-            .ok_or(WriteError::SizeOverflow)?,
-    )?;
-
-    for metadata in &prepared {
-        let mut entry = [0_u8; DIRECTORY_ENTRY_LEN];
-        entry[0..2].copy_from_slice(&metadata.block_kind.to_le_bytes());
-        entry[2] = metadata.codec;
-        entry[3] = metadata.quantization;
-        entry[8..16].copy_from_slice(&metadata.offset.to_le_bytes());
-        entry[16..24].copy_from_slice(&metadata.stored_length.to_le_bytes());
-        entry[24..32].copy_from_slice(&metadata.unpacked_length.to_le_bytes());
-        entry[32..36].copy_from_slice(&metadata.alignment.to_le_bytes());
-        entry[36..38].copy_from_slice(&1_u16.to_le_bytes());
-        entry[40..72].copy_from_slice(&metadata.checksum);
-        output.write_all(&entry).map_err(|_| WriteError::IoError)?;
-    }
-
-    Ok(file_size)
+    Ok(PreparedContainer {
+        block_count,
+        blocks: prepared,
+        directory_offset,
+        file_size,
+    })
 }
 
 fn align_up(value: u64, alignment: u32) -> Result<u64, WriteError> {
@@ -333,11 +384,13 @@ mod tests {
                 data: &packed,
             },
         ];
+        let planned = plan_orx_directory(&blocks).expect("plan ORX directory");
         let mut output = Cursor::new(Vec::new());
         let file_size = write_orx(&blocks, &mut output).expect("write ORX");
 
         assert_eq!(file_size as usize, output.get_ref().len());
         let parsed = Container::parse(output.get_ref()).expect("parse emitted ORX");
+        assert_eq!(parsed.entries, planned);
         assert_eq!(parsed.entries.len(), 2);
         assert_eq!(parsed.block(0), Some(&b"ORM"[..]));
         assert_eq!(parsed.block(1), Some(&packed[..]));
