@@ -329,6 +329,7 @@ fn validate_config(
 ) -> Result<(), DecoderModelError> {
     let layer = config.layer;
     if config.vocabulary_size == 0
+        || config.vocabulary_size > u32::MAX as usize
         || config.max_context == 0
         || config.max_context > u32::MAX as usize
         || weights.layers.is_empty()
@@ -624,6 +625,46 @@ mod tests {
         assert_eq!(session.context_len(), 3);
 
         session.reset_session();
+        assert_eq!(session.context_len(), 0);
+    }
+
+    #[test]
+    fn resets_kv_context_when_final_norm_fails_after_layer_commit() {
+        let embeddings = [
+            1.0_f32, 0.0, 0.0, 0.0, //
+            0.0, 1.0, 0.0, 0.0, //
+            0.0, 0.0, 1.0, 0.0, //
+            0.0, 0.0, 0.0, 1.0,
+        ];
+        let huge_final_norm = [f32::MAX; HIDDEN];
+        let attention_norm = [1.0_f32; HIDDEN];
+        let square = [0.0_f32; 16];
+        let kv = [0.0_f32; 8];
+        let ffn = [0.0_f32; 16];
+        let layers = tiny_weights(&attention_norm, &square, &kv, &ffn);
+        let model = OrionDecoder::new(
+            tiny_config(),
+            DecoderModelWeights {
+                token_embeddings: &embeddings,
+                final_norm: &huge_final_norm,
+                layers: &layers,
+            },
+        )
+        .expect("finite weights are accepted at construction");
+        let elements = kv_cache_required_elements(LAYERS, CONTEXT, 1, 2).expect("KV elements");
+        let mut keys = vec![0.0_f32; elements];
+        let mut values = vec![0.0_f32; elements];
+        let mut scratch_buffers = TinyScratch::default();
+        let scratch = scratch_buffers.as_scratch();
+        let mut session = make_session(&model, &mut keys, &mut values, scratch);
+        let mut logits = [0.0_f32; VOCABULARY];
+
+        assert_eq!(
+            session.prefill(&[0], &mut logits),
+            Err(DecoderModelError::Math(MathError::NumericOverflow))
+        );
+        // La última capa ya había confirmado la posición; el wrapper debe
+        // descartar también ese avance si la norma/head final falla.
         assert_eq!(session.context_len(), 0);
     }
 
