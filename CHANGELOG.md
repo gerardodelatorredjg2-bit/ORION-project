@@ -1,5 +1,18 @@
 # Changelog
 
+## ORION 0.0.1.28
+
+- Añade el binario `orion-tokenizer-import` para convertir offline un `tokenizer.json` ByteLevel BPE admitido a dos archivos OTK/OTV v2.
+- Exige `--vocab-size` y recibe opcionalmente los IDs BOS/EOS/PAD desde la configuración del modelo.
+- Limita el JSON de entrada a 64 MiB y valida el par OTK/OTV generado con el runtime unificado antes de escribirlo.
+- Escribe OTK y OTV sin sobrescribir archivos existentes; si falla la segunda salida, elimina la primera creada por la misma operación.
+- Añade pruebas de argumentos, rutas duplicadas y escritura exclusiva de ambos bloques.
+- Actualiza `orion-inspect` para reconocer OTK/OTV v1 y v2 y eleva el límite de inspección del bloque tokenizer a 64 MiB.
+
+La herramienta produce los dos bloques de tokenizer; no genera un modelo ORX completo ni decide la arquitectura. El llamador aporta los IDs y el tamaño de vocabulario del modelo.
+
+
+
 ## ORION 0.0.1.27
 
 - Añade OTK/OTV v2 para ByteLevel BPE con normalización NFC, byte alphabet GPT-2 y AddedTokens.
