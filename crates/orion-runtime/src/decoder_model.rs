@@ -736,7 +736,7 @@ mod tests {
             OrionDecoder::new(
                 tiny_config(),
                 DecoderModelWeights {
-                    token_embeddings: &embeddings,
+                    token_embeddings: MatrixWeights::F32(&embeddings),
                     final_norm: &non_finite_norm,
                     layers: &layers,
                 },
