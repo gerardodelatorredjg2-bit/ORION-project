@@ -82,7 +82,6 @@ pub fn dense_matvec_f32_with_bias(
     dense_matvec_impl(weights, rows, columns, activations, Some(bias), output)
 }
 
-
 /// Valida una matriz sin expandir sus pesos empaquetados.
 ///
 /// Se ejecuta al construir el modelo, no por token. Comprueba también que el
@@ -124,10 +123,9 @@ pub fn validate_matrix_weights(
             }
             let trailing = elements % 5;
             if trailing != 0 {
-                let decoded = decode_ternary5_group(
-                    *packed.last().ok_or(LinearError::InvalidLength)?,
-                )
-                .map_err(LinearError::Ternary5)?;
+                let decoded =
+                    decode_ternary5_group(*packed.last().ok_or(LinearError::InvalidLength)?)
+                        .map_err(LinearError::Ternary5)?;
                 if decoded[trailing..].iter().any(|value| *value != 0) {
                     return Err(LinearError::Ternary5(Ternary5Error::InvalidPadding));
                 }
@@ -170,19 +168,10 @@ pub(crate) fn matrix_matvec_f32_validated(
             packed,
             row_scales,
         } => {
-            if row_scales.len() != rows
-                || row_scales.iter().any(|value| !value.is_finite())
-            {
+            if row_scales.len() != rows || row_scales.iter().any(|value| !value.is_finite()) {
                 return Err(LinearError::NonFiniteInput);
             }
-            ternary5_matvec_f32_validated(
-                packed,
-                rows,
-                columns,
-                activations,
-                row_scales,
-                output,
-            )
+            ternary5_matvec_f32_validated(packed, rows, columns, activations, row_scales, output)
             .map_err(LinearError::Ternary5)?;
             if output.iter().any(|value| !value.is_finite()) {
                 return Err(LinearError::NumericOverflow);
