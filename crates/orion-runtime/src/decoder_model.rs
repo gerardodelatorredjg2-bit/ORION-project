@@ -230,8 +230,8 @@ impl OrionDecoderSession<'_, '_, '_> {
         logits: &mut [f32],
     ) -> Result<(), DecoderModelError> {
         let config = self.model.config;
-        let position = u32::try_from(self.cache.context_len())
-            .map_err(|_| DecoderModelError::ContextFull)?;
+        let position =
+            u32::try_from(self.cache.context_len()).map_err(|_| DecoderModelError::ContextFull)?;
         let hidden_size = config.layer.hidden_size;
 
         embedding_lookup_f32(
@@ -285,11 +285,7 @@ impl AutoregressiveModel for OrionDecoderSession<'_, '_, '_> {
         self.cache.reset();
     }
 
-    fn prefill(
-        &mut self,
-        prompt: &[u32],
-        logits: &mut [f32],
-    ) -> Result<(), Self::Error> {
+    fn prefill(&mut self, prompt: &[u32], logits: &mut [f32]) -> Result<(), Self::Error> {
         self.cache.reset();
 
         if prompt.is_empty() {
@@ -314,11 +310,7 @@ impl AutoregressiveModel for OrionDecoderSession<'_, '_, '_> {
         Ok(())
     }
 
-    fn advance(
-        &mut self,
-        token_id: u32,
-        logits: &mut [f32],
-    ) -> Result<(), Self::Error> {
+    fn advance(&mut self, token_id: u32, logits: &mut [f32]) -> Result<(), Self::Error> {
         self.forward_token(token_id, logits)
     }
 }
@@ -372,9 +364,7 @@ fn validate_config(
         .checked_mul(layer.intermediate_size)
         .ok_or(DecoderModelError::InvalidConfiguration)?;
 
-    if weights.token_embeddings.len() != embedding_len
-        || weights.final_norm.len() != hidden
-    {
+    if weights.token_embeddings.len() != embedding_len || weights.final_norm.len() != hidden {
         return Err(DecoderModelError::BufferLengthMismatch);
     }
 
@@ -460,7 +450,7 @@ fn all_finite(values: &[f32]) -> bool {
 mod tests {
     use super::*;
     use crate::generation::{
-        generate_into, GenerationConfig, Sampling, SamplerScratch, StopReason,
+        generate_into, GenerationConfig, SamplerScratch, Sampling, StopReason,
     };
     use crate::kv_cache::kv_cache_required_elements;
     use std::sync::atomic::AtomicBool;
