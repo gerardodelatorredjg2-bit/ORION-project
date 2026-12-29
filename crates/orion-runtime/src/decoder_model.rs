@@ -37,7 +37,8 @@ pub struct DecoderModelConfig {
 /// Pesos de la pila decoder.
 ///
 /// token_embeddings también se usa como matriz LM head (pesos compartidos).
-/// Cada tensor es F32 row-major y permanece prestado durante la vida del modelo.
+/// Las matrices pueden ser F32 row-major o TERNARY5 packed con escala F32 por fila;
+/// las normas permanecen como slices F32 prestados durante la vida del modelo.
 #[derive(Debug, Clone, Copy)]
 pub struct DecoderModelWeights<'a> {
     /// Tabla [vocabulary_size, hidden_size].
