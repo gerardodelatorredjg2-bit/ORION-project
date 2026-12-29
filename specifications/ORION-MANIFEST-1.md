@@ -105,6 +105,14 @@ El parser ORMF debe:
 
 El parser devuelve una vista prestada sobre los descriptores. No carga pesos ni reserva buffers para una inferencia. El loader de ORION 0.0.1.16 entiende ORMF v1.1 para ORION_DECODER_V1 y admite matrices F32 RAW o TERNARY5 con escalas F32 por fila; las normas y escalas siguen siendo F32 RAW. Los consumidores genéricos pueden seguir usando la vista sin ejecutar un modelo.
 
+## 6.1. Serialización de referencia
+
+Desde ORION 0.0.1.20, `orion-runtime::manifest::serialize_manifest` construye un bloque ORMF v1.0/v1.1 a partir de `ManifestSpec`, descriptores y una vista del directorio ORX. El serializador calcula `parameter_count` a partir de `element_count`, codifica los enteros little-endian y escribe los campos reservados como cero.
+
+El constructor reabre el resultado con `ModelManifest::parse` antes de devolverlo. Por tanto, aplica el mismo contrato de IDs ascendentes, formas, referencias, tipos, codecs, cuantización, escalas y conteo de parámetros que exige el runtime al cargar.
+
+El constructor requiere que el llamador proporcione índices de bloques coherentes con el orden definitivo del directorio. No calcula offsets físicos ni checksums ORX y no conoce la semántica de los tensores de una arquitectura. La correspondencia entre datos de origen y descriptores debe demostrarla el importador mediante mapeos explícitos y pruebas.
+
 ## 7. Límites de la revisión
 
 ORMF v1.0/v1.1 no define todavía:
