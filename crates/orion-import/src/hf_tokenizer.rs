@@ -8,8 +8,8 @@ use serde_json::{Map, Number, Value};
 use std::collections::{BTreeMap, HashMap};
 
 use orion_tokenizer::{
-    HfAddedTokenData, HfBpeData, HfTokenizerError, SpecialTokenKind,
-    HF_BYTELEVEL_PRETOKENIZER_REGEX,
+    HfAddedTokenData, HfBpeData, HfBpeScratch, HfByteBpeTokenizer, HfTokenizerError,
+    SpecialTokenKind, HF_BYTELEVEL_PRETOKENIZER_REGEX,
 };
 
 const MAX_TOKENIZER_JSON_BYTES: usize = 64 * 1024 * 1024;
@@ -136,7 +136,7 @@ impl<'de> Deserialize<'de> for StrictJsonValue {
     }
 }
 
-fn object<'a>(value: &'a Value) -> Result<&'a Map<String, Value>, HfTokenizerImportError> {
+fn object(value: &Value) -> Result<&Map<String, Value>, HfTokenizerImportError> {
     value.as_object().ok_or(HfTokenizerImportError::InvalidJson)
 }
 fn required<'a>(value: &'a Value, key: &str) -> Result<&'a Value, HfTokenizerImportError> {
@@ -154,14 +154,6 @@ fn number_u32(value: &Value) -> Result<u32, HfTokenizerImportError> {
     u32::try_from(value.as_u64().ok_or(HfTokenizerImportError::InvalidJson)?)
         .map_err(|_| HfTokenizerImportError::InvalidTokenId)
 }
-fn nullable_id(value: &Value) -> Result<Option<u32>, HfTokenizerImportError> {
-    if value.is_null() {
-        Ok(None)
-    } else {
-        Ok(Some(number_u32(value)?))
-    }
-}
-
 fn check_bytelevel_node(
     value: &Value,
     unsupported: HfTokenizerImportError,
@@ -254,8 +246,8 @@ pub fn import_huggingface_tokenizer_json(
     if string(required(model, "type")?)? != "BPE"
         || !required(model, "dropout")?.is_null()
         || !required(model, "unk_token")?.is_null()
-        || string(required(model, "continuing_subword_prefix")?)? != ""
-        || string(required(model, "end_of_word_suffix")?)? != ""
+        || !string(required(model, "continuing_subword_prefix")?)?.is_empty()
+        || !string(required(model, "end_of_word_suffix")?)?.is_empty()
         || bool_value(required(model, "fuse_unk")?)?
         || bool_value(required(model, "byte_fallback")?)?
     {
