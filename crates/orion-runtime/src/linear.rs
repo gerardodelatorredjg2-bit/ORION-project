@@ -107,10 +107,7 @@ pub fn validate_matrix_weights(
                 return Err(LinearError::NonFiniteInput);
             }
         }
-        MatrixWeights::Ternary5 {
-            packed,
-            row_scales,
-        } => {
+        MatrixWeights::Ternary5 { packed, row_scales } => {
             let expected = ternary5_encoded_len(elements).ok_or(LinearError::InvalidLength)?;
             if packed.len() != expected || row_scales.len() != rows {
                 return Err(LinearError::InvalidLength);
@@ -172,7 +169,7 @@ pub(crate) fn matrix_matvec_f32_validated(
                 return Err(LinearError::NonFiniteInput);
             }
             ternary5_matvec_f32_validated(packed, rows, columns, activations, row_scales, output)
-            .map_err(LinearError::Ternary5)?;
+                .map_err(LinearError::Ternary5)?;
             if output.iter().any(|value| !value.is_finite()) {
                 return Err(LinearError::NumericOverflow);
             }
@@ -232,7 +229,6 @@ fn dense_matvec_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     #[test]
     fn ternary5_matrix_matches_hand_calculated_projection_without_expansion() {
