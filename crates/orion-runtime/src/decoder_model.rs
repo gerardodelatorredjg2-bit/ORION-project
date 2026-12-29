@@ -13,7 +13,7 @@
 use core::fmt;
 
 use crate::decoder_layer::{
-    decoder_layer_forward, DecoderLayerConfig, DecoderLayerError, DecoderLayerScratch,
+    decoder_layer_forward_validated, DecoderLayerConfig, DecoderLayerError, DecoderLayerScratch,
     DecoderLayerWeights,
 };
 use crate::generation::AutoregressiveModel;
@@ -260,7 +260,7 @@ impl OrionDecoderSession<'_, '_, '_> {
         }
 
         for (layer_index, layer_weights) in self.model.weights.layers.iter().enumerate() {
-            decoder_layer_forward(
+            decoder_layer_forward_validated(
                 config.layer,
                 layer_index,
                 position,
@@ -743,7 +743,7 @@ mod tests {
             OrionDecoder::new(
                 tiny_config(),
                 DecoderModelWeights {
-                    token_embeddings: &embeddings,
+                    token_embeddings: MatrixWeights::F32(&embeddings),
                     final_norm: &norm,
                     layers: &layers,
                 },
