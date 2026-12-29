@@ -67,6 +67,11 @@ impl fmt::Display for HfTokenizerError {
 impl std::error::Error for HfTokenizerError {}
 
 #[derive(Debug, Clone, Copy)]
+struct MergeRule {
+    result_id: u32,
+}
+
+#[derive(Debug, Clone, Copy)]
 struct MergeCandidate {
     rank: u32,
     left: u32,
