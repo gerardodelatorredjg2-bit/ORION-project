@@ -11,8 +11,7 @@ use orx_format::{
 };
 
 use crate::manifest::{
-    serialize_manifest, ManifestError, ManifestSpec, MANIFEST_HEADER_LEN,
-    TENSOR_DESCRIPTOR_LEN,
+    serialize_manifest, ManifestError, ManifestSpec, MANIFEST_HEADER_LEN, TENSOR_DESCRIPTOR_LEN,
 };
 
 /// Datos necesarios para empaquetar un modelo en un único archivo ORX.
@@ -71,7 +70,11 @@ pub fn write_model_orx<W: Write + Seek>(
     if spec.manifest_block_index > spec.blocks.len() {
         return Err(ModelPackError::InvalidManifestIndex);
     }
-    if spec.blocks.iter().any(|block| block.block_kind == BLOCK_MANIFEST) {
+    if spec
+        .blocks
+        .iter()
+        .any(|block| block.block_kind == BLOCK_MANIFEST)
+    {
         return Err(ModelPackError::ManifestBlockAlreadyProvided);
     }
 
@@ -121,11 +124,10 @@ pub fn write_model_orx<W: Write + Seek>(
 
     // El planner comparte el preflight exacto del escritor físico y devuelve
     // las mismas entradas que terminarán en el directorio del archivo.
-    let directory =
-        plan_orx_directory(&blocks).map_err(ModelPackError::Writer)?;
+    let directory = plan_orx_directory(&blocks).map_err(ModelPackError::Writer)?;
 
-    let manifest_bytes = serialize_manifest(spec.manifest, &directory)
-        .map_err(ModelPackError::Manifest)?;
+    let manifest_bytes =
+        serialize_manifest(spec.manifest, &directory).map_err(ModelPackError::Manifest)?;
     if manifest_bytes.len() != manifest_length {
         return Err(ModelPackError::SizeOverflow);
     }
@@ -229,7 +231,10 @@ mod tests {
         .expect("load packed tokenizer");
         assert_eq!(tokenizer.vocab_size() as u32, manifest.vocabulary_size);
         assert_eq!(container.block(3), Some(&weights[..]));
-        assert!(container.entries.iter().all(|entry| entry.checksum_kind == 1));
+        assert!(container
+            .entries
+            .iter()
+            .all(|entry| entry.checksum_kind == 1));
     }
 
     #[test]
