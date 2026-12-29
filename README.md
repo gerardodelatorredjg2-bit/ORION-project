@@ -106,7 +106,7 @@ cargo check --workspace --target aarch64-unknown-linux-gnu
 
 ## Alcance real de 0.0.1.31
 
-En 0.0.1.31, `orion-runtime::qwen2` define `QWEN2_DECODER_V1` y QDC1, una configuración versionada que declara split-half, bias Q/K/V y embeddings atados sin modificar ORION_DECODER_V1. El módulo valida el mapa de 12 tensores por capa: matrices BF16, normas y biases F32, IDs reservados, dimensiones, tamaños RAW y coherencia con ORMF. ORMF reconoce además el dtype BF16 (código 5) y valida su almacenamiento RAW de dos bytes por elemento. Todavía no hay kernel BF16 ni ruta de carga Qwen; el contrato permite preparar el importador sin inventar formatos ni reinterpretar los artefactos V1.
+En 0.0.1.31, `orion-runtime::qwen2` define `QWEN2_DECODER_V1` y QDC1, una configuración versionada que declara split-half, bias Q/K/V y embeddings atados sin modificar ORION_DECODER_V1. El módulo valida el mapa de 12 tensores por capa: matrices BF16, normas y biases F32, IDs reservados, dimensiones, tamaños RAW y coherencia con ORMF. ORMF v1.2 reconoce además el dtype BF16 (código 5) y valida su almacenamiento RAW de dos bytes por elemento; v1.0/v1.1 siguen rechazándolo. Todavía no hay kernel BF16 ni ruta de carga Qwen; el contrato permite preparar el importador sin inventar formatos ni reinterpretar los artefactos V1.
 
 En 0.0.1.30 se incorporaron las primitivas matemáticas del decoder para RoPE split-half y bias opcional Q/K/V, manteniendo ORION_DECODER_V1 intercalado y bias-free. En 0.0.1.29 se añadió una prueba golden de IDs y decode contra Hugging Face Tokenizers para el tokenizer real Qwen2.5 fijado. Esas pruebas no descargan ni ejecutan los pesos neuronales.
 
