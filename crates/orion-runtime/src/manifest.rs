@@ -1010,4 +1010,107 @@ mod tests {
             TensorDType::Ternary
         );
     }
+
+    #[test]
+    fn serializes_and_reloads_v1_0_manifest() {
+        let (source, directory) = valid_fixture();
+        let parsed_source = ModelManifest::parse(&source, &directory).expect("source manifest");
+        let tensor = parsed_source.tensor(0).expect("tensor descriptor");
+        let encoded = serialize_manifest(
+            ManifestSpec {
+                schema_minor: 0,
+                architecture_id: "ORION_TEST_V1",
+                vocabulary_size: 128,
+                hidden_size: 16,
+                layer_count: 2,
+                max_context: 64,
+                tokenizer_block_index: 1,
+                vocabulary_block_index: 2,
+                model_config_block_index: None,
+                tensors: &[tensor],
+            },
+            &directory,
+        )
+        .expect("serialize manifest");
+
+        assert_eq!(encoded, source);
+        let reloaded = ModelManifest::parse(&encoded, &directory).expect("reload manifest");
+        assert_eq!(reloaded.architecture_id, "ORION_TEST_V1");
+        assert_eq!(reloaded.parameter_count, 4);
+        assert_eq!(reloaded.tensor(0), Some(tensor));
+    }
+
+    #[test]
+    fn serializes_and_reloads_v1_1_with_model_config() {
+        let (source, mut directory) = valid_fixture();
+        let parsed_source = ModelManifest::parse(&source, &directory).expect("source manifest");
+        let tensor = parsed_source.tensor(0).expect("tensor descriptor");
+        directory.push(directory_entry(BLOCK_MODEL_CONFIG, CODEC_RAW, 0, 32, 32));
+        let encoded = serialize_manifest(
+            ManifestSpec {
+                schema_minor: 1,
+                architecture_id: "ORION_TEST_V1",
+                vocabulary_size: 128,
+                hidden_size: 16,
+                layer_count: 2,
+                max_context: 64,
+                tokenizer_block_index: 1,
+                vocabulary_block_index: 2,
+                model_config_block_index: Some(4),
+                tensors: &[tensor],
+            },
+            &directory,
+        )
+        .expect("serialize manifest");
+
+        let reloaded = ModelManifest::parse(&encoded, &directory).expect("reload manifest");
+        assert_eq!(reloaded.schema_minor, 1);
+        assert_eq!(reloaded.model_config_block_index, Some(4));
+        assert_eq!(reloaded.parameter_count, 4);
+    }
+
+    #[test]
+    fn serializer_rejects_invalid_architecture_schema_and_directory() {
+        let (source, directory) = valid_fixture();
+        let tensor = ModelManifest::parse(&source, &directory)
+            .expect("source manifest")
+            .tensor(0)
+            .expect("tensor descriptor");
+        let mut spec = ManifestSpec {
+            schema_minor: 0,
+            architecture_id: "ORION_TEST_V1",
+            vocabulary_size: 128,
+            hidden_size: 16,
+            layer_count: 2,
+            max_context: 64,
+            tokenizer_block_index: 1,
+            vocabulary_block_index: 2,
+            model_config_block_index: None,
+            tensors: &[tensor],
+        };
+
+        spec.architecture_id = "invalid lowercase";
+        assert_eq!(
+            serialize_manifest(spec, &directory),
+            Err(ManifestError::InvalidArchitectureId)
+        );
+
+        spec.architecture_id = "ORION_TEST_V1";
+        spec.schema_minor = 0;
+        spec.model_config_block_index = Some(4);
+        assert_eq!(
+            serialize_manifest(spec, &directory),
+            Err(ManifestError::InvalidModelConfigBlock)
+        );
+
+        spec.schema_minor = 0;
+        spec.model_config_block_index = None;
+        let mut bad_directory = directory.clone();
+        bad_directory[3].stored_length = 4;
+        assert_eq!(
+            serialize_manifest(spec, &bad_directory),
+            Err(ManifestError::TensorLengthMismatch)
+        );
+    }
+
 }
