@@ -252,7 +252,6 @@ pub fn validate_tensor_mappings<'i, 'm>(
     Ok(output)
 }
 
-
 /// Valida un solo tensor contra su descriptor fuente sin construir tablas auxiliares.
 ///
 /// Es compartida por la validación de archivos individuales y la de conjuntos
