@@ -202,7 +202,6 @@ pub fn embedding_lookup_f32(
     Ok(())
 }
 
-
 /// Copia un embedding TERNARY5 sin expandir la tabla.
 ///
 /// Se usa una escala F32 por fila/token. La validez de todo el flujo packed
@@ -221,8 +220,7 @@ pub fn embedding_lookup_ternary5_f32(
     let elements = vocabulary_size
         .checked_mul(embedding_size)
         .ok_or(MathError::InvalidLength)?;
-    let expected_bytes =
-        ternary5_encoded_len(elements).ok_or(MathError::InvalidLength)?;
+    let expected_bytes = ternary5_encoded_len(elements).ok_or(MathError::InvalidLength)?;
     if packed.len() != expected_bytes || row_scales.len() != vocabulary_size {
         return Err(MathError::InvalidLength);
     }
@@ -247,12 +245,7 @@ pub fn embedding_lookup_ternary5_f32(
     for code in packed.iter().take(end_group).skip(first_group) {
         decode_ternary5_group(*code).map_err(MathError::Ternary5)?;
     }
-    for (group_index, code) in packed
-        .iter()
-        .enumerate()
-        .take(end_group)
-        .skip(first_group)
-    {
+    for (group_index, code) in packed.iter().enumerate().take(end_group).skip(first_group) {
         let decoded = decode_ternary5_group(*code).map_err(MathError::Ternary5)?;
         let group_start = group_index * 5;
         for (position, weight) in decoded.into_iter().enumerate() {
