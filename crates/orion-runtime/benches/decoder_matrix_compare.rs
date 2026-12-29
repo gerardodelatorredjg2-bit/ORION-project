@@ -51,8 +51,6 @@ struct FloatModelStorage {
 }
 
 struct PackedMatrix {
-    rows: usize,
-    columns: usize,
     bytes: Vec<u8>,
     scales: Vec<f32>,
 }
@@ -168,11 +166,7 @@ fn make_float_model() -> FloatModelStorage {
     }
 }
 
-fn quantize_rows(
-    values: &[f32],
-    rows: usize,
-    columns: usize,
-) -> Result<PackedMatrix, Box<dyn std::error::Error>> {
+fn quantize_rows(values: &[f32], rows: usize, columns: usize) -> PackedMatrix {
     assert_eq!(values.len(), rows * columns);
     let mut ternary = vec![0_i8; values.len()];
     let mut scales = vec![1.0_f32; rows];
@@ -197,41 +191,36 @@ fn quantize_rows(
         }
     }
 
-    let encoded_length = ternary5_encoded_len(ternary.len()).ok_or("TERNARY5 length overflow")?;
+    let encoded_length =
+        ternary5_encoded_len(ternary.len()).expect("bounded benchmark tensor length");
     let mut bytes = vec![0_u8; encoded_length];
-    encode_ternary5(&ternary, &mut bytes)?;
+    encode_ternary5(&ternary, &mut bytes)
+        .expect("ternary quantizer only emits valid values");
 
-    Ok(PackedMatrix {
-        rows,
-        columns,
-        bytes,
-        scales,
-    })
+    PackedMatrix { bytes, scales }
 }
 
-fn make_packed_model(
-    float: &FloatModelStorage,
-) -> Result<PackedModelStorage, Box<dyn std::error::Error>> {
+fn make_packed_model(float: &FloatModelStorage) -> PackedModelStorage {
     let mut layers = Vec::with_capacity(LAYERS);
     for layer in &float.layers {
         layers.push(PackedLayer {
             attention_norm: layer.attention_norm.clone(),
-            query: quantize_rows(&layer.query, HIDDEN, HIDDEN)?,
-            key: quantize_rows(&layer.key, KV_WIDTH, HIDDEN)?,
-            value: quantize_rows(&layer.value, KV_WIDTH, HIDDEN)?,
+            query: quantize_rows(&layer.query, HIDDEN, HIDDEN),
+            key: quantize_rows(&layer.key, KV_WIDTH, HIDDEN),
+            value: quantize_rows(&layer.value, KV_WIDTH, HIDDEN),
             ffn_norm: layer.ffn_norm.clone(),
-            attention_output: quantize_rows(&layer.attention_output, HIDDEN, HIDDEN)?,
-            gate: quantize_rows(&layer.gate, INTERMEDIATE, HIDDEN)?,
-            up: quantize_rows(&layer.up, INTERMEDIATE, HIDDEN)?,
-            down: quantize_rows(&layer.down, HIDDEN, INTERMEDIATE)?,
+            attention_output: quantize_rows(&layer.attention_output, HIDDEN, HIDDEN),
+            gate: quantize_rows(&layer.gate, INTERMEDIATE, HIDDEN),
+            up: quantize_rows(&layer.up, INTERMEDIATE, HIDDEN),
+            down: quantize_rows(&layer.down, HIDDEN, INTERMEDIATE),
         });
     }
 
-    Ok(PackedModelStorage {
-        embeddings: quantize_rows(&float.embeddings, VOCABULARY, HIDDEN)?,
+    PackedModelStorage {
+        embeddings: quantize_rows(&float.embeddings, VOCABULARY, HIDDEN),
         final_norm: float.final_norm.clone(),
         layers,
-    })
+    }
 }
 
 fn float_layer_weights(layers: &[FloatLayer]) -> Vec<DecoderLayerWeights<'_>> {
@@ -353,6 +342,8 @@ fn measure_prefill(
     let mut session = model.create_session(&mut keys, &mut values, scratch)?;
     let mut logits = vec![0.0_f32; VOCABULARY];
 
+    // Warm-up excluido de la ventana medida.
+    session.prefill(prompt, &mut logits)?;
     let start = Instant::now();
     for _ in 0..ITERATIONS {
         session.prefill(black_box(prompt), black_box(&mut logits))?;
@@ -364,7 +355,7 @@ fn measure_prefill(
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let float_storage = make_float_model();
-    let packed_storage = make_packed_model(&float_storage)?;
+    let packed_storage = make_packed_model(&float_storage);
     let float_layers = float_layer_weights(&float_storage.layers);
     let packed_layers = packed_layer_weights(&packed_storage.layers);
 
