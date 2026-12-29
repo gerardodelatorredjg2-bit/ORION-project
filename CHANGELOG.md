@@ -1,5 +1,17 @@
 # Changelog
 
+## ORION 0.0.1.30
+
+- Añade `RopeLayout::SplitHalf` para Qwen2/Llama y conserva `Interleaved` como layout por defecto de ORION Decoder v1.
+- Añade `rope_apply_in_place_with_layout` con preflight numérico transaccional y mantiene `rope_apply_in_place` como wrapper compatible intercalado.
+- Añade bias opcional en proyecciones Q/K/V; se aplica después de matvec y antes de RoPE.
+- Valida longitud y finitud de los bias al crear el decoder y en la ruta pública de capa.
+- Mantiene el loader ORX `ORION_DECODER_V1` explícitamente intercalado y sin bias; no reinterpreta artefactos v1.
+- Añade tests para RoPE split-half y sesgos Q/K/V, además de errores de forma.
+- Documenta la arquitectura, conversión pendiente y presupuesto de memoria de Qwen2.5-0.5B-Instruct en `docs/QWEN2-IMPORT-PLAN.md`.
+
+Este hito habilita primitivas matemáticas del decoder, no la carga de Qwen ORX. Aún faltan configuración/manifest versionados, tensor map específico, BF16 nativo, chat template e inferencia comparada contra logits de referencia.
+
 ## ORION 0.0.1.29
 
 - Añade una prueba de interoperabilidad golden con el tokenizer oficial de Qwen2.5-0.5B-Instruct, fijado a una revisión inmutable de Hugging Face.
