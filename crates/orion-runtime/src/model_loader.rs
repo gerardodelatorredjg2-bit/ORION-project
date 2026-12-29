@@ -354,7 +354,7 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
         if block_len > tensor_buffer.len() {
             return Err(ModelLoadError::BufferTooSmall);
         }
-        reader.read_block_into(tensor.block_index as usize, &mut tensor_buffer[..block_len])?;
+        reader.read_block_into(tensor.block_index as usize, &mut buffers.tensor[..block_len])?;
         match tensor.dtype {
             TensorDType::F32 => {
                 let elements = usize::try_from(tensor.element_count)
@@ -412,13 +412,8 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
         return Err(ModelLoadError::WeightBufferLengthMismatch);
     }
 
-    let weights = build_loaded_weights(
-        weight_storage,
-        packed_weight_storage,
-        &ranges,
-        &manifest,
-        config,
-    )?;
+    let weights =
+        build_loaded_weights(weight_storage, packed_weight_storage, &ranges, &manifest)?;
     Ok(LoadedDecoderArtifact {
         config,
         manifest,
@@ -435,7 +430,6 @@ fn build_loaded_weights<'a>(
     packed_storage: &'a [u8],
     ranges: &[TensorStorageRange],
     manifest: &ModelManifest<'_>,
-    config: DecoderModelConfig,
 ) -> Result<LoadedDecoderWeights<'a>, ModelLoadError> {
     let token_embeddings =
         matrix_from_storage(1, 3, ranges, float_storage, packed_storage, manifest)?;
@@ -1114,7 +1108,7 @@ mod tests {
         scale_tensor_id: u32,
         values: &[i8],
     ) -> TestTensor {
-        let mut data = vec![0_u8; (values.len() + 4) / 5];
+        let mut data = vec![0_u8; values.len().div_ceil(5)];
         encode_ternary5(values, &mut data).expect("encode TERNARY5 tensor");
         TestTensor {
             id,
@@ -1350,16 +1344,22 @@ mod tests {
         file
     }
 
-    fn allocate_loader_buffers(
-        requirements: DecoderLoadRequirements,
-    ) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<f32>, Vec<u8>) {
-        (
-            vec![0_u8; requirements.tokenizer_buffer_bytes],
-            vec![0_u8; requirements.vocabulary_buffer_bytes],
-            vec![0_u8; requirements.tensor_buffer_bytes],
-            vec![0.0_f32; requirements.weight_buffer_elements],
-            vec![0_u8; requirements.packed_weight_buffer_bytes],
-        )
+    struct LoaderBuffers {
+        tokenizer: Vec<u8>,
+        vocabulary: Vec<u8>,
+        tensor: Vec<u8>,
+        weights_f32: Vec<f32>,
+        weights_packed: Vec<u8>,
+    }
+
+    fn allocate_loader_buffers(requirements: DecoderLoadRequirements) -> LoaderBuffers {
+        LoaderBuffers {
+            tokenizer: vec![0_u8; requirements.tokenizer_buffer_bytes],
+            vocabulary: vec![0_u8; requirements.vocabulary_buffer_bytes],
+            tensor: vec![0_u8; requirements.tensor_buffer_bytes],
+            weights_f32: vec![0.0_f32; requirements.weight_buffer_elements],
+            weights_packed: vec![0_u8; requirements.packed_weight_buffer_bytes],
+        }
     }
 
     #[test]
@@ -1380,22 +1380,16 @@ mod tests {
         assert_eq!(requirements.kv_buffer_elements_each, LAYERS * CONTEXT * 2);
         assert_eq!(requirements.scratch_f64_elements, CONTEXT);
 
-        let (
-            mut tokenizer_buffer,
-            mut vocabulary_buffer,
-            mut tensor_buffer,
-            mut weight_storage,
-            mut packed_storage,
-        ) = allocate_loader_buffers(requirements);
+        let mut buffers = allocate_loader_buffers(requirements);
         let artifact = load_decoder_artifact(
             &mut reader,
             &mut manifest_buffer,
             &mut config_buffer,
-            &mut tokenizer_buffer,
-            &mut vocabulary_buffer,
-            &mut tensor_buffer,
-            &mut weight_storage,
-            &mut packed_storage,
+            &mut buffers.tokenizer,
+            &mut buffers.vocabulary,
+            &mut buffers.tensor,
+            &mut buffers.weights_f32,
+            &mut buffers.weights_packed,
         )
         .expect("load ORX model");
 
@@ -1506,24 +1500,18 @@ mod tests {
             &mut config_buffer,
         )
         .expect("metadata is valid");
-        let (
-            mut tokenizer_buffer,
-            mut vocabulary_buffer,
-            mut tensor_buffer,
-            mut weight_storage,
-            mut packed_storage,
-        ) = allocate_loader_buffers(requirements);
+        let mut buffers = allocate_loader_buffers(requirements);
 
         assert_eq!(
             load_decoder_artifact(
                 &mut reader,
                 &mut manifest_buffer,
                 &mut config_buffer,
-                &mut tokenizer_buffer,
-                &mut vocabulary_buffer,
-                &mut tensor_buffer,
-                &mut weight_storage,
-                &mut packed_storage,
+                &mut buffers.tokenizer,
+                &mut buffers.vocabulary,
+                &mut buffers.tensor,
+                &mut buffers.weights_f32,
+                &mut buffers.weights_packed,
             )
             .err(),
             Some(ModelLoadError::Orx(ParseError::ChecksumMismatch))
