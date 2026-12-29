@@ -74,7 +74,7 @@ Las combinaciones permitidas son estrictas:
 
 Para RAW, stored_length y unpacked_length deben coincidir. Para TERNARY5, stored_length es ceil(element_count / 5) y unpacked_length conserva el número de pesos ternarios lógicos. El parser ORX ya valida la relación general del codec; ORMF comprueba además que coincida con las dimensiones declaradas.
 
-Los valores TERNARY son {-1, 0, +1}. Su almacenamiento usa la codificación TERNARY5 definida en ORX-0.0.1. Los datos de escala se representan como tensores F32 separados y se referencian mediante scale_tensor_id. No se presupone una granularidad de escala universal: la arquitectura deberá documentar si cada escala corresponde a tensor, canal, fila o grupo.
+Los valores TERNARY son {-1, 0, +1}. Su almacenamiento usa la codificación TERNARY5 definida en ORX-0.0.1. Los datos de escala se representan como tensores F32 separados y se referencian mediante scale_tensor_id. No se presupone una granularidad de escala universal: la arquitectura debe documentar si cada escala corresponde a tensor, canal, fila o grupo. ORION_DECODER_V1 usa una escala F32 por fila de matriz y exige un tensor de escala con rank=1 y longitud igual al número de filas.
 
 ## 5. Bloques requeridos
 
