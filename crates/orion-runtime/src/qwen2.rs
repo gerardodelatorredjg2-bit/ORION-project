@@ -228,8 +228,25 @@ pub fn validate_qwen2_tensor_map(
     if manifest.schema_minor != 1 || manifest.model_config_block_index.is_none() {
         return Err(Qwen2ProfileError::UnsupportedManifestRevision);
     }
-    if !config.qkv_bias || !config.tied_embeddings
-        || config.decoder.layer.rope_layout != RopeLayout::SplitHalf
+    let layer = config.decoder.layer;
+    if !config.qkv_bias
+        || !config.tied_embeddings
+        || layer.rope_layout != RopeLayout::SplitHalf
+        || config.decoder.vocabulary_size != manifest.vocabulary_size as usize
+        || config.decoder.max_context != manifest.max_context as usize
+        || layer.hidden_size != manifest.hidden_size as usize
+        || layer.query_heads == 0
+        || layer.kv_heads == 0
+        || layer.intermediate_size == 0
+        || layer.kv_heads > layer.query_heads
+        || layer.query_heads % layer.kv_heads != 0
+        || layer.hidden_size % layer.query_heads != 0
+        || layer.head_dim != layer.hidden_size / layer.query_heads
+        || layer.head_dim % 2 != 0
+        || !layer.rope_theta.is_finite()
+        || layer.rope_theta <= 0.0
+        || !layer.rms_epsilon.is_finite()
+        || layer.rms_epsilon <= 0.0
     {
         return Err(Qwen2ProfileError::InvalidModelDimensions);
     }
@@ -586,6 +603,17 @@ mod tests {
         block[12..16].copy_from_slice(&13_u32.to_le_bytes());
         assert_eq!(
             Qwen2ModelConfig::parse(&block, &manifest),
+            Err(Qwen2ProfileError::InvalidModelDimensions)
+        );
+    }
+
+    #[test]
+    fn qwen2_tensor_map_rejects_config_detached_from_manifest_dimensions() {
+        let (bytes, directory, mut config) = valid_fixture();
+        let manifest = ModelManifest::parse(&bytes, &directory).expect("manifest");
+        config.decoder.vocabulary_size -= 1;
+        assert_eq!(
+            validate_qwen2_tensor_map(&manifest, &directory, config),
             Err(Qwen2ProfileError::InvalidModelDimensions)
         );
     }
