@@ -11,3 +11,6 @@ path = "src/lib.rs"
 [[bench]]
 name = "encode"
 harness = false
+[dependencies]
+regex = "1.11"
+unicode-normalization = "0.1"
