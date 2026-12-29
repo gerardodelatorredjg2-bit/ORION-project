@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.16 — inferencia TERNARY5 sin expansión F32**. El loader ORX conserva embeddings y proyecciones en bytes empaquetados con escalas F32 por fila; el fixture end-to-end genera EOS con esos pesos. Todavía no existe un checkpoint entrenado de calidad conversacional.
+> Estado: **0.0.1.17 — comparación de decoder F32 frente a TERNARY5**. Se añade un benchmark de prefill del modelo completo para medir tokens/s, almacenamiento de pesos y error de logits con la misma arquitectura y pesos sintéticos. Todavía no existe un checkpoint entrenado de calidad conversacional.
 
 ## Objetivo
 
@@ -84,13 +84,14 @@ cargo bench -p orion-runtime --bench linear
 cargo bench -p orion-runtime --bench attention
 cargo bench -p orion-runtime --bench kv_cache
 cargo bench -p orion-runtime --bench decoder_layer
+cargo bench -p orion-runtime --bench decoder_matrix_compare
 cargo bench -p orion-tokenizer --bench encode
 cargo run -p orion-tools --bin orion-inspect -- ruta/al/modelo.orx
 rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
-## Alcance real de 0.0.1.16
+## Alcance real de 0.0.1.17
 
 La base incluye el contenedor ORX, el parser de manifiestos ORMF, el tokenizador byte-BPE OTK/OTV, operaciones matemáticas, TERNARY5, buffers de memoria acotados y dispatch residual AVX2/NEON.
 
@@ -100,7 +101,7 @@ La revisión 0.0.1.10 añadió una proyección densa F32 row-major de referencia
 
 La revisión 0.0.1.13 conecta las primitivas en decoder_layer_forward: RMSNorm, proyecciones Q/K/V, RoPE, KV cache, GQA, proyección O, residual, RMSNorm y MLP SwiGLU. En 0.0.1.14, OrionDecoder une embedding, todas las capas, RMSNorm final y una cabeza LM que comparte la tabla de embeddings. OrionDecoderSession implementa AutoregressiveModel, mantiene una KV cache fija sobre buffers externos y procesa prompt/avance token a token. Las formas y valores finitos de los pesos se validan al crear el modelo; los buffers de scratch se validan al crear la sesión.
 
-En 0.0.1.15, ORMF v1.1 referencia ODC1 y el loader conecta el ORX con OTK/OTV y el decoder. En 0.0.1.16, MatrixWeights admite F32 o TERNARY5 con una escala F32 por fila; embeddings y proyecciones packed se mantienen en un buffer de bytes y se ejecutan directamente sin expansión permanente a F32. El loader comprueba también que el campo de cuantización del directorio coincide con el manifiesto. El fixture ORX combina matrices TERNARY5 y F32 y genera EOS. Esto demuestra integración funcional, no calidad conversacional, aceleración ni funcionamiento en 2 GiB. La ruta ternaria actual es escalar; faltan benchmarks comparativos de velocidad/RSS en hardware físico, protocolo de chat y checkpoint entrenado.
+En 0.0.1.15, ORMF v1.1 referencia ODC1 y el loader conecta el ORX con OTK/OTV y el decoder. En 0.0.1.16, MatrixWeights admite F32 o TERNARY5 con una escala F32 por fila; embeddings y proyecciones packed se conservan en bytes y se ejecutan directamente sin expansión permanente a F32. En 0.0.1.17 se incorpora un benchmark que ejecuta el prefill de un decoder sintético de dos capas con ambas representaciones, mide throughput y bytes de pesos/escalas e informa el error de logits. Es una comparación controlada del runtime, no una evaluación de calidad ni una medición RSS de hardware físico. El código de codec ya contiene una LUT constante de 243 códigos; el trabajo pendiente es optimizar el kernel basado en mediciones, añadir protocolo de chat y entrenar un checkpoint.
 
 Consulta la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [pila decoder](docs/DECODER-MODEL.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), [forward de capa](docs/DECODER-LAYER.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [loader ORX](docs/ORX-MODEL-LOADER.md) y el [roadmap](ROADMAP.md).
 
