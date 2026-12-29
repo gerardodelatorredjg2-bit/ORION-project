@@ -151,6 +151,19 @@ read_block_into lee un bloque completo en un buffer que aporta el llamador. El t
 
 El lector no asigna buffers de pesos. Cada aplicación decide cuánta memoria dedica a un bloque y puede reducir max_block_stored_length y max_block_unpacked_length para ajustarse a su dispositivo. La lectura de subrangos y los orígenes no seekables quedan para otra revisión.
 
+## 8.2. Escritor incremental de referencia
+
+Desde ORION 0.0.1.19, `orx-format::writer::write_orx` emite un contenedor desde slices de bloques y un destino `Write + Seek` vacío. El escritor calcula offsets, padding de alineación, tamaño de directorio y SHA-256 antes de escribir. El payload se transmite bloque a bloque sin construir una segunda copia del archivo completo en memoria.
+
+El escritor de referencia:
+- exige al menos un bloque y exactamente un MANIFEST RAW sin cuantización;
+- admite RAW y TERNARY5 según las restricciones de esta revisión;
+- rechaza longitudes incompatibles, alineaciones no potencia de dos, códigos TERNARY5 reservados y padding no neutro;
+- escribe SHA-256 en todos los bloques;
+- requiere que el destino esté vacío; un archivo debe abrirse con truncado.
+
+El escritor no interpreta ORMF, no asigna IDs ni dimensiones a tensores, no convierte pesos o tokenizers externos y no firma el archivo. La construcción de manifiestos y la conversión de checkpoints pertenecen a capas superiores que deben validar la semántica antes de llamar al escritor.
+
 ## 9. Validación obligatoria
 
 Un lector seguro debe:
