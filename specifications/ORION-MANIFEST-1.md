@@ -103,7 +103,7 @@ El parser ORMF debe:
 11. comprobar que cada tensor de escala exista y sea F32 sin cuantizar;
 12. comprobar que parameter_count coincida con la suma de elementos declarados.
 
-El parser devuelve una vista prestada sobre los descriptores. No carga pesos ni reserva buffers para una inferencia. El loader de ORION 0.0.1.15 entiende ORMF v1.1 para el perfil ORION_DECODER_V1 y exige F32 RAW; los consumidores genéricos pueden seguir usando la vista sin ejecutar un modelo.
+El parser devuelve una vista prestada sobre los descriptores. No carga pesos ni reserva buffers para una inferencia. El loader de ORION 0.0.1.16 entiende ORMF v1.1 para ORION_DECODER_V1 y admite matrices F32 RAW o TERNARY5 con escalas F32 por fila; las normas y escalas siguen siendo F32 RAW. Los consumidores genéricos pueden seguir usando la vista sin ejecutar un modelo.
 
 ## 7. Límites de la revisión
 
