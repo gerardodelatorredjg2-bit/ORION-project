@@ -210,19 +210,6 @@ pub fn decoder_layer_forward(
         return Err(DecoderLayerError::BufferLengthMismatch);
     }
 
-    let q_matrix_len = hidden_size
-        .checked_mul(hidden_size)
-        .ok_or(DecoderLayerError::InvalidConfiguration)?;
-    let k_matrix_len = kv_width
-        .checked_mul(hidden_size)
-        .ok_or(DecoderLayerError::InvalidConfiguration)?;
-    let gate_matrix_len = intermediate_size
-        .checked_mul(hidden_size)
-        .ok_or(DecoderLayerError::InvalidConfiguration)?;
-    let down_matrix_len = hidden_size
-        .checked_mul(intermediate_size)
-        .ok_or(DecoderLayerError::InvalidConfiguration)?;
-
     if hidden.len() != hidden_size
         || scratch.residual.len() != hidden_size
         || scratch.normalized.len() != hidden_size
