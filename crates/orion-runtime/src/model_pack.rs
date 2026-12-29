@@ -456,7 +456,8 @@ mod tests {
             manifest: ManifestSpec {
                 schema_minor: 0,
                 architecture_id: "ORION_TEST_STREAM",
-                vocabulary_size: trained.vocab_size(),
+                vocabulary_size: u32::try_from(trained.vocab_size())
+                    .expect("fixture vocabulary fits ORMF u32"),
                 hidden_size: 16,
                 layer_count: 2,
                 max_context: 64,
