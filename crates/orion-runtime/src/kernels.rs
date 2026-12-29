@@ -114,8 +114,13 @@ pub(crate) fn ternary5_matvec_f32_validated(
         // El flujo TERNARY5 cruza filas. Solo el primer y el último grupo de
         // cada fila pueden estar parcialmente ocupados; los grupos interiores
         // consumen directamente sus cinco valores, sin una rama por peso.
-        for group_index in first_group..end_group {
-            let decoded = decode_ternary5_group(packed_weights[group_index])?;
+        for (group_index, &packed_code) in packed_weights
+            .iter()
+            .enumerate()
+            .take(end_group)
+            .skip(first_group)
+        {
+            let decoded = decode_ternary5_group(packed_code)?;
             let group_start = group_index
                 .checked_mul(5)
                 .ok_or(Ternary5Error::InvalidLength)?;
