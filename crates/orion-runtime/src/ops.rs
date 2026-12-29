@@ -20,6 +20,8 @@ pub enum MathError {
     NumericOverflow,
     /// El ID de token está fuera del vocabulario.
     TokenOutOfRange,
+    /// La codificación TERNARY5 contiene códigos o padding inválidos.
+    Ternary5(Ternary5Error),
 }
 
 /// RMSNorm sobre un vector, con escala aprendida.
