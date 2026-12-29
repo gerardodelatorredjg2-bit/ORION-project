@@ -24,7 +24,7 @@ El manifiesto comienza con 80 bytes fijos. Todos los offsets son relativos al in
 |---:|---:|---|---|
 | 0 | 4 | magic | ASCII `ORMF` |
 | 4 | 2 | schema_major | 1 |
-| 6 | 2 | schema_minor | 0 (v1.0) o 1 (v1.1) |
+| 6 | 2 | schema_minor | 0 (v1.0), 1 (v1.1) o 2 (v1.2) |
 | 8 | 2 | header_size | 80 |
 | 10 | 2 | tensor_descriptor_size | 48 |
 | 12 | 4 | flags | 0 |
@@ -40,7 +40,7 @@ El manifiesto comienza con 80 bytes fijos. Todos los offsets son relativos al in
 | 68 | 4 | model_config_block_index | En v1.1: índice al bloque MODEL_CONFIG; en v1.0 forma parte de reserved |
 | 72 | 8 | reserved | Todo cero en ambas revisiones |
 
-La revisión 1.0 conserva bytes 68..80 a cero. La revisión 1.1 usa bytes 68..72 como índice al bloque MODEL_CONFIG y mantiene bytes 72..80 a cero. Ambas revisiones exigen encabezado de 80 bytes y descriptor de 48 bytes. Un lector v1.0 debe rechazar minor=1; un lector v1.1 puede leer minor=0 o minor=1.
+La revisión 1.0 conserva bytes 68..80 a cero. Las revisiones 1.1 y 1.2 usan bytes 68..72 como índice al bloque MODEL_CONFIG y mantienen bytes 72..80 a cero. La revisión 1.2 incorpora el dtype BF16=5; el parser rechaza BF16 cuando el manifiesto declara minor=0 o minor=1. Las tres revisiones exigen encabezado de 80 bytes y descriptor de 48 bytes. Un lector debe rechazar cualquier minor que no implemente explícitamente.
 
 ## 3. Descriptor de tensor
 
@@ -73,7 +73,7 @@ Las combinaciones permitidas son estrictas:
 | BF16 | 0 | RAW | element_count × 2 bytes |
 | TERNARY | 1 | TERNARY5 | element_count valores lógicos |
 
-Para RAW, stored_length y unpacked_length deben coincidir. Para TERNARY5, stored_length es ceil(element_count / 5) y unpacked_length conserva el número de pesos ternarios lógicos. El parser ORX ya valida la relación general del codec; ORMF comprueba además que coincida con las dimensiones declaradas. BF16 (dtype 5) es bfloat16 little-endian, con dos bytes por elemento. Su reconocimiento por el parser ORMF valida almacenamiento, pero no implica que cada arquitectura o kernel pueda ejecutarlo.
+Para RAW, stored_length y unpacked_length deben coincidir. Para TERNARY5, stored_length es ceil(element_count / 5) y unpacked_length conserva el número de pesos ternarios lógicos. El parser ORX ya valida la relación general del codec; ORMF comprueba además que coincida con las dimensiones declaradas. BF16 (dtype 5) se introduce en ORMF v1.2: es bfloat16 little-endian, con dos bytes por elemento. Los manifiestos v1.0/v1.1 deben rechazar ese dtype. Su reconocimiento por el parser ORMF valida almacenamiento, pero no implica que cada arquitectura o kernel pueda ejecutarlo.
 
 Los valores TERNARY son {-1, 0, +1}. Su almacenamiento usa la codificación TERNARY5 definida en ORX-0.0.1. Los datos de escala se representan como tensores F32 separados y se referencian mediante scale_tensor_id. No se presupone una granularidad de escala universal: la arquitectura debe documentar si cada escala corresponde a tensor, canal, fila o grupo. ORION_DECODER_V1 usa una escala F32 por fila de matriz y exige un tensor de escala con rank=1 y longitud igual al número de filas.
 
@@ -104,7 +104,7 @@ El parser ORMF debe:
 11. comprobar que cada tensor de escala exista y sea F32 sin cuantizar;
 12. comprobar que parameter_count coincida con la suma de elementos declarados.
 
-El parser devuelve una vista prestada sobre los descriptores. No carga pesos ni reserva buffers para una inferencia. El loader de ORION_DECODER_V1 entiende ORMF v1.1 y admite matrices F32 RAW o TERNARY5 con escalas F32 por fila; las normas y escalas siguen siendo F32 RAW. Desde 0.0.1.31 el parser reconoce además BF16 RAW para el mapa QWEN2_DECODER_V1; la carga y ejecución de esos pesos aún no están implementadas. Los consumidores genéricos pueden seguir usando la vista sin ejecutar un modelo.
+El parser devuelve una vista prestada sobre los descriptores. No carga pesos ni reserva buffers para una inferencia. El loader de ORION_DECODER_V1 entiende ORMF v1.1 y admite matrices F32 RAW o TERNARY5 con escalas F32 por fila; las normas y escalas siguen siendo F32 RAW. Desde 0.0.1.31 ORMF v1.2 reconoce además BF16 RAW para el mapa QWEN2_DECODER_V1; los manifiestos v1.0/v1.1 continúan rechazándolo. La carga y ejecución de esos pesos aún no están implementadas. Los consumidores genéricos pueden seguir usando la vista sin ejecutar un modelo.
 
 ## 6.1. Serialización de referencia
 
@@ -130,7 +130,7 @@ Estos puntos deben especificarse antes de publicar un modelo ejecutable. ORMF v1
 ## 8. Compatibilidad
 
 - Un lector ORMF v1.0 acepta major=1 y minor=0; rechaza minor=1.
-- Un lector ORMF v1.1 acepta major=1 y minor=0 o minor=1.
+- Un lector ORMF v1.1 acepta major=1 y minor=0 o minor=1. Un lector ORMF v1.2 acepta minor=0, 1 y 2; debe rechazar BF16 si el manifiesto declara minor=0 o minor=1.
 - Un major diferente o una revisión minor futura se rechazan hasta que el lector la implemente explícitamente.
 - Los campos reservados deben permanecer a cero.
 - No se deben reutilizar IDs de tipo, cuantización o dtype con significados distintos.
