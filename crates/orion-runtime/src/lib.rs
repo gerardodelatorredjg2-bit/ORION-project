@@ -18,6 +18,7 @@ pub mod memory;
 pub mod model_loader;
 pub mod model_pack;
 pub mod ops;
+pub mod qwen2;
 pub mod simd;
 
 /// Presupuesto de memoria configurable para una ejecución.
