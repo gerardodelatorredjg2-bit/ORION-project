@@ -386,11 +386,13 @@ mod tests {
                 data: &packed,
             },
         ];
+        let planned = plan_orx_directory(&blocks).expect("plan ORX directory");
         let mut output = Cursor::new(Vec::new());
         let file_size = write_orx(&blocks, &mut output).expect("write ORX");
 
         assert_eq!(file_size as usize, output.get_ref().len());
         let parsed = Container::parse(output.get_ref()).expect("parse emitted ORX");
+        assert_eq!(parsed.entries, planned);
         assert_eq!(parsed.entries.len(), 2);
         assert_eq!(parsed.block(0), Some(&b"ORM"[..]));
         assert_eq!(parsed.block(1), Some(&packed[..]));
