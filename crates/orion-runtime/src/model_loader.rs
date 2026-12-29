@@ -9,7 +9,7 @@
 use core::fmt;
 use std::io::{Read, Seek};
 
-use orion_tokenizer::{ByteBpeTokenizer, SpecialTokenKind, TokenizerError};
+use orion_tokenizer::{SpecialTokenKind, Tokenizer, TokenizerError};
 use orx_format::{
     reader::OrxReader, DirectoryEntry, ParseError, BLOCK_MANIFEST, BLOCK_MODEL_CONFIG,
     BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
@@ -126,7 +126,7 @@ impl LoadedDecoderWeights<'_> {
 pub struct LoadedDecoderArtifact<'weights, 'manifest, 'tokenizer> {
     pub config: DecoderModelConfig,
     pub manifest: ModelManifest<'manifest>,
-    pub tokenizer: ByteBpeTokenizer<'tokenizer>,
+    pub tokenizer: Tokenizer<'tokenizer>,
     pub weights: LoadedDecoderWeights<'weights>,
     pub bos_token_id: Option<u32>,
     pub eos_token_id: u32,
@@ -321,7 +321,7 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
         BLOCK_TOKEN_VOCAB,
         vocabulary_buffer,
     )?;
-    let tokenizer = ByteBpeTokenizer::parse(
+    let tokenizer = Tokenizer::parse(
         &tokenizer_buffer[..tokenizer_len],
         &vocabulary_buffer[..vocabulary_len],
     )?;
@@ -1413,7 +1413,7 @@ mod tests {
             MatrixWeights::Ternary5 { .. }
         ));
 
-        let mut bpe_scratch = orion_tokenizer::BpeScratch::new(16).expect("BPE scratch");
+        let mut bpe_scratch = artifact.tokenizer.new_scratch(16).expect("tokenizer scratch");
         let mut encoded = [0_u32; 16];
         let encoded_len = artifact
             .tokenizer
