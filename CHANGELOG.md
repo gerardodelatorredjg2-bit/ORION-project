@@ -6,7 +6,7 @@
 - QDC1 declara explícitamente RoPE split-half, bias Q/K/V y embeddings/LM head atados mediante flags obligatorios.
 - Añade el mapa semántico ORMF Qwen2: embedding BF16, normas F32, siete matrices BF16 y tres biases Q/K/V F32 por capa, con IDs reservados comprobados.
 - Valida formas, tipos, tamaños RAW, número exacto de tensores y correspondencia entre configuración y dimensiones del manifiesto.
-- Añade dtype ORMF `BF16=5` para describir y validar almacenamiento RAW little-endian de dos bytes por elemento.
+- Añade dtype ORMF `BF16=5` en la revisión v1.2 para describir y validar almacenamiento RAW little-endian de dos bytes por elemento; v1.0/v1.1 siguen rechazándolo.
 - Añade pruebas para QDC1 round-trip, mapa de 24 capas, QKV bias, IDs reservados, BF16 y configuraciones inconsistentes.
 - Documenta el contrato en `specifications/QWEN2-DECODER-1.md`.
 
