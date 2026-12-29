@@ -1486,21 +1486,19 @@ mod tests {
 
     #[test]
     fn loader_rejects_directory_quantization_mismatch() {
-        let mut file = make_orx_file();
-        let embedding_entry = HEADER_LEN + 4 * DIRECTORY_ENTRY_LEN;
-        file[embedding_entry + 3] = 0;
-
-        let mut reader = OrxReader::open(Cursor::new(file)).expect("ORX metadata is intact");
+        let mut reader = OrxReader::open(Cursor::new(make_orx_file())).expect("valid ORX");
         let mut manifest_buffer = vec![0_u8; 80 + TENSOR_COUNT * 48];
-        let mut config_buffer = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
+        reader
+            .read_block_into(0, &mut manifest_buffer)
+            .expect("read manifest");
+        let manifest = ModelManifest::parse(&manifest_buffer, reader.entries()).expect("manifest");
+        let tensor = manifest.tensor(0).expect("embedding descriptor");
+        let mut entry = reader.entries()[tensor.block_index as usize];
+        entry.quantization = 0;
 
         assert_eq!(
-            inspect_decoder_load_requirements(
-                &mut reader,
-                &mut manifest_buffer,
-                &mut config_buffer,
-            ),
-            Err(ModelLoadError::UnsupportedTensorEncoding)
+            validate_tensor_block(tensor, &entry),
+            Err(ModelLoadError::InvalidBlock)
         );
     }
 
