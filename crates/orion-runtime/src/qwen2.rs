@@ -89,7 +89,7 @@ impl fmt::Display for Qwen2ProfileError {
         }
         let changed_bytes = serialize_manifest(
             ManifestSpec {
-                schema_minor: 1,
+                schema_minor: 2,
                 architecture_id: QWEN2_DECODER_ARCHITECTURE_ID,
                 vocabulary_size: VOCABULARY,
                 hidden_size: HIDDEN,
@@ -138,7 +138,7 @@ impl Qwen2ModelConfig {
         if manifest.architecture_id != QWEN2_DECODER_ARCHITECTURE_ID {
             return Err(Qwen2ProfileError::UnsupportedArchitecture);
         }
-        if manifest.schema_minor != 1 || manifest.model_config_block_index.is_none() {
+        if manifest.schema_minor != 2 || manifest.model_config_block_index.is_none() {
             return Err(Qwen2ProfileError::UnsupportedManifestRevision);
         }
         if bytes.len() != QWEN2_CONFIG_BLOCK_LEN {
@@ -269,7 +269,7 @@ pub fn validate_qwen2_tensor_map(
     if manifest.architecture_id != QWEN2_DECODER_ARCHITECTURE_ID {
         return Err(Qwen2ProfileError::UnsupportedArchitecture);
     }
-    if manifest.schema_minor != 1 || manifest.model_config_block_index.is_none() {
+    if manifest.schema_minor != 2 || manifest.model_config_block_index.is_none() {
         return Err(Qwen2ProfileError::UnsupportedManifestRevision);
     }
     let layer = config.decoder.layer;
@@ -549,7 +549,7 @@ mod tests {
         directory[0].unpacked_length = directory[0].stored_length;
         let bytes = serialize_manifest(
             ManifestSpec {
-                schema_minor: 1,
+                schema_minor: 2,
                 architecture_id: QWEN2_DECODER_ARCHITECTURE_ID,
                 vocabulary_size: VOCABULARY,
                 hidden_size: HIDDEN,
@@ -702,7 +702,7 @@ mod tests {
             }
             serialize_manifest(
                 ManifestSpec {
-                    schema_minor: 1,
+                    schema_minor: 2,
                     architecture_id: QWEN2_DECODER_ARCHITECTURE_ID,
                     vocabulary_size: VOCABULARY,
                     hidden_size: HIDDEN,
