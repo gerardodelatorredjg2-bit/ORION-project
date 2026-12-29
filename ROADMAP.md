@@ -367,6 +367,21 @@ El importador actual es neutral y no selecciona un modelo. Inspecciona el encabe
 
 El writer físico ya soporta fuentes seekable, pero el empaquetador de modelos sigue usando slices para formar ORMF. La revisión no afirma todavía una conversión completa de Safetensors a ORX; falta integrar los índices y rangos del importador con el constructor de modelos.
 
+## 0.0.1.24 — Empaquetado de modelos ORMF/ORX por streaming
+
+- [x] Añadir `BlockData::Owned` para bloques pequeños generados durante el empaquetado.
+- [x] Añadir `ModelOrxSourceSpec` para suministrar slices y rangos seekable.
+- [x] Añadir `write_model_orx_from_sources` para insertar MANIFEST automáticamente.
+- [x] Generar el directorio con el planner streaming, serializar ORMF y escribir ORX con el mismo orden de bloques.
+- [x] Mantener los pesos externos en sus archivos, leyendo con buffer fijo de 64 KiB.
+- [x] Verificar SHA-256 en preflight y durante la escritura.
+- [x] Añadir prueba end-to-end con tokenizer OTK/OTV y tensor file-backed, lectura posterior y checksums.
+- [ ] Convertir índices Safetensors a descriptores ORMF mediante un mapa semántico versionado por arquitectura.
+- [ ] Convertir/reempaquetar dtypes y layouts de forma explícita y por streaming, sin asumir equivalencia por dimensiones.
+- [ ] Importar tokenizers externos y demostrar equivalencia exacta de IDs y tokens especiales.
+
+Con esta revisión el empaquetador puede crear un ORX completo sin tener los bloques tensoriales completos en RAM. La procedencia y semántica de cada tensor sigue siendo responsabilidad de un importador específico: un nombre de tensor externo no se puede mapear automáticamente a ORMF sin una especificación de arquitectura explícita.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
