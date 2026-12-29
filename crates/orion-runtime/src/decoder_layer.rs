@@ -270,10 +270,6 @@ fn decoder_layer_forward_impl(
         return Err(DecoderLayerError::BufferLengthMismatch);
     }
 
-    validate_projection_bias(weights.query_bias, hidden_size)?;
-    validate_projection_bias(weights.key_bias, kv_width)?;
-    validate_projection_bias(weights.value_bias, kv_width)?;
-
     if hidden.len() != hidden_size
         || scratch.residual.len() != hidden_size
         || scratch.normalized.len() != hidden_size
@@ -290,6 +286,9 @@ fn decoder_layer_forward_impl(
     }
 
     if validate_weights {
+        validate_projection_bias(weights.query_bias, hidden_size)?;
+        validate_projection_bias(weights.key_bias, kv_width)?;
+        validate_projection_bias(weights.value_bias, kv_width)?;
         validate_matrix_weights(weights.query_projection, hidden_size, hidden_size)?;
         validate_matrix_weights(weights.key_projection, kv_width, hidden_size)?;
         validate_matrix_weights(weights.value_projection, kv_width, hidden_size)?;
