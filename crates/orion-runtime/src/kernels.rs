@@ -137,8 +137,8 @@ pub(crate) fn ternary5_matvec_f32_validated(
 
             // Grupos completamente interiores: siempre son cinco pesos.
             let mut activation_offset = first_len;
-            for group_index in (first_group + 1)..last_group {
-                let decoded = decode_ternary5_group(packed_weights[group_index])?;
+            for &packed_code in packed_weights.iter().take(last_group).skip(first_group + 1) {
+                let decoded = decode_ternary5_group(packed_code)?;
                 let activation_end = activation_offset
                     .checked_add(5)
                     .ok_or(Ternary5Error::InvalidLength)?;
