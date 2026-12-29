@@ -1,5 +1,20 @@
 # ORION benchmark record
 
+## ORION 0.0.1.18 — optimización por segmentos del kernel TERNARY5
+
+Tres ejecuciones independientes en runners Intel Xeon 6975P-C, 4 vCPU, KVM:
+
+| CI run | F32 prefill | TERNARY5 prefill | Ratio TERNARY5/F32 |
+|---|---:|---:|---:|
+| #182, commit `a80f3ac8702150c4d7afae9d0ef79593204d7b11` | 9.592 tokens/s | 12.771 tokens/s | 1,331× |
+| #183, commit `ec11a68b2c66b286a1648f6a37ae3b360069aac6` | 9.679 tokens/s | 12.883 tokens/s | 1,331× |
+| #184, commit `dce70bac450233e7b0e0ff1602c6bdad75c42018` | 9.604 tokens/s | 12.981 tokens/s | 1,352× |
+
+En ambos runs, F32 ocupó 427.264 bytes y TERNARY5 + escalas + normas 28.732 bytes (14,87× menos). Error de logits TERNARY5 frente a F32: MAE 0,082155; máximo 0,349648. La repetición es consistente en tres VMs de la misma clase de CPU; no prueba aún otras microarquitecturas, ARM físico ni RSS total.
+
+El cambio quitó el test de pertenencia a fila por cada peso y separó primer grupo, grupos interiores y último grupo. El prefill TERNARY5 superó F32 por 33,1% en ambas ejecuciones. Esta comparación usa pesos sintéticos y solo mide prefill; no equivale a calidad o velocidad de generación de un LLM entrenado.
+
+
 ## ORION 0.0.1.17 — comparación completa de prefill F32 y TERNARY5
 
 El nuevo benchmark `cargo bench -p orion-runtime --bench decoder_matrix_compare` construye un decoder determinista de dos capas con vocabulario 512, hidden 64, cuatro cabezas Q, dos cabezas KV, MLP intermedio 128 y contexto máximo 32. La matriz F32 original se usa para construir una segunda versión cuantizada por fila: los pesos por debajo de 0.55× la media absoluta de la fila pasan a cero y los demás a ±1; la escala es la media absoluta de los pesos seleccionados.
