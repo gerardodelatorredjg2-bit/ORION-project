@@ -787,7 +787,7 @@ impl<'a> HfByteBpeTokenizer<'a> {
                     .ok_or(HfTokenizerError::SizeOverflow)?;
             } else {
                 let count = self.encode_bpe_bytes(
-                    piece,
+                    piece_bytes,
                     &mut scratch.nodes,
                     &mut scratch.heap,
                     output,
@@ -1239,6 +1239,6 @@ mod tests {
 
         data.vocab[1] = Some(vec![0]);
         assert_eq!(data.serialize(), Err(HfTokenizerError::InvalidBaseByteMap));
-        let _ = &mut otv;
+        let _ = &otv;
     }
 }
