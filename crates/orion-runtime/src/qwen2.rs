@@ -7,16 +7,12 @@
 
 use core::fmt;
 
-use orx_format::{
-    DirectoryEntry, BLOCK_TENSOR_DATA, CODEC_RAW,
-};
+use orx_format::{DirectoryEntry, BLOCK_TENSOR_DATA, CODEC_RAW};
 
 use crate::attention::RopeLayout;
 use crate::decoder_layer::DecoderLayerConfig;
 use crate::decoder_model::DecoderModelConfig;
-use crate::manifest::{
-    ManifestError, ModelManifest, TensorDType, NO_SCALE_TENSOR,
-};
+use crate::manifest::{ManifestError, ModelManifest, TensorDType, NO_SCALE_TENSOR};
 
 /// ID de arquitectura ORMF para el perfil Qwen2 con sesgos Q/K/V y RoPE split-half.
 pub const QWEN2_DECODER_ARCHITECTURE_ID: &str = "QWEN2_DECODER_V1";
@@ -131,10 +127,7 @@ pub struct Qwen2ModelConfig {
 
 impl Qwen2ModelConfig {
     /// Parsea el bloque MODEL_CONFIG QDC1 asociado a un manifiesto QWEN2_DECODER_V1.
-    pub fn parse(
-        bytes: &[u8],
-        manifest: &ModelManifest<'_>,
-    ) -> Result<Self, Qwen2ProfileError> {
+    pub fn parse(bytes: &[u8], manifest: &ModelManifest<'_>) -> Result<Self, Qwen2ProfileError> {
         if manifest.architecture_id != QWEN2_DECODER_ARCHITECTURE_ID {
             return Err(Qwen2ProfileError::UnsupportedArchitecture);
         }
@@ -157,20 +150,20 @@ impl Qwen2ModelConfig {
             return Err(Qwen2ProfileError::UnsupportedConfigFlags);
         }
 
-        let query_heads = usize::try_from(read_u32(bytes, 12))
-            .map_err(|_| Qwen2ProfileError::SizeOverflow)?;
-        let kv_heads = usize::try_from(read_u32(bytes, 16))
-            .map_err(|_| Qwen2ProfileError::SizeOverflow)?;
-        let intermediate_size = usize::try_from(read_u32(bytes, 20))
-            .map_err(|_| Qwen2ProfileError::SizeOverflow)?;
+        let query_heads =
+            usize::try_from(read_u32(bytes, 12)).map_err(|_| Qwen2ProfileError::SizeOverflow)?;
+        let kv_heads =
+            usize::try_from(read_u32(bytes, 16)).map_err(|_| Qwen2ProfileError::SizeOverflow)?;
+        let intermediate_size =
+            usize::try_from(read_u32(bytes, 20)).map_err(|_| Qwen2ProfileError::SizeOverflow)?;
         let rope_theta = f32::from_bits(read_u32(bytes, 24));
         let rms_epsilon = f32::from_bits(read_u32(bytes, 28));
-        let hidden_size = usize::try_from(manifest.hidden_size)
-            .map_err(|_| Qwen2ProfileError::SizeOverflow)?;
+        let hidden_size =
+            usize::try_from(manifest.hidden_size).map_err(|_| Qwen2ProfileError::SizeOverflow)?;
         let vocabulary_size = usize::try_from(manifest.vocabulary_size)
             .map_err(|_| Qwen2ProfileError::SizeOverflow)?;
-        let max_context = usize::try_from(manifest.max_context)
-            .map_err(|_| Qwen2ProfileError::SizeOverflow)?;
+        let max_context =
+            usize::try_from(manifest.max_context).map_err(|_| Qwen2ProfileError::SizeOverflow)?;
 
         if query_heads == 0
             || kv_heads == 0
@@ -248,10 +241,7 @@ impl Qwen2ModelConfig {
 
 /// Calcula el ID ORMF de un tensor dentro de una capa Qwen2.
 /// Los IDs base 9..11 son bias Q/K/V; 12..15 quedan reservados.
-pub fn qwen2_layer_tensor_id(
-    layer_index: u32,
-    tensor: Qwen2LayerTensor,
-) -> Option<u32> {
+pub fn qwen2_layer_tensor_id(layer_index: u32, tensor: Qwen2LayerTensor) -> Option<u32> {
     16_u32
         .checked_add(layer_index.checked_mul(16)?)?
         .checked_add(tensor as u32)
@@ -337,28 +327,90 @@ pub fn validate_qwen2_tensor_map(
 
     for layer_index in 0..manifest.layer_count {
         let tensor_specs = [
-            (Qwen2LayerTensor::AttentionNorm, TensorDType::F32, 1, [hidden, 0, 0, 0]),
-            (Qwen2LayerTensor::QueryWeight, TensorDType::Bf16, 2, [hidden, hidden, 0, 0]),
-            (Qwen2LayerTensor::KeyWeight, TensorDType::Bf16, 2, [kv_width, hidden, 0, 0]),
-            (Qwen2LayerTensor::ValueWeight, TensorDType::Bf16, 2, [kv_width, hidden, 0, 0]),
-            (Qwen2LayerTensor::AttentionOutputWeight, TensorDType::Bf16, 2, [hidden, hidden, 0, 0]),
-            (Qwen2LayerTensor::FfnNorm, TensorDType::F32, 1, [hidden, 0, 0, 0]),
-            (Qwen2LayerTensor::GateWeight, TensorDType::Bf16, 2, [intermediate, hidden, 0, 0]),
-            (Qwen2LayerTensor::UpWeight, TensorDType::Bf16, 2, [intermediate, hidden, 0, 0]),
-            (Qwen2LayerTensor::DownWeight, TensorDType::Bf16, 2, [hidden, intermediate, 0, 0]),
-            (Qwen2LayerTensor::QueryBias, TensorDType::F32, 1, [hidden, 0, 0, 0]),
-            (Qwen2LayerTensor::KeyBias, TensorDType::F32, 1, [kv_width, 0, 0, 0]),
-            (Qwen2LayerTensor::ValueBias, TensorDType::F32, 1, [kv_width, 0, 0, 0]),
+            (
+                Qwen2LayerTensor::AttentionNorm,
+                TensorDType::F32,
+                1,
+                [hidden, 0, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::QueryWeight,
+                TensorDType::Bf16,
+                2,
+                [hidden, hidden, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::KeyWeight,
+                TensorDType::Bf16,
+                2,
+                [kv_width, hidden, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::ValueWeight,
+                TensorDType::Bf16,
+                2,
+                [kv_width, hidden, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::AttentionOutputWeight,
+                TensorDType::Bf16,
+                2,
+                [hidden, hidden, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::FfnNorm,
+                TensorDType::F32,
+                1,
+                [hidden, 0, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::GateWeight,
+                TensorDType::Bf16,
+                2,
+                [intermediate, hidden, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::UpWeight,
+                TensorDType::Bf16,
+                2,
+                [intermediate, hidden, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::DownWeight,
+                TensorDType::Bf16,
+                2,
+                [hidden, intermediate, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::QueryBias,
+                TensorDType::F32,
+                1,
+                [hidden, 0, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::KeyBias,
+                TensorDType::F32,
+                1,
+                [kv_width, 0, 0, 0],
+            ),
+            (
+                Qwen2LayerTensor::ValueBias,
+                TensorDType::F32,
+                1,
+                [kv_width, 0, 0, 0],
+            ),
         ];
         for (kind, dtype, rank, dimensions) in tensor_specs {
-            let tensor_id = qwen2_layer_tensor_id(layer_index, kind)
-                .ok_or(Qwen2ProfileError::SizeOverflow)?;
+            let tensor_id =
+                qwen2_layer_tensor_id(layer_index, kind).ok_or(Qwen2ProfileError::SizeOverflow)?;
             validate_tensor(manifest, directory, tensor_id, dtype, rank, dimensions)?;
         }
     }
 
     for index in 0..manifest.tensor_count as usize {
-        let tensor = manifest.tensor(index).ok_or(Qwen2ProfileError::InvalidTensorMap)?;
+        let tensor = manifest
+            .tensor(index)
+            .ok_or(Qwen2ProfileError::InvalidTensorMap)?;
         if tensor.tensor_id == 0 || !is_qwen2_tensor_id(tensor.tensor_id, manifest.layer_count) {
             return Err(Qwen2ProfileError::InvalidTensorMap);
         }
@@ -443,10 +495,10 @@ fn read_u32(bytes: &[u8], offset: usize) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::manifest::{serialize_manifest, ManifestSpec, TensorDescriptor, MANIFEST_HEADER_LEN};
-    use orx_format::{
-        BLOCK_MANIFEST, BLOCK_MODEL_CONFIG, BLOCK_TOKENIZER, BLOCK_TOKEN_VOCAB,
+    use crate::manifest::{
+        serialize_manifest, ManifestSpec, TensorDescriptor, MANIFEST_HEADER_LEN,
     };
+    use orx_format::{BLOCK_MANIFEST, BLOCK_MODEL_CONFIG, BLOCK_TOKENIZER, BLOCK_TOKEN_VOCAB};
 
     const VOCABULARY: u32 = 151_936;
     const HIDDEN: u32 = 896;
@@ -526,26 +578,85 @@ mod tests {
         for layer in 0..LAYERS {
             let base = 16 + layer * 16;
             let specs = [
-                (Qwen2LayerTensor::AttentionNorm, TensorDType::F32, 1, [HIDDEN, 0, 0, 0]),
-                (Qwen2LayerTensor::QueryWeight, TensorDType::Bf16, 2, [HIDDEN, HIDDEN, 0, 0]),
-                (Qwen2LayerTensor::KeyWeight, TensorDType::Bf16, 2, [KV_WIDTH, HIDDEN, 0, 0]),
-                (Qwen2LayerTensor::ValueWeight, TensorDType::Bf16, 2, [KV_WIDTH, HIDDEN, 0, 0]),
-                (Qwen2LayerTensor::AttentionOutputWeight, TensorDType::Bf16, 2, [HIDDEN, HIDDEN, 0, 0]),
-                (Qwen2LayerTensor::FfnNorm, TensorDType::F32, 1, [HIDDEN, 0, 0, 0]),
-                (Qwen2LayerTensor::GateWeight, TensorDType::Bf16, 2, [INTERMEDIATE, HIDDEN, 0, 0]),
-                (Qwen2LayerTensor::UpWeight, TensorDType::Bf16, 2, [INTERMEDIATE, HIDDEN, 0, 0]),
-                (Qwen2LayerTensor::DownWeight, TensorDType::Bf16, 2, [HIDDEN, INTERMEDIATE, 0, 0]),
-                (Qwen2LayerTensor::QueryBias, TensorDType::F32, 1, [HIDDEN, 0, 0, 0]),
-                (Qwen2LayerTensor::KeyBias, TensorDType::F32, 1, [KV_WIDTH, 0, 0, 0]),
-                (Qwen2LayerTensor::ValueBias, TensorDType::F32, 1, [KV_WIDTH, 0, 0, 0]),
+                (
+                    Qwen2LayerTensor::AttentionNorm,
+                    TensorDType::F32,
+                    1,
+                    [HIDDEN, 0, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::QueryWeight,
+                    TensorDType::Bf16,
+                    2,
+                    [HIDDEN, HIDDEN, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::KeyWeight,
+                    TensorDType::Bf16,
+                    2,
+                    [KV_WIDTH, HIDDEN, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::ValueWeight,
+                    TensorDType::Bf16,
+                    2,
+                    [KV_WIDTH, HIDDEN, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::AttentionOutputWeight,
+                    TensorDType::Bf16,
+                    2,
+                    [HIDDEN, HIDDEN, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::FfnNorm,
+                    TensorDType::F32,
+                    1,
+                    [HIDDEN, 0, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::GateWeight,
+                    TensorDType::Bf16,
+                    2,
+                    [INTERMEDIATE, HIDDEN, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::UpWeight,
+                    TensorDType::Bf16,
+                    2,
+                    [INTERMEDIATE, HIDDEN, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::DownWeight,
+                    TensorDType::Bf16,
+                    2,
+                    [HIDDEN, INTERMEDIATE, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::QueryBias,
+                    TensorDType::F32,
+                    1,
+                    [HIDDEN, 0, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::KeyBias,
+                    TensorDType::F32,
+                    1,
+                    [KV_WIDTH, 0, 0, 0],
+                ),
+                (
+                    Qwen2LayerTensor::ValueBias,
+                    TensorDType::F32,
+                    1,
+                    [KV_WIDTH, 0, 0, 0],
+                ),
             ];
             for (kind, dtype, rank, dims) in specs {
                 let id = base + kind as u32;
                 append_tensor(&mut tensors, &mut directory, id, dtype, rank, dims);
             }
         }
-        directory[0].stored_length =
-            (MANIFEST_HEADER_LEN + tensors.len() * 48) as u64;
+        directory[0].stored_length = (MANIFEST_HEADER_LEN + tensors.len() * 48) as u64;
         directory[0].unpacked_length = directory[0].stored_length;
         let bytes = serialize_manifest(
             ManifestSpec {
@@ -627,9 +738,18 @@ mod tests {
         let config = Qwen2ModelConfig::parse(&block, &manifest).expect("config");
         validate_qwen2_tensor_map(&manifest, &directory, config).expect("Qwen2 semantic map");
         assert_eq!(manifest.tensor_count, 2 + 12 * LAYERS);
-        assert_eq!(qwen2_layer_tensor_id(0, Qwen2LayerTensor::QueryBias), Some(25));
-        assert_eq!(qwen2_layer_tensor_id(0, Qwen2LayerTensor::ValueBias), Some(27));
-        assert_eq!(qwen2_layer_tensor_id(23, Qwen2LayerTensor::ValueBias), Some(395));
+        assert_eq!(
+            qwen2_layer_tensor_id(0, Qwen2LayerTensor::QueryBias),
+            Some(25)
+        );
+        assert_eq!(
+            qwen2_layer_tensor_id(0, Qwen2LayerTensor::ValueBias),
+            Some(27)
+        );
+        assert_eq!(
+            qwen2_layer_tensor_id(23, Qwen2LayerTensor::ValueBias),
+            Some(395)
+        );
     }
 
     #[test]
@@ -717,7 +837,8 @@ mod tests {
             )
             .expect("serialize mutated but well-formed manifest")
         };
-        let malformed = ModelManifest::parse(&malformed_bytes, &directory).expect("manifest parses");
+        let malformed =
+            ModelManifest::parse(&malformed_bytes, &directory).expect("manifest parses");
         assert_eq!(
             validate_qwen2_tensor_map(&malformed, &directory, parsed_config),
             Err(Qwen2ProfileError::InvalidTensorMap)
