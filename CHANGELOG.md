@@ -1,5 +1,19 @@
 # Changelog
 
+## ORION 0.0.1.31
+
+- Añade el ID de arquitectura independiente `QWEN2_DECODER_V1` y el bloque de configuración QDC1 versionado; no altera ODC1 ni ORION_DECODER_V1.
+- QDC1 declara explícitamente RoPE split-half, bias Q/K/V y embeddings/LM head atados mediante flags obligatorios.
+- Añade el mapa semántico ORMF Qwen2: embedding BF16, normas F32, siete matrices BF16 y tres biases Q/K/V F32 por capa, con IDs reservados comprobados.
+- Valida formas, tipos, tamaños RAW, número exacto de tensores y correspondencia entre configuración y dimensiones del manifiesto.
+- Añade dtype ORMF `BF16=5` para describir y validar almacenamiento RAW little-endian de dos bytes por elemento.
+- Añade pruebas para QDC1 round-trip, mapa de 24 capas, QKV bias, IDs reservados, BF16 y configuraciones inconsistentes.
+- Documenta el contrato en `specifications/QWEN2-DECODER-1.md`.
+
+Este hito define la configuración y el mapa de tensores, pero no carga ni ejecuta todavía el checkpoint Qwen. BF16 está reconocido por ORMF; los kernels BF16, el loader Qwen, el importador Safetensors y la comparación golden de logits siguen pendientes.
+
+
+
 ## ORION 0.0.1.30
 
 - Añade `RopeLayout::SplitHalf` para Qwen2/Llama y conserva `Interleaved` como layout por defecto de ORION Decoder v1.
