@@ -1174,10 +1174,14 @@ mod tests {
     #[test]
     fn keeps_complete_bytelevel_whitespace_runs_before_text_and_at_end() {
         let mut vocab = byte_level_vocab();
+        vocab.push(Some(b" x".to_vec()));
         vocab.push(Some(b"  ".to_vec()));
         let data = HfBpeData {
             vocab,
-            merges: vec![(u32::from(b' '), u32::from(b' '), 256)],
+            merges: vec![
+                (u32::from(b' '), u32::from(b'x'), 256),
+                (u32::from(b' '), u32::from(b' '), 257),
+            ],
             added_tokens: Vec::new(),
             bos_token_id: None,
             eos_token_id: None,
@@ -1191,12 +1195,12 @@ mod tests {
         let count = tokenizer
             .encode_into("  x", &mut scratch, &mut ids)
             .expect("encode spaces before non-space");
-        assert_eq!(&ids[..count], &[256, u32::from(b'x')]);
+        assert_eq!(&ids[..count], &[u32::from(b' '), 256]);
 
         let count = tokenizer
             .encode_into("  ", &mut scratch, &mut ids)
             .expect("encode trailing spaces");
-        assert_eq!(&ids[..count], &[256]);
+        assert_eq!(&ids[..count], &[257]);
     }
 
     #[test]
