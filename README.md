@@ -52,7 +52,7 @@ Construir un asistente conversacional que:
 │   │   ├── src/kv_cache.rs   # KV cache fija por capas
 │   │   ├── src/decoder_layer.rs # forward incremental de un bloque decoder
 │   │   ├── src/decoder_model.rs # pila completa y sesión AutoregressiveModel
-│   │   ├── src/model_loader.rs # preflight, ORMF/ODC1, ORX + tokenizer por bloques
+│   │   ├── src/model_loader.rs # preflight, ORMF/ODC1, ORX + tokenizer por bloques\n│   │   ├── src/model_pack.rs   # constructor ORMF + empaquetador ORX
 │   │   └── src/simd.rs      # dispatch AVX2 / NEON
 │   ├── orion-cli/
 │   │   └── src/main.rs     # orion-inspect
