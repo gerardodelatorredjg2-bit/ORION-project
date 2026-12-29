@@ -673,6 +673,103 @@ impl<'a> ByteBpeTokenizer<'a> {
     }
 }
 
+/// Unified runtime view for ORION OTK v1 and Hugging Face-compatible OTK v2.
+pub enum Tokenizer<'a> {
+    /// Native ORION byte-BPE v1.
+    Native(ByteBpeTokenizer<'a>),
+    /// External ByteLevel BPE v2 with NFC, Unicode pretokenization and AddedTokens.
+    HuggingFace(HfByteBpeTokenizer<'a>),
+}
+
+/// Scratch selected for the tokenizer format loaded from ORX.
+pub enum TokenizerScratch {
+    Native(BpeScratch),
+    HuggingFace(HfBpeScratch),
+}
+
+impl<'a> Tokenizer<'a> {
+    /// Detect and parse OTK v1/v2.
+    pub fn parse(tokenizer_block: &'a [u8], vocabulary_block: &'a [u8]) -> Result<Self, TokenizerError> {
+        if tokenizer_block.len() < 6 {
+            return Err(TokenizerError::Truncated);
+        }
+        match read_u16(tokenizer_block, 4) {
+            1 => Ok(Self::Native(ByteBpeTokenizer::parse(tokenizer_block, vocabulary_block)?)),
+            2 => Ok(Self::HuggingFace(
+                HfByteBpeTokenizer::parse(tokenizer_block, vocabulary_block)
+                    .map_err(TokenizerError::HuggingFace)?,
+            )),
+            _ => Err(TokenizerError::UnsupportedVersion),
+        }
+    }
+
+    pub fn vocab_size(&self) -> u32 {
+        match self {
+            Self::Native(tokenizer) => tokenizer.vocab_size(),
+            Self::HuggingFace(tokenizer) => tokenizer.vocab_size(),
+        }
+    }
+
+    pub fn merge_count(&self) -> u32 {
+        match self {
+            Self::Native(tokenizer) => tokenizer.merge_count(),
+            Self::HuggingFace(tokenizer) => tokenizer.merge_count(),
+        }
+    }
+
+    pub fn special_token_id(&self, kind: SpecialTokenKind) -> Option<u32> {
+        match self {
+            Self::Native(tokenizer) => tokenizer.special_token_id(kind),
+            Self::HuggingFace(tokenizer) => tokenizer.special_token_id(kind),
+        }
+    }
+
+    pub fn token_bytes(&self, token_id: u32) -> Option<&'a [u8]> {
+        match self {
+            Self::Native(tokenizer) => tokenizer.token_bytes(token_id),
+            Self::HuggingFace(tokenizer) => tokenizer.token_bytes(token_id),
+        }
+    }
+
+    /// Allocate correctly typed scratch before inference.
+    pub fn new_scratch(&self, maximum_input_bytes: usize) -> Result<TokenizerScratch, TokenizerError> {
+        match self {
+            Self::Native(_) => Ok(TokenizerScratch::Native(BpeScratch::new(maximum_input_bytes)?)),
+            Self::HuggingFace(_) => Ok(TokenizerScratch::HuggingFace(
+                HfBpeScratch::new(maximum_input_bytes).map_err(TokenizerError::HuggingFace)?,
+            )),
+        }
+    }
+
+    /// Encode with the selected format; v2 also recognizes AddedTokens.
+    pub fn encode_into(
+        &self,
+        text: &str,
+        scratch: &mut TokenizerScratch,
+        output: &mut [u32],
+    ) -> Result<usize, TokenizerError> {
+        match (self, scratch) {
+            (Self::Native(tokenizer), TokenizerScratch::Native(scratch)) => {
+                tokenizer.encode_into(text, scratch, output)
+            }
+            (Self::HuggingFace(tokenizer), TokenizerScratch::HuggingFace(scratch)) => tokenizer
+                .encode_into(text, scratch, output)
+                .map_err(TokenizerError::HuggingFace),
+            _ => Err(TokenizerError::ScratchFormatMismatch),
+        }
+    }
+
+    /// Decode token IDs into a caller-owned byte buffer.
+    pub fn decode_into(&self, token_ids: &[u32], output: &mut [u8]) -> Result<usize, TokenizerError> {
+        match self {
+            Self::Native(tokenizer) => tokenizer.decode_into(token_ids, output),
+            Self::HuggingFace(tokenizer) => tokenizer
+                .decode_into(token_ids, output)
+                .map_err(TokenizerError::HuggingFace),
+        }
+    }
+}
+
 /// Scratch reutilizable para la codificación BPE.
 ///
 /// La reserva se hace una sola vez al crear el scratch. encode_into solo limpia
