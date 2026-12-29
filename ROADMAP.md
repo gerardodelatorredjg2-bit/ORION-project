@@ -443,6 +443,17 @@ El hito añade interoperabilidad del perfil especificado; no declara compatibili
 
 La CLI solo genera los dos bloques de tokenizer. Los IDs BOS/EOS/PAD y el tamaño de vocabulario deben proceder de la configuración del modelo y se proporcionan expresamente; no se descarga ningún archivo ni se escoge arquitectura.
 
+## 0.0.1.29 — Validación golden del tokenizador multilingüe
+
+- [x] Fijar una revisión inmutable del tokenizer Qwen2.5-0.5B-Instruct y su vocabulario de 151.936 IDs.
+- [x] Añadir una prueba de integración que importe el tokenizer real mediante la API pública de ORION.
+- [x] Generar IDs esperados con Hugging Face Tokenizers 0.19.1 en CI.
+- [x] Comparar IDs y decode en español, inglés, chino, japonés, coreano, emojis, NFC, whitespace y AddedTokens.
+- [x] Validar IDs de control BOS/EOS/PAD/IM_START/IM_END sin ejecutar ni descargar los pesos neuronales.
+- [ ] Mantener equivalencia golden para futuras revisiones del importador y del runtime antes de ampliar el perfil externo.
+
+Esta prueba valida el perfil para la revisión fijada, no todos los tokenizers. El decoder Qwen aún requiere soporte de biases Q/K/V y RoPE split-half; el modelo y sus pesos no se importan en este hito.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.

@@ -30,7 +30,7 @@ La expresión recibida se valida literalmente:
 
 El perfil ByteLevel usa la tabla de conversión byte↔Unicode de GPT-2. Los strings visibles de `vocab` se convierten a sus bytes originales antes de serializar OTV. La base de 256 tokens puede tener IDs/permutación propios; el runtime construye el mapa byte→ID sin reordenar el vocabulario.
 
-El runtime Rust no acepta look-around en su crate `regex`. Por eso compila una expresión sin la anticipación negativa y reproduce el límite adicional de `\s+(?!\S)` al procesar los segmentos de espacios: si una secuencia de whitespace va seguida de un carácter no whitespace, separa el último carácter whitespace del prefijo; al final del texto conserva la secuencia completa. Hay tests para ambos casos y para no fusionar a través de fronteras de pretokenización.
+El runtime Rust no acepta look-around en su crate `regex`. Compila una expresión sin la anticipación negativa y reproduce el límite en el código: si una secuencia de espacios va seguida de una pieza de letra o puntuación, mantiene todos menos el último espacio como segmento y antepone el último a la pieza siguiente; si la siguiente pieza es numérica o un salto de línea, no lo antepone. Así se conserva la prioridad de las alternativas GPT-2/Qwen sin look-around. La prueba golden contrasta esta regla con Qwen2.5 para espacios iniciales, internos y finales.
 
 ## 3. Opciones aportadas por el modelo
 

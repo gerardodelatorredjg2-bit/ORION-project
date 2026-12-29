@@ -1,5 +1,17 @@
 # Changelog
 
+## ORION 0.0.1.29
+
+- Añade una prueba de interoperabilidad golden con el tokenizer oficial de Qwen2.5-0.5B-Instruct, fijado a una revisión inmutable de Hugging Face.
+- Genera IDs de referencia con Hugging Face Tokenizers 0.19.1 durante CI y los compara con el importador y runtime OTK/OTV v2 de ORION.
+- Cubre español, inglés, chino, japonés, coreano, emojis, Unicode NFC, espacios, saltos de línea, AddedTokens y tokens de control.
+- Comprueba también el round-trip de decode y los IDs BOS/EOS/PAD/IM_START/IM_END.
+- El test usa exclusivamente tokenizer.json; no descarga ni ejecuta los pesos del modelo.
+
+La comparación real queda automatizada en CI. La compatibilidad se limita a la revisión y perfil probados; no implica soporte de cualquier tokenizer.json ni integración del decoder o de pesos neuronales.
+
+
+
 ## ORION 0.0.1.28
 
 - Añade el binario `orion-tokenizer-import` para convertir offline un `tokenizer.json` ByteLevel BPE admitido a dos archivos OTK/OTV v2.

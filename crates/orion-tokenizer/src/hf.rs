@@ -736,48 +736,46 @@ impl<'a> HfByteBpeTokenizer<'a> {
 
         let mut previous_end = 0_usize;
         let mut written = output_offset;
-        for matched in self.pretokenizer.find_iter(normalized) {
+        let mut pending_prefix_start = None;
+        let mut matches = self.pretokenizer.find_iter(normalized).peekable();
+        while let Some(matched) = matches.next() {
             if matched.start() != previous_end {
                 return Err(HfTokenizerError::PretokenizerGap);
             }
-            let piece_bytes = &scratch.normalized[matched.start()..matched.end()];
-            let piece =
-                std::str::from_utf8(piece_bytes).map_err(|_| HfTokenizerError::InvalidUtf8)?;
-            let following = normalized[matched.end()..].chars().next();
-            let trailing_split = if piece.chars().all(char::is_whitespace)
-                && !piece.ends_with('\n')
-                && !piece.ends_with('\r')
-                && following.is_some_and(|character| !character.is_whitespace())
+
+            let segment_start = pending_prefix_start.take().unwrap_or(matched.start());
+            let piece = &normalized[matched.start()..matched.end()];
+            let trailing_prefix = if piece.chars().all(char::is_whitespace)
+                && !piece.contains('\n')
+                && !piece.contains('\r')
             {
-                piece.char_indices().next_back().map(|(offset, _)| offset)
+                matches.peek().and_then(|next| {
+                    let next_piece = &normalized[next.start()..next.end()];
+                    let first = next_piece.chars().next()?;
+                    // GPT-2/Qwen's optional prefix character belongs to a
+                    // following letter/punctuation piece, but not to a number.
+                    if first.is_whitespace() || first.is_numeric() {
+                        return None;
+                    }
+                    piece
+                        .char_indices()
+                        .next_back()
+                        .map(|(offset, _)| matched.start() + offset)
+                })
             } else {
                 None
             };
 
-            if let Some(split_at) = trailing_split.filter(|offset| *offset > 0) {
-                let first = self.encode_bpe_bytes(
-                    &piece_bytes[..split_at],
-                    &mut scratch.nodes,
-                    &mut scratch.heap,
-                    output,
-                    written,
-                )?;
-                written = written
-                    .checked_add(first)
-                    .ok_or(HfTokenizerError::SizeOverflow)?;
-                let last = self.encode_bpe_bytes(
-                    &piece_bytes[split_at..],
-                    &mut scratch.nodes,
-                    &mut scratch.heap,
-                    output,
-                    written,
-                )?;
-                written = written
-                    .checked_add(last)
-                    .ok_or(HfTokenizerError::SizeOverflow)?;
+            let segment_end = if let Some(prefix_start) = trailing_prefix {
+                pending_prefix_start = Some(prefix_start);
+                prefix_start
             } else {
+                matched.end()
+            };
+
+            if segment_start < segment_end {
                 let count = self.encode_bpe_bytes(
-                    piece_bytes,
+                    &scratch.normalized[segment_start..segment_end],
                     &mut scratch.nodes,
                     &mut scratch.heap,
                     output,
@@ -1157,7 +1155,7 @@ mod tests {
         let count = tokenizer
             .encode_into("ab ab", &mut scratch, &mut ids)
             .expect("encode");
-        // The pretokenizer splits the word pieces and whitespace; the merge cannot cross them.
+        // Word pieces and whitespace are separate pretokenizer segments; merges do not cross segments.
         assert_eq!(&ids[..count], &[256, u32::from(b' '), 256]);
 
         let decomposed = "e\u{301}";
@@ -1174,12 +1172,16 @@ mod tests {
     }
 
     #[test]
-    fn preserves_bytelevel_whitespace_lookahead_split_boundaries() {
+    fn keeps_complete_bytelevel_whitespace_runs_before_text_and_at_end() {
         let mut vocab = byte_level_vocab();
+        vocab.push(Some(b" x".to_vec()));
         vocab.push(Some(b"  ".to_vec()));
         let data = HfBpeData {
             vocab,
-            merges: vec![(u32::from(b' '), u32::from(b' '), 256)],
+            merges: vec![
+                (u32::from(b' '), u32::from(b'x'), 256),
+                (u32::from(b' '), u32::from(b' '), 257),
+            ],
             added_tokens: Vec::new(),
             bos_token_id: None,
             eos_token_id: None,
@@ -1193,12 +1195,12 @@ mod tests {
         let count = tokenizer
             .encode_into("  x", &mut scratch, &mut ids)
             .expect("encode spaces before non-space");
-        assert_eq!(&ids[..count], &[32, 32, u32::from(b'x')]);
+        assert_eq!(&ids[..count], &[u32::from(b' '), 256]);
 
         let count = tokenizer
             .encode_into("  ", &mut scratch, &mut ids)
             .expect("encode trailing spaces");
-        assert_eq!(&ids[..count], &[256]);
+        assert_eq!(&ids[..count], &[257]);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.28 — CLI de importación de tokenizer**. ORION ya tiene `orion-tokenizer-import` para convertir offline el perfil ByteLevel BPE admitido a bloques OTK/OTV v2, y `orion-inspect` reconoce ambos formatos. La equivalencia golden completa con la referencia sigue pendiente; no se ha seleccionado modelo ni integrado un checkpoint entrenado.
+> Estado: **0.0.1.29 — pruebas golden de tokenizer multilingüe**. CI compara el conversor y runtime OTK/OTV v2 con Hugging Face Tokenizers usando el tokenizer Qwen2.5-0.5B-Instruct fijado por revisión, sin descargar sus pesos. La prueba cubre español, inglés, CJK, emojis, espacios y tokens de control; el modelo neuronal aún no está integrado.
 
 ## Objetivo
 

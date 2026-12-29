@@ -28,6 +28,62 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: Set up Python 3.12 for reference tokenizer
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Prepare pinned Qwen tokenizer golden reference
+        run: |
+          python -m pip install --disable-pip-version-check "tokenizers==0.19.1"
+          curl --fail --show-error --location --retry 4 \
+            "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/resolve/7ae557604adf67be50417f59c2c2f167def9a775/tokenizer.json" \
+            --output "$RUNNER_TEMP/qwen-tokenizer.json"
+          python - <<'PY'
+          import json
+          import unicodedata
+          from pathlib import Path
+          from tokenizers import Tokenizer, __version__
+
+          revision = "7ae557604adf67be50417f59c2c2f167def9a775"
+          tokenizer_path = Path(__import__("os").environ["RUNNER_TEMP"]) / "qwen-tokenizer.json"
+          tokenizer = Tokenizer.from_file(str(tokenizer_path))
+          texts = [
+              "Hola, ¿cómo estás? Me llamo ORION.",
+              "¡Buenos días! ¿Qué tal va la tecnología?",
+              "English: Hello, world! 123.45 -- testing...",
+              "中文测试、日本語、한국어 y español",
+              "Emojis 🙂🚀; café y pingüino.",
+              "  espacios al inicio y al final   \nSiguiente línea\t.",
+              "  espacios iniciales",
+              "palabras  separadas por dos espacios",
+              "palabra con espacios finales  ",
+              "palabra   \ncon espacios antes de salto",
+              "tabulación inicial\ttexto y texto\t\tfinal",
+              "<|im_start|>assistant\n¡Hola!<|im_end|>",
+              '<tool_call>{"name":"demo","arguments":{"x":1}}</tool_call>',
+          ]
+          cases = []
+          for text in texts:
+              encoded = tokenizer.encode(text, add_special_tokens=False)
+              cases.append({
+                  "text": text,
+                  "normalized": unicodedata.normalize("NFC", text),
+                  "ids": encoded.ids,
+              })
+          golden = {
+              "tokenizer_revision": revision,
+              "reference_library": "tokenizers",
+              "reference_version": __version__,
+              "cases": cases,
+          }
+          golden_path = Path(__import__("os").environ["RUNNER_TEMP"]) / "qwen-tokenizer-golden.json"
+          golden_path.write_text(json.dumps(golden, ensure_ascii=False), encoding="utf-8")
+          print(f"Reference tokenizers {__version__}; {len(cases)} golden cases.")
+          PY
+          echo "ORION_QWEN_TOKENIZER_JSON=$RUNNER_TEMP/qwen-tokenizer.json" >> "$GITHUB_ENV"
+          echo "ORION_QWEN_GOLDEN_JSON=$RUNNER_TEMP/qwen-tokenizer-golden.json" >> "$GITHUB_ENV"
+
       - name: Run tests
         run: cargo test --workspace
 

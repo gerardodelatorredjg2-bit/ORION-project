@@ -45,7 +45,7 @@ El JSON de entrada está limitado a 64 MiB y se rechazan claves duplicadas a cua
 
 La normalización NFC y ByteLevel pretokenization se ejecutan offline-local durante encode. El runtime no necesita Tokenizers, Python, Hugging Face ni red. Decode restaura los bytes del flujo original; la aplicación puede validar UTF-8 si necesita un String.
 
-El regex original contiene una anticipación negativa para separar ciertos límites de whitespace. Rust regex no implementa look-around; el runtime compila un patrón equivalente para segmentos no whitespace y reproduce ese límite mediante una separación explícita del último carácter whitespace cuando lo sigue un carácter no whitespace. Hay pruebas que diferencian espacios al final de la entrada de espacios previos a texto.
+El regex original contiene una anticipación negativa que Rust regex no admite. El runtime usa una expresión compatible y reproduce su frontera al recorrer las piezas: si una secuencia de espacios precede a una pieza de letras o puntuación, conserva por separado los espacios anteriores y une el último a la pieza siguiente; no lo hace antes de números o saltos de línea. La prueba golden de Qwen contrasta IDs de secuencias iniciales, internas y finales de espacios con Hugging Face Tokenizers.
 
 ## CLI offline
 
@@ -69,6 +69,6 @@ Los valores son ilustrativos: `--vocab-size`, BOS/EOS/PAD deben copiarse de la c
 
 Hay pruebas de serialización/parsing OTK/OTV v2, BPE merges, NFC, byte-level mappings, AddedTokens, IDs reservados, whitespace y carga del ORX completo usando v2.
 
-La cobertura todavía no es una garantía de equivalencia exhaustiva contra la implementación Hugging Face de referencia. Queda pendiente ejecutar pruebas golden contra el tokenizer oficial con corpus de español/inglés/Unicode y publicar las divergencias antes de afirmar compatibilidad completa. Tampoco se importa todavía `tokenizer_config.json` ni su chat template.
+CI incluye una prueba golden contra la biblioteca Hugging Face Tokenizers 0.19.1 usando `Qwen/Qwen2.5-0.5B-Instruct` en la revisión `7ae557604adf67be50417f59c2c2f167def9a775`. La prueba importa el tokenizer real (vocabulario de 151.936 IDs), compara IDs y decode de ejemplos en español, inglés, chino/japonés/coreano, emojis, NFC, espacios y tokens AddedToken, e inspecciona BOS/EOS/PAD/IM_START/IM_END. Solo descarga `tokenizer.json`, no pesos del modelo. Esta prueba valida el perfil para esa revisión; no garantiza equivalencia con todos los tokenizers ni futuras revisiones. Tampoco se importa todavía `tokenizer_config.json` ni su chat template.
 
 No se escoge modelo, arquitectura ni checkpoint con este hito.
