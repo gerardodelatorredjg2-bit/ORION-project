@@ -1,0 +1,443 @@
+//! Escritor incremental de contenedores ORX 0.0.1.
+//!
+//! El escritor calcula offsets, alineaciones y SHA-256 antes de emitir el
+//! archivo. Escribe los bloques directamente al destino: no concatena todos
+//! los pesos en un segundo buffer en RAM. El destino debe estar vacío y ser
+//! seekable; para archivos, ábrase con truncado.
+//!
+//! El contenido del MANIFEST y los bloques específicos de arquitectura se
+//! construyen en capas superiores. Este módulo se ocupa exclusivamente del
+//! contenedor y no interpreta los tensores ni los modelos.
+
+#![forbid(unsafe_code)]
+
+use core::fmt;
+use std::io::{Seek, SeekFrom, Write};
+
+use crate::{
+    codec, sha256, BLOCK_MANIFEST, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
+    DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC,
+};
+
+/// Bloque de entrada para construir un contenedor ORX.
+///
+/// `unpacked_length` es igual a `data.len()` en bloques RAW. Para TERNARY5
+/// indica el número de valores ternarios lógicos, no el número de bytes
+/// empaquetados.
+#[derive(Debug, Clone, Copy)]
+pub struct BlockInput<'a> {
+    /// Tipo de bloque ORX.
+    pub block_kind: u16,
+    /// Codec de almacenamiento.
+    pub codec: u8,
+    /// ID de cuantización declarada por el bloque.
+    pub quantization: u8,
+    /// Alineación del offset del bloque (potencia de dos).
+    pub alignment: u32,
+    /// Longitud lógica después de decodificar.
+    pub unpacked_length: u64,
+    /// Bytes almacenados del bloque.
+    pub data: &'a [u8],
+}
+
+/// Errores del escritor ORX.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteError {
+    /// No se proporcionó ningún bloque.
+    EmptyContainer,
+    /// Debe existir exactamente un bloque MANIFEST.
+    MissingManifest,
+    /// Se proporcionó más de un bloque MANIFEST.
+    DuplicateManifest,
+    /// El MANIFEST debe usar RAW y cuantización cero.
+    InvalidManifestEncoding,
+    /// La cantidad de bloques no cabe en el directorio ORX.
+    TooManyBlocks,
+    /// El bloque está vacío o sus longitudes no concuerdan.
+    InvalidBlockLength,
+    /// Codec no admitido por ORX 0.0.1.
+    UnsupportedCodec,
+    /// TERNARY5 se aplicó a un tipo de bloque o cuantización no admitidos.
+    InvalidTernary5Descriptor,
+    /// TERNARY5 contiene un código reservado.
+    InvalidTernary5Code,
+    /// El último grupo TERNARY5 tiene padding no neutro.
+    InvalidTernary5Padding,
+    /// La alineación no es una potencia de dos válida.
+    InvalidAlignment,
+    /// El cálculo de offsets o longitudes desbordó.
+    SizeOverflow,
+    /// No se pudo reservar memoria para el directorio temporal.
+    AllocationFailed,
+    /// El destino debe estar vacío para evitar dejar datos obsoletos al final.
+    OutputNotEmpty,
+    /// Error al escribir o posicionar el destino.
+    IoError,
+}
+
+impl fmt::Display for WriteError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+
+impl std::error::Error for WriteError {}
+
+#[derive(Debug, Clone, Copy)]
+struct PreparedBlock {
+    offset: u64,
+    stored_length: u64,
+    unpacked_length: u64,
+    block_kind: u16,
+    codec: u8,
+    quantization: u8,
+    alignment: u32,
+    checksum: [u8; 32],
+}
+
+/// Escribe un contenedor ORX válido en un destino vacío que implemente
+/// `Write + Seek`.
+///
+/// Todos los bloques reciben SHA-256. Los datos se transmiten directamente
+/// desde los slices de entrada y no se copian a un buffer global. El destino
+/// debe estar vacío; un archivo debe abrirse con `truncate(true)`.
+///
+/// Devuelve el tamaño final del contenedor en bytes.
+pub fn write_orx<W: Write + Seek>(
+    blocks: &[BlockInput<'_>],
+    output: &mut W,
+) -> Result<u64, WriteError> {
+    if blocks.is_empty() {
+        return Err(WriteError::EmptyContainer);
+    }
+
+    let block_count = u32::try_from(blocks.len()).map_err(|_| WriteError::TooManyBlocks)?;
+    let mut manifest_count = 0_u8;
+    let mut prepared = Vec::new();
+    prepared
+        .try_reserve_exact(blocks.len())
+        .map_err(|_| WriteError::AllocationFailed)?;
+
+    let mut cursor = u64::try_from(HEADER_LEN).map_err(|_| WriteError::SizeOverflow)?;
+
+    for block in blocks {
+        if block.data.is_empty() || block.unpacked_length == 0 {
+            return Err(WriteError::InvalidBlockLength);
+        }
+        if block.alignment == 0 || !block.alignment.is_power_of_two() {
+            return Err(WriteError::InvalidAlignment);
+        }
+
+        if block.block_kind == BLOCK_MANIFEST {
+            manifest_count = manifest_count.saturating_add(1);
+            if block.codec != CODEC_RAW || block.quantization != 0 {
+                return Err(WriteError::InvalidManifestEncoding);
+            }
+        }
+
+        let stored_length =
+            u64::try_from(block.data.len()).map_err(|_| WriteError::SizeOverflow)?;
+        match block.codec {
+            CODEC_RAW => {
+                if stored_length != block.unpacked_length {
+                    return Err(WriteError::InvalidBlockLength);
+                }
+            }
+            CODEC_TERNARY5 => {
+                if block.block_kind != BLOCK_TENSOR_DATA || block.quantization != 1 {
+                    return Err(WriteError::InvalidTernary5Descriptor);
+                }
+                let value_count = usize::try_from(block.unpacked_length)
+                    .map_err(|_| WriteError::SizeOverflow)?;
+                let expected = codec::ternary5_encoded_len(value_count)
+                    .ok_or(WriteError::SizeOverflow)?;
+                if expected != block.data.len() {
+                    return Err(WriteError::InvalidBlockLength);
+                }
+                validate_ternary5(block.data, value_count)?;
+            }
+            _ => return Err(WriteError::UnsupportedCodec),
+        }
+
+        cursor = align_up(cursor, block.alignment)?;
+        let offset = cursor;
+        cursor = cursor
+            .checked_add(stored_length)
+            .ok_or(WriteError::SizeOverflow)?;
+
+        prepared.push(PreparedBlock {
+            offset,
+            stored_length,
+            unpacked_length: block.unpacked_length,
+            block_kind: block.block_kind,
+            codec: block.codec,
+            quantization: block.quantization,
+            alignment: block.alignment,
+            checksum: sha256(block.data),
+        });
+    }
+
+    match manifest_count {
+        0 => return Err(WriteError::MissingManifest),
+        1 => {}
+        _ => return Err(WriteError::DuplicateManifest),
+    }
+
+    let directory_offset = align_up(
+        cursor,
+        u32::try_from(8).map_err(|_| WriteError::SizeOverflow)?,
+    )?;
+    let directory_length = u64::from(block_count)
+        .checked_mul(
+            u64::try_from(DIRECTORY_ENTRY_LEN).map_err(|_| WriteError::SizeOverflow)?,
+        )
+        .ok_or(WriteError::SizeOverflow)?;
+    let file_size = directory_offset
+        .checked_add(directory_length)
+        .ok_or(WriteError::SizeOverflow)?;
+
+    // Rechazar destinos preexistentes evita que bytes antiguos sobrevivan tras
+    // file_size en un archivo reutilizado.
+    let existing_length = output.seek(SeekFrom::End(0)).map_err(|_| WriteError::IoError)?;
+    if existing_length != 0 {
+        return Err(WriteError::OutputNotEmpty);
+    }
+    output.seek(SeekFrom::Start(0)).map_err(|_| WriteError::IoError)?;
+
+    let mut header = [0_u8; HEADER_LEN];
+    header[0..4].copy_from_slice(&MAGIC);
+    header[4..6].copy_from_slice(&0_u16.to_le_bytes());
+    header[6..8].copy_from_slice(&0_u16.to_le_bytes());
+    header[8..10].copy_from_slice(&1_u16.to_le_bytes());
+    header[10..12].copy_from_slice(
+        &u16::try_from(HEADER_LEN)
+            .map_err(|_| WriteError::SizeOverflow)?
+            .to_le_bytes(),
+    );
+    header[16..24].copy_from_slice(&directory_offset.to_le_bytes());
+    header[24..28].copy_from_slice(&block_count.to_le_bytes());
+    header[28..32].copy_from_slice(
+        &u32::try_from(DIRECTORY_ENTRY_LEN)
+            .map_err(|_| WriteError::SizeOverflow)?
+            .to_le_bytes(),
+    );
+    header[32..40].copy_from_slice(&file_size.to_le_bytes());
+    output.write_all(&header).map_err(|_| WriteError::IoError)?;
+
+    let mut position = u64::try_from(HEADER_LEN).map_err(|_| WriteError::SizeOverflow)?;
+    for (block, metadata) in blocks.iter().zip(prepared.iter()) {
+        write_zeros(
+            output,
+            metadata.offset.checked_sub(position).ok_or(WriteError::SizeOverflow)?,
+        )?;
+        output.write_all(block.data).map_err(|_| WriteError::IoError)?;
+        position = metadata
+            .offset
+            .checked_add(metadata.stored_length)
+            .ok_or(WriteError::SizeOverflow)?;
+    }
+
+    write_zeros(
+        output,
+        directory_offset
+            .checked_sub(position)
+            .ok_or(WriteError::SizeOverflow)?,
+    )?;
+
+    for metadata in &prepared {
+        let mut entry = [0_u8; DIRECTORY_ENTRY_LEN];
+        entry[0..2].copy_from_slice(&metadata.block_kind.to_le_bytes());
+        entry[2] = metadata.codec;
+        entry[3] = metadata.quantization;
+        entry[8..16].copy_from_slice(&metadata.offset.to_le_bytes());
+        entry[16..24].copy_from_slice(&metadata.stored_length.to_le_bytes());
+        entry[24..32].copy_from_slice(&metadata.unpacked_length.to_le_bytes());
+        entry[32..36].copy_from_slice(&metadata.alignment.to_le_bytes());
+        entry[36..38].copy_from_slice(&1_u16.to_le_bytes());
+        entry[40..72].copy_from_slice(&metadata.checksum);
+        output.write_all(&entry).map_err(|_| WriteError::IoError)?;
+    }
+
+    Ok(file_size)
+}
+
+fn align_up(value: u64, alignment: u32) -> Result<u64, WriteError> {
+    let mask = u64::from(alignment - 1);
+    value
+        .checked_add(mask)
+        .map(|rounded| rounded & !mask)
+        .ok_or(WriteError::SizeOverflow)
+}
+
+fn write_zeros<W: Write>(output: &mut W, mut length: u64) -> Result<(), WriteError> {
+    const ZEROES: [u8; 4096] = [0; 4096];
+    while length > 0 {
+        let chunk = usize::try_from(length.min(ZEROES.len() as u64))
+            .map_err(|_| WriteError::SizeOverflow)?;
+        output
+            .write_all(&ZEROES[..chunk])
+            .map_err(|_| WriteError::IoError)?;
+        length -= chunk as u64;
+    }
+    Ok(())
+}
+
+fn validate_ternary5(data: &[u8], value_count: usize) -> Result<(), WriteError> {
+    for (group_index, code) in data.iter().copied().enumerate() {
+        let values = codec::decode_ternary5_group(code)
+            .map_err(|_| WriteError::InvalidTernary5Code)?;
+        let group_start = group_index
+            .checked_mul(5)
+            .ok_or(WriteError::SizeOverflow)?;
+        for (offset, value) in values.iter().copied().enumerate() {
+            let logical_index = group_start
+                .checked_add(offset)
+                .ok_or(WriteError::SizeOverflow)?;
+            if logical_index >= value_count && value != 0 {
+                return Err(WriteError::InvalidTernary5Padding);
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Container, BLOCK_TENSOR_DATA};
+    use std::io::Cursor;
+
+    #[test]
+    fn writes_parseable_raw_and_ternary_container_with_alignment() {
+        let values = [-1_i8, 0, 1, 0, 0, 1];
+        let mut packed = [0_u8; 2];
+        codec::encode_ternary5(&values, &mut packed).expect("encode");
+
+        let blocks = [
+            BlockInput {
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 1,
+                unpacked_length: 3,
+                data: b"ORM",
+            },
+            BlockInput {
+                block_kind: BLOCK_TENSOR_DATA,
+                codec: CODEC_TERNARY5,
+                quantization: 1,
+                alignment: 16,
+                unpacked_length: values.len() as u64,
+                data: &packed,
+            },
+        ];
+        let mut output = Cursor::new(Vec::new());
+        let file_size = write_orx(&blocks, &mut output).expect("write ORX");
+
+        assert_eq!(file_size as usize, output.get_ref().len());
+        let parsed = Container::parse(output.get_ref()).expect("parse emitted ORX");
+        assert_eq!(parsed.entries.len(), 2);
+        assert_eq!(parsed.block(0), Some(&b"ORM"[..]));
+        assert_eq!(parsed.block(1), Some(&packed[..]));
+        assert_eq!(parsed.entries[1].offset % 16, 0);
+        assert_eq!(parsed.entries[0].checksum_kind, 1);
+        assert_eq!(parsed.entries[1].checksum_kind, 1);
+    }
+
+    #[test]
+    fn rejects_missing_or_duplicate_manifest() {
+        let no_manifest = [BlockInput {
+            block_kind: BLOCK_TENSOR_DATA,
+            codec: CODEC_RAW,
+            quantization: 0,
+            alignment: 1,
+            unpacked_length: 1,
+            data: b"x",
+        }];
+        let mut output = Cursor::new(Vec::new());
+        assert_eq!(
+            write_orx(&no_manifest, &mut output),
+            Err(WriteError::MissingManifest)
+        );
+
+        let duplicate = [
+            BlockInput {
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 1,
+                unpacked_length: 1,
+                data: b"a",
+            },
+            BlockInput {
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 1,
+                unpacked_length: 1,
+                data: b"b",
+            },
+        ];
+        assert_eq!(
+            write_orx(&duplicate, &mut output),
+            Err(WriteError::DuplicateManifest)
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_ternary_codes_and_padding() {
+        let manifest = BlockInput {
+            block_kind: BLOCK_MANIFEST,
+            codec: CODEC_RAW,
+            quantization: 0,
+            alignment: 1,
+            unpacked_length: 1,
+            data: b"m",
+        };
+        let reserved = [243_u8];
+        let invalid = [BlockInput {
+            block_kind: BLOCK_TENSOR_DATA,
+            codec: CODEC_TERNARY5,
+            quantization: 1,
+            alignment: 1,
+            unpacked_length: 5,
+            data: &reserved,
+        }];
+        let mut output = Cursor::new(Vec::new());
+        assert_eq!(
+            write_orx(&[manifest, invalid[0]], &mut output),
+            Err(WriteError::InvalidTernary5Code)
+        );
+
+        let non_neutral_padding = [0_u8];
+        let invalid_padding = BlockInput {
+            block_kind: BLOCK_TENSOR_DATA,
+            codec: CODEC_TERNARY5,
+            quantization: 1,
+            alignment: 1,
+            unpacked_length: 1,
+            data: &non_neutral_padding,
+        };
+        assert_eq!(
+            write_orx(&[manifest, invalid_padding], &mut output),
+            Err(WriteError::InvalidTernary5Padding)
+        );
+    }
+
+    #[test]
+    fn refuses_nonempty_output() {
+        let block = BlockInput {
+            block_kind: BLOCK_MANIFEST,
+            codec: CODEC_RAW,
+            quantization: 0,
+            alignment: 1,
+            unpacked_length: 1,
+            data: b"x",
+        };
+        let mut output = Cursor::new(vec![0_u8; 1]);
+        assert_eq!(
+            write_orx(&[block], &mut output),
+            Err(WriteError::OutputNotEmpty)
+        );
+    }
+}
