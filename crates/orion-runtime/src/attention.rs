@@ -272,6 +272,24 @@ mod tests {
     }
 
     #[test]
+    fn rope_split_half_pairs_first_and_second_dimensions() {
+        let mut values = [1.0_f32, 0.0, 0.0, 0.0];
+        rope_apply_in_place_with_layout(
+            &mut values,
+            1,
+            4,
+            1,
+            10_000.0,
+            RopeLayout::SplitHalf,
+        )
+        .expect("split-half RoPE");
+        assert!((values[0] - 1.0_f32.cos()).abs() < 1.0e-6);
+        assert!(values[1].abs() < 1.0e-6);
+        assert!((values[2] - 1.0_f32.sin()).abs() < 1.0e-6);
+        assert!(values[3].abs() < 1.0e-6);
+    }
+
+    #[test]
     fn rope_applies_same_position_to_each_head() {
         let mut values = [1.0_f32, 0.0, 1.0, 0.0];
         rope_apply_in_place(&mut values, 2, 2, 7, 10_000.0).expect("rope");
