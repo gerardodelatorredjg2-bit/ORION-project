@@ -571,8 +571,10 @@ mod tests {
         .expect("decoder layer with QKV biases");
 
         assert!(hidden.iter().all(|value| value.is_finite()));
-        assert!(cache.context_len() == 1);
-        assert!((cache.values_for_layer(0)[0] - (1.0_f32 / (1.0_f32 + 1.0e-5).sqrt() + 2.0)).abs() < 1.0e-4);
+        assert_eq!(cache.context_len(), 1);
+        drop(cache);
+        let expected_value = 1.0_f32 / (1.0_f32 + 1.0e-5).sqrt() + 2.0;
+        assert!((values[0] - expected_value).abs() < 1.0e-4);
     }
 
     #[test]
