@@ -6,6 +6,26 @@
 
 #![forbid(unsafe_code)]
 
+use crate::kernels::ternary5_matvec_f32;
+use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Error};
+
+/// Matriz de pesos prestada para una proyección lineal.
+///
+/// F32 usa una matriz row-major explícita. TERNARY5 conserva el flujo compacto
+/// y una escala F32 por fila, sin expandir el tensor durante la inferencia.
+#[derive(Debug, Clone, Copy)]
+pub enum MatrixWeights<'a> {
+    /// Pesos F32 row-major.
+    F32(&'a [f32]),
+    /// Pesos TERNARY5 row-major y escala aprendida por cada fila.
+    Ternary5 {
+        /// Flujo packed de ceil(rows * columns / 5) bytes.
+        packed: &'a [u8],
+        /// Un factor F32 por fila de salida.
+        row_scales: &'a [f32],
+    },
+}
+
 /// Errores de forma y estabilidad numérica de las proyecciones lineales.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinearError {
@@ -15,6 +35,8 @@ pub enum LinearError {
     NonFiniteInput,
     /// El resultado no puede representarse como un f32 finito.
     NumericOverflow,
+    /// El flujo TERNARY5 contiene un código reservado o padding no neutro.
+    Ternary5(Ternary5Error),
 }
 
 impl core::fmt::Display for LinearError {
@@ -58,6 +80,93 @@ pub fn dense_matvec_f32_with_bias(
     output: &mut [f32],
 ) -> Result<(), LinearError> {
     dense_matvec_impl(weights, rows, columns, activations, Some(bias), output)
+}
+
+
+/// Valida una matriz sin expandir sus pesos empaquetados.
+///
+/// Se ejecuta al construir el modelo, no por token. Comprueba también que el
+/// último grupo TERNARY5 use solo padding neutro.
+pub fn validate_matrix_weights(
+    weights: MatrixWeights<'_>,
+    rows: usize,
+    columns: usize,
+) -> Result<(), LinearError> {
+    if rows == 0 || columns == 0 {
+        return Err(LinearError::InvalidLength);
+    }
+    let elements = rows
+        .checked_mul(columns)
+        .ok_or(LinearError::InvalidLength)?;
+
+    match weights {
+        MatrixWeights::F32(values) => {
+            if values.len() != elements {
+                return Err(LinearError::InvalidLength);
+            }
+            if values.iter().any(|value| !value.is_finite()) {
+                return Err(LinearError::NonFiniteInput);
+            }
+        }
+        MatrixWeights::Ternary5 {
+            packed,
+            row_scales,
+        } => {
+            let expected = ternary5_encoded_len(elements).ok_or(LinearError::InvalidLength)?;
+            if packed.len() != expected || row_scales.len() != rows {
+                return Err(LinearError::InvalidLength);
+            }
+            if row_scales.iter().any(|scale| !scale.is_finite()) {
+                return Err(LinearError::NonFiniteInput);
+            }
+            for &code in packed {
+                decode_ternary5_group(code).map_err(LinearError::Ternary5)?;
+            }
+            let trailing = elements % 5;
+            if trailing != 0 {
+                let decoded = decode_ternary5_group(
+                    *packed.last().ok_or(LinearError::InvalidLength)?,
+                )
+                .map_err(LinearError::Ternary5)?;
+                if decoded[trailing..].iter().any(|value| *value != 0) {
+                    return Err(LinearError::Ternary5(Ternary5Error::InvalidPadding));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Proyección lineal que acepta F32 o TERNARY5 sin expandir matrices packed.
+pub fn matrix_matvec_f32(
+    weights: MatrixWeights<'_>,
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    output: &mut [f32],
+) -> Result<(), LinearError> {
+    if activations.len() != columns || output.len() != rows {
+        return Err(LinearError::InvalidLength);
+    }
+    match weights {
+        MatrixWeights::F32(values) => dense_matvec_f32(values, rows, columns, activations, output),
+        MatrixWeights::Ternary5 {
+            packed,
+            row_scales,
+        } => {
+            if activations.iter().any(|value| !value.is_finite())
+                || row_scales.iter().any(|value| !value.is_finite())
+            {
+                return Err(LinearError::NonFiniteInput);
+            }
+            ternary5_matvec_f32(packed, rows, columns, activations, row_scales, output)
+                .map_err(LinearError::Ternary5)?;
+            if output.iter().any(|value| !value.is_finite()) {
+                return Err(LinearError::NumericOverflow);
+            }
+            Ok(())
+        }
+    }
 }
 
 fn dense_matvec_impl(
@@ -111,6 +220,79 @@ fn dense_matvec_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    #[test]
+    fn ternary5_matrix_matches_hand_calculated_projection_without_expansion() {
+        use orx_format::codec::encode_ternary5;
+
+        let logical = [-1_i8, 0, 1, 0, -1, 1, 1, 0, -1, 0];
+        let mut packed = [0_u8; 2];
+        encode_ternary5(&logical, &mut packed).expect("encode");
+        let scales = [0.5_f32, 2.0];
+        let activations = [1.0_f32, 2.0, 3.0, 4.0, 5.0];
+        let mut output = [0.0_f32; 2];
+
+        validate_matrix_weights(
+            MatrixWeights::Ternary5 {
+                packed: &packed,
+                row_scales: &scales,
+            },
+            2,
+            5,
+        )
+        .expect("valid packed matrix");
+        matrix_matvec_f32(
+            MatrixWeights::Ternary5 {
+                packed: &packed,
+                row_scales: &scales,
+            },
+            2,
+            5,
+            &activations,
+            &mut output,
+        )
+        .expect("ternary matvec");
+
+        assert_eq!(output, [-1.5, -2.0]);
+    }
+
+    #[test]
+    fn ternary5_matrix_rejects_reserved_codes_padding_and_non_finite_scales() {
+        assert_eq!(
+            validate_matrix_weights(
+                MatrixWeights::Ternary5 {
+                    packed: &[243],
+                    row_scales: &[1.0],
+                },
+                1,
+                5,
+            ),
+            Err(LinearError::Ternary5(Ternary5Error::InvalidCode))
+        );
+        assert_eq!(
+            validate_matrix_weights(
+                MatrixWeights::Ternary5 {
+                    packed: &[242],
+                    row_scales: &[1.0],
+                },
+                1,
+                1,
+            ),
+            Err(LinearError::Ternary5(Ternary5Error::InvalidPadding))
+        );
+        assert_eq!(
+            validate_matrix_weights(
+                MatrixWeights::Ternary5 {
+                    packed: &[0],
+                    row_scales: &[f32::NAN],
+                },
+                1,
+                5,
+            ),
+            Err(LinearError::NonFiniteInput)
+        );
+    }
 
     #[test]
     fn dense_matvec_matches_row_major_reference() {
