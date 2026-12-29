@@ -66,6 +66,13 @@ pub fn ternary5_matvec_f32(
     ternary5_matvec_f32_validated(packed_weights, rows, columns, activations, scales, output)
 }
 
+#[inline(always)]
+fn accumulate_ternary_segment(sum: &mut f32, weights: &[i8], activations: &[f32]) {
+    for (&weight, &activation) in weights.iter().zip(activations) {
+        *sum += f32::from(weight) * activation;
+    }
+}
+
 /// Variante rápida para matrices ya validadas al construir/cargar el modelo.
 ///
 /// La validez de todos los códigos TERNARY5 y del padding final debe haberse
@@ -107,54 +114,66 @@ pub(crate) fn ternary5_matvec_f32_validated(
             .checked_add(columns)
             .ok_or(Ternary5Error::InvalidLength)?;
         let first_group = row_start / 5;
-        let end_group = ternary5_encoded_len(row_end).ok_or(Ternary5Error::InvalidLength)?;
-        let last_group = end_group - 1;
+        let last_group = ternary5_encoded_len(row_end)
+            .ok_or(Ternary5Error::InvalidLength)?
+            - 1;
+        let first_group_start = first_group
+            .checked_mul(5)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let first_offset = row_start - first_group_start;
         let mut sum = 0.0_f32;
 
-        // El flujo TERNARY5 cruza filas. Solo el primer y el último grupo de
-        // cada fila pueden estar parcialmente ocupados; los grupos interiores
-        // consumen directamente sus cinco valores, sin una rama por peso.
-        for (group_index, &packed_code) in packed_weights
-            .iter()
-            .enumerate()
-            .take(end_group)
-            .skip(first_group)
-        {
-            let decoded = decode_ternary5_group(packed_code)?;
-            let group_start = group_index
+        if first_group == last_group {
+            let decoded = decode_ternary5_group(packed_weights[first_group])?;
+            let end_offset = first_offset
+                .checked_add(columns)
+                .ok_or(Ternary5Error::InvalidLength)?;
+            accumulate_ternary_segment(
+                &mut sum,
+                &decoded[first_offset..end_offset],
+                activations,
+            );
+        } else {
+            // Primer grupo: consume desde el offset inicial hasta el final
+            // del byte packed.
+            let first_decoded = decode_ternary5_group(packed_weights[first_group])?;
+            let first_weights = &first_decoded[first_offset..];
+            let first_len = first_weights.len();
+            accumulate_ternary_segment(
+                &mut sum,
+                first_weights,
+                &activations[..first_len],
+            );
+
+            // Grupos completamente interiores: siempre son cinco pesos.
+            let mut activation_offset = first_len;
+            for group_index in (first_group + 1)..last_group {
+                let decoded = decode_ternary5_group(packed_weights[group_index])?;
+                let activation_end = activation_offset
+                    .checked_add(5)
+                    .ok_or(Ternary5Error::InvalidLength)?;
+                accumulate_ternary_segment(
+                    &mut sum,
+                    &decoded,
+                    &activations[activation_offset..activation_end],
+                );
+                activation_offset = activation_end;
+            }
+
+            // Último grupo: consume solo el prefijo que pertenece a la fila.
+            let last_group_start = last_group
                 .checked_mul(5)
                 .ok_or(Ternary5Error::InvalidLength)?;
-
-            let first_position = if group_index == first_group {
-                row_start - group_start
-            } else {
-                0
-            };
-            let end_position = if group_index == last_group {
-                row_end - group_start
-            } else {
-                5
-            };
-
-            let first_column = group_start
-                .checked_add(first_position)
-                .and_then(|index| index.checked_sub(row_start))
+            let last_len = row_end - last_group_start;
+            let last_decoded = decode_ternary5_group(packed_weights[last_group])?;
+            let activation_end = activation_offset
+                .checked_add(last_len)
                 .ok_or(Ternary5Error::InvalidLength)?;
-            let activations_end = first_column
-                .checked_add(end_position - first_position)
-                .ok_or(Ternary5Error::InvalidLength)?;
-            let activation_slice = activations
-                .get(first_column..activations_end)
-                .ok_or(Ternary5Error::InvalidLength)?;
-
-            for (&weight, &activation) in decoded[first_position..end_position]
-                .iter()
-                .zip(activation_slice)
-            {
-                // Los pesos validados solo pueden ser -1, 0 o +1. Esta
-                // multiplicación evita el match de tres ramas por elemento.
-                sum += f32::from(weight) * activation;
-            }
+            accumulate_ternary_segment(
+                &mut sum,
+                &last_decoded[..last_len],
+                &activations[activation_offset..activation_end],
+            );
         }
 
         let scaled = sum * scales[row_index];
@@ -163,7 +182,6 @@ pub(crate) fn ternary5_matvec_f32_validated(
         }
         *output_value = scaled;
     }
-
     Ok(())
 }
 
