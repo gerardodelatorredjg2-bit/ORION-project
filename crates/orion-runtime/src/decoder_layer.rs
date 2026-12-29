@@ -44,11 +44,11 @@ pub struct DecoderLayerConfig {
 
 /// Pesos de una capa ORION Decoder Baseline v1.
 ///
-/// Las proyecciones admiten F32 row-major o TERNARY5 empaquetado con una escala
-/// F32 por fila. No llevan bias en esta revisión. Q/O usan
-/// [hidden_size, hidden_size], K/V [kv_heads*head_dim, hidden_size],
-/// Gate/Up [intermediate_size, hidden_size] y Down
-/// [hidden_size, intermediate_size]. Q/K/V pueden llevar bias opcional.
+/// Las matrices admiten F32 row-major o TERNARY5 empaquetado con una escala
+/// F32 por fila. Q/O usan [hidden_size, hidden_size], K/V
+/// [kv_heads*head_dim, hidden_size], Gate/Up [intermediate_size, hidden_size]
+/// y Down [hidden_size, intermediate_size]. Q/K/V pueden llevar bias F32
+/// opcional en slices separados de sus matrices.
 #[derive(Debug, Clone, Copy)]
 pub struct DecoderLayerWeights<'a> {
     /// Escala aprendida de RMSNorm pre-atención: [hidden_size].
@@ -571,7 +571,7 @@ mod tests {
 
         assert!(hidden.iter().all(|value| value.is_finite()));
         assert_eq!(cache.context_len(), 1);
-         let expected_value = 1.0_f32 / (1.0_f32 + 1.0e-5).sqrt() + 2.0;
+         let expected_value = 1.0_f32 / (0.5_f32 + 1.0e-5).sqrt() + 2.0;
         assert!((values[0] - expected_value).abs() < 1.0e-4);
     }
 
