@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.18 — kernel TERNARY5 optimizado**. Tres ejecuciones independientes en Intel Xeon 6975P-C confirmaron entre 1,331× y 1,352× el throughput de F32 en prefill y 14,87× menos bytes para pesos/escalas. La validación en ARM físico y los pesos entrenados siguen pendientes.
+> Estado: **0.0.1.19 — escritor ORX incremental**. ORX ya puede crearse por streaming con alineaciones, checksums y validación de TERNARY5; el importador de checkpoints y los pesos entrenados siguen pendientes. Tres ejecuciones independientes en Intel Xeon 6975P-C confirmaron entre 1,331× y 1,352× el throughput de F32 en prefill y 14,87× menos bytes para pesos/escalas. La validación en ARM físico y los pesos entrenados siguen pendientes.
 
 ## Objetivo
 
@@ -40,7 +40,7 @@ Construir un asistente conversacional que:
 ~~~text
 .
 ├── crates/
-│   ├── orx-format/          # contenedor, parser, lector y codecs ORX
+│   ├── orx-format/          # contenedor, parser, lector, escritor y codecs ORX
 │   ├── orion-runtime/
 │   │   ├── src/kernels.rs   # kernel TERNARY5 matrix-vector
 │   │   ├── src/ops.rs       # operaciones vectoriales
@@ -91,19 +91,19 @@ rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
-## Alcance real de 0.0.1.18
+## Alcance real de 0.0.1.19
 
 La base incluye el contenedor ORX, el parser de manifiestos ORMF, el tokenizador byte-BPE OTK/OTV, operaciones matemáticas, TERNARY5, buffers de memoria acotados y dispatch residual AVX2/NEON.
 
 El runtime incluye ahora un bucle autoregresivo independiente de la arquitectura. Gestiona prefill, logits, muestreo Greedy/TopK/TopP, semillas reproducibles, límites de tokens, EOS y cancelación. La salida, los logits y el scratch pertenecen al llamador; el muestreador reutiliza buffers y no asigna memoria por token. El runtime también ofrece una KV cache fija por capas sobre buffers externos; cada implementación de modelo debe integrarla dentro de su estado de sesión y del presupuesto total de memoria.
 
-La revisión 0.0.1.10 añadió una proyección densa F32 row-major de referencia. La 0.0.1.11 añadió RoPE intercalado y atención causal GQA incremental. La 0.0.1.12 introdujo una KV cache fija por capas con buffers del llamador, escrituras en orden, vistas de prefijo y cálculo checked de memoria. En 0.0.1.13, la caché requiere una confirmación explícita después de completar el forward de la última capa; así puede descartarse un token si falla el MLP.
+En 0.0.1.19, `orx-format` incorpora `write_orx`: calcula el directorio y los offsets por adelantado y escribe cada bloque directamente al destino, sin concatenar el archivo completo en un segundo buffer. Aplica alineación, SHA-256 a todos los bloques y valida códigos/padding TERNARY5. Es un escritor de contenedor, no un conversor de checkpoints ni un generador de ORMF; esas capas siguen pendientes.\n\nLa revisión 0.0.1.10 añadió una proyección densa F32 row-major de referencia. La 0.0.1.11 añadió RoPE intercalado y atención causal GQA incremental. La 0.0.1.12 introdujo una KV cache fija por capas con buffers del llamador, escrituras en orden, vistas de prefijo y cálculo checked de memoria. En 0.0.1.13, la caché requiere una confirmación explícita después de completar el forward de la última capa; así puede descartarse un token si falla el MLP.
 
 La revisión 0.0.1.13 conecta las primitivas en decoder_layer_forward: RMSNorm, proyecciones Q/K/V, RoPE, KV cache, GQA, proyección O, residual, RMSNorm y MLP SwiGLU. En 0.0.1.14, OrionDecoder une embedding, todas las capas, RMSNorm final y una cabeza LM que comparte la tabla de embeddings. OrionDecoderSession implementa AutoregressiveModel, mantiene una KV cache fija sobre buffers externos y procesa prompt/avance token a token. Las formas y valores finitos de los pesos se validan al crear el modelo; los buffers de scratch se validan al crear la sesión.
 
 En 0.0.1.16, MatrixWeights permite F32 o TERNARY5 packed por fila, cargado desde ORX sin expansión permanente a F32. En 0.0.1.17, el comparador mostró 14,87× menos bytes, pero el kernel original era 3,37×–5,32× más lento que F32 en runners virtualizados. En 0.0.1.18 se eliminó la comprobación de límites por cada peso y se separaron explícitamente los grupos de borde e interiores. En tres CI independientes (#182, #183 y #184, Intel Xeon 6975P-C, 4 vCPU), TERNARY5 alcanzó 12.771, 12.883 y 12.981 tokens/s frente a 9.592, 9.679 y 9.604 de F32 (ratios 1,331×, 1,331× y 1,352×), conservando 14,87× menos bytes y el mismo error de logits. La repetición confirma el resultado en esa clase de runner virtualizado; faltan ARM físico, RSS real y checkpoint entrenado.
 
-Consulta la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [pila decoder](docs/DECODER-MODEL.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), [forward de capa](docs/DECODER-LAYER.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [loader ORX](docs/ORX-MODEL-LOADER.md) y el [roadmap](ROADMAP.md).
+Consulta el [escritor incremental ORX](docs/ORX-WRITER.md), la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [pila decoder](docs/DECODER-MODEL.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), [forward de capa](docs/DECODER-LAYER.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [loader ORX](docs/ORX-MODEL-LOADER.md) y el [roadmap](ROADMAP.md).
 
 ## Rendimiento
 

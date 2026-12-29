@@ -10,6 +10,7 @@ use core::fmt;
 
 pub mod codec;
 pub mod reader;
+pub mod writer;
 
 /// Magic de un contenedor ORX.
 pub const MAGIC: [u8; 4] = *b"ORX\0";

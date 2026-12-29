@@ -101,7 +101,7 @@ La ruta TERNARY5 matrix-vector sigue siendo escalar. La comprobación cruzada de
 - [x] Hacer que orion-inspect abra ORX por Read + Seek y lea solo el bloque MANIFEST con límite de 1 MiB.
 - [x] Añadir pruebas de esquema válido, versión futura, IDs duplicados, tamaños, formas, reservas, referencias y TERNARY5.
 - [x] Definir reglas explícitas de compatibilidad de ORMF v1.
-- [ ] Añadir un escritor/constructor de archivos ORX y fixtures de modelo completos reproducibles.
+- [x] Añadir un escritor/constructor incremental de archivos ORX y pruebas de round-trip del contenedor.
 - [ ] Verificar checksums de tokenizer, vocabulario y todos los bloques de pesos mediante carga incremental.
 - [ ] Definir la semántica interna de los tensores para una arquitectura concreta.
 
@@ -298,6 +298,20 @@ El benchmark usa pesos deterministas sintéticos, un vocabulario de 512, hidden=
 - [ ] Valorar SIMD por arquitectura solo si mejora throughput sin elevar el RSS ni romper equivalencia.
 
 La tabla de decodificación TERNARY5 de 243 códigos ya existe (1.215 bytes); este hito no la duplica. En tres CI independientes sobre Xeon 6975P-C (4 vCPU), los resultados fueron #182: F32 9.592 / TERNARY5 12.771 tokens/s; #183: F32 9.679 / TERNARY5 12.883 tokens/s; #184: F32 9.604 / TERNARY5 12.981 tokens/s. Los ratios TERNARY5/F32 fueron 1,331×, 1,331× y 1,352×. El almacenamiento siguió en 427.264 bytes frente a 28.732 (14,87× menos) y el error de logits siguió en MAE 0,082155 / max 0,349648. La mejora es reproducible en esa clase de runner virtualizado; falta validación en hardware físico y ARM real.
+
+## 0.0.1.19 — Escritura incremental del contenedor ORX
+
+- [x] Añadir `BlockInput` y `write_orx` para destinos seekable.
+- [x] Calcular offsets, alineaciones y tamaño final con aritmética checked.
+- [x] Escribir los bloques directamente al destino sin materializar una copia completa del modelo.
+- [x] Generar SHA-256 para todos los bloques.
+- [x] Validar manifest único, longitudes, codecs, TERNARY5 reservado y padding neutro.
+- [x] Añadir tests de round-trip con `Container::parse`, alineación y errores.
+- [x] Documentar API, límites y uso desde archivo truncado.
+- [ ] Añadir construcción/serialización ORMF de alto nivel y fixture ORX completa generada por API.
+- [ ] Añadir importador verificable de formatos de checkpoints y tokenizers externos, manteniendo la selección de modelo abierta.
+
+Este hito permite escribir el contenedor, pero todavía no sabe convertir un checkpoint ni declarar la semántica de sus tensores. La escritura en streaming evita duplicar el payload completo en RAM; el llamador sigue siendo responsable de aportar los slices de entrada y los metadatos correctos.
 
 ## 0.0.2 — Primera edición de modelo ejecutable
 
