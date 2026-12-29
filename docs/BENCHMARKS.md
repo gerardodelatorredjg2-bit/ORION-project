@@ -1,5 +1,23 @@
 # ORION benchmark record
 
+## ORION 0.0.1.17 — comparación completa de prefill F32 y TERNARY5
+
+El nuevo benchmark `cargo bench -p orion-runtime --bench decoder_matrix_compare` construye un decoder determinista de dos capas con vocabulario 512, hidden 64, cuatro cabezas Q, dos cabezas KV, MLP intermedio 128 y contexto máximo 32. La matriz F32 original se usa para construir una segunda versión cuantizada por fila: los pesos por debajo de 0.55× la media absoluta de la fila pasan a cero y los demás a ±1; la escala es la media absoluta de los pesos seleccionados.
+
+Ambos modelos ejecutan el mismo prefill (24 tokens) con KV cache y scratch preasignados. Se informa tokens/s del prefill, bytes de matrices + normas/escalas y error medio/máximo de logits frente a F32. La cuantización y la validación del modelo se realizan antes de medir.
+
+**Resultado medido en CI #175 (commit `3de183686e447bc4baa5444f5bf1f9bb8269e54a`):**
+
+| Runner virtualizado | F32 prefill | TERNARY5 prefill | Ratio TERNARY5/F32 |
+|---|---:|---:|---:|
+| Intel Xeon 6975P-C, 4 vCPU, KVM | 9.588 tokens/s | 1.799 tokens/s | 0,188× |
+| AMD EPYC 7763, 4 vCPU, KVM (run #174) | 6.021 tokens/s | 1.790 tokens/s | 0,297× |
+
+En el run #175, F32 ocupó 427.264 bytes y TERNARY5 + escalas + normas 28.732 bytes (14,87× menos). Error de logits frente a F32: media absoluta 0,082155 y máximo absoluto 0,349648. El resultado es una medición puntual de prefill, no una comparación entre CPUs ni una media estadística. Ambos runners mostraron la misma conclusión: el kernel TERNARY5 actual reduce mucho el payload, pero es más lento.
+
+**No confundir:** es un microbenchmark de runtime con pesos sintéticos, no un checkpoint entrenado, generación autoregresiva continua, evaluación de calidad ni RSS total. Las cifras representan runners virtualizados de GitHub Actions; no se extrapolan a ARM, Android o un equipo con 2 GiB.
+
+
 ## ORION 0.0.1.16 — integración de TERNARY5 en matrices decoder
 
 - Commit validado: `15d6e1e5d9f40e16569e8f55bd8708beb8bfc1f6`.
@@ -10,7 +28,7 @@
 
 La fórmula de almacenamiento de una matriz TERNARY5 con R filas y C columnas es `ceil(R × C / 5) + 4 × R` bytes, frente a `4 × R × C` para F32. Para matrices grandes el payload se aproxima a 20× menos bytes, pero las escalas, normas, matrices que sigan F32, KV cache, activaciones y logits reducen la mejora total.
 
-No se publica aquí un throughput comparativo TERNARY5/F32 de la nueva ruta ni una medición RSS: los smoke benchmarks de CI no son un estudio comparativo del decoder completo. El kernel de inferencia ternaria sigue siendo escalar. Se requieren pruebas idénticas en CPU física y ARM real para decidir si una LUT o SIMD mejora el tiempo sin comprometer el presupuesto de memoria.
+No se publica aquí un throughput comparativo TERNARY5/F32 de la nueva ruta ni una medición RSS: los smoke benchmarks de CI no son un estudio comparativo del decoder completo. El kernel de inferencia ternaria sigue siendo escalar. El codec ya contiene una LUT constante de 243 códigos (1 215 bytes). Las futuras optimizaciones deben centrarse en el recorrido del kernel, locality y SIMD, y solo adoptarse si los benchmarks comparativos muestran beneficio.
 
 
 Los resultados de esta página son mediciones de referencia, no garantías de rendimiento. No deben compararse entre dispositivos distintos sin repetir la prueba con el mismo procedimiento.

@@ -37,3 +37,7 @@ harness = false
 [[bench]]
 name = "decoder_layer"
 harness = false
+
+[[bench]]
+name = "decoder_matrix_compare"
+harness = false

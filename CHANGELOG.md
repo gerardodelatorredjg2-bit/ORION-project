@@ -1,5 +1,17 @@
 # Changelog
 
+## ORION 0.0.1.17
+
+- Añade `decoder_matrix_compare`, benchmark end-to-end de prefill para dos instancias del decoder de dos capas con las mismas formas y pesos sintéticos de origen.
+- Compara matrices F32 con matrices TERNARY5 y escalas F32 por fila; la cuantización ocurre fuera de la región medida.
+- Mide tokens/s de prefill después de una pasada de calentamiento con KV/scratch preasignados.
+- Informa bytes de matrices, normas y escalas, ratio de almacenamiento y desviación absoluta de logits frente a F32.
+- Integra el benchmark en GitHub Actions.
+- Corrige documentación de DecoderModelWeights y aclara que el codec ya usa una LUT constante para los 243 códigos válidos.
+
+Resultados de CI run #175 (commit 3de1836, Intel Xeon 6975P-C, 4 vCPU/KVM): F32 9.588 tokens/s y 427.264 bytes; TERNARY5 1.799 tokens/s y 28.732 bytes; ratio de almacenamiento 14,87× y throughput 0,188×. Error de logits medio/máximo: 0,082155/0,349648. Un runner AMD EPYC 7763 separado dio 6.021 vs 1.790 tokens/s (ratio 0,297×). El resultado confirma el ahorro de bytes y la penalización de velocidad del kernel actual. No mide generación de un modelo entrenado, calidad conversacional, RSS total ni rendimiento en ARM físico. Los pesos son deterministas y sintéticos.
+
+
 ## ORION 0.0.1.16
 
 - Añade MatrixWeights para proyecciones F32 y TERNARY5 empaquetadas con escala F32 por fila.
