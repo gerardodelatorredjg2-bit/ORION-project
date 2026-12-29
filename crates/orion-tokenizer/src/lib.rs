@@ -1,9 +1,8 @@
-//! Tokenizador byte-BPE de referencia para ORION.
+//! Runtime de tokenización ORION.
 //!
-//! La ruta usa identidad sobre UTF-8: cada byte inicial tiene un token propio,
-//! por lo que ningún carácter o emoji queda fuera del vocabulario. Las fusiones
-//! se leen de tablas binarias prestadas y el llamador reutiliza BpeScratch entre
-//! codificaciones para evitar asignaciones en el bucle de tokens.
+//! OTK v1 mantiene byte-BPE nativo con normalización identidad. OTK v2 añade
+//! un perfil ByteLevel BPE con NFC e IDs externos preservados. Ambos formatos
+//! usan bloques OTK/OTV prestados y scratch preasignado por el llamador.
 
 #![forbid(unsafe_code)]
 
