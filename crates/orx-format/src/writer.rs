@@ -1046,5 +1046,4 @@ mod tests {
         assert_eq!(parsed.block(1), Some(payload.as_slice()));
         assert_eq!(parsed.entries[1].checksum, sha256(&payload));
     }
-
 }
