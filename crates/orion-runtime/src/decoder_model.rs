@@ -21,9 +21,7 @@ use crate::kv_cache::{kv_cache_required_elements, KvCache, KvCacheError};
 use crate::linear::{
     matrix_matvec_f32_validated, validate_matrix_weights, LinearError, MatrixWeights,
 };
-use crate::ops::{
-    embedding_lookup_f32, embedding_lookup_ternary5_f32, rms_norm_f32, MathError,
-};
+use crate::ops::{embedding_lookup_f32, embedding_lookup_ternary5_f32, rms_norm_f32, MathError};
 
 /// Configuración global de una pila ORION Decoder Baseline v1.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -246,10 +244,7 @@ impl OrionDecoderSession<'_, '_, '_> {
                 token_id as usize,
                 self.scratch.hidden,
             )?,
-            MatrixWeights::Ternary5 {
-                packed,
-                row_scales,
-            } => embedding_lookup_ternary5_f32(
+            MatrixWeights::Ternary5 { packed, row_scales } => embedding_lookup_ternary5_f32(
                 packed,
                 row_scales,
                 config.vocabulary_size,
@@ -369,19 +364,13 @@ fn validate_config(
     if !all_finite(weights.final_norm) {
         return Err(DecoderModelError::NonFiniteWeights);
     }
-    validate_matrix_weights(
-        weights.token_embeddings,
-        config.vocabulary_size,
-        hidden,
-    )?;
+    validate_matrix_weights(weights.token_embeddings, config.vocabulary_size, hidden)?;
 
     let kv_projection_len = kv_width
         .checked_mul(hidden)
         .ok_or(DecoderModelError::InvalidConfiguration)?;
     for layer_weights in weights.layers {
-        if layer_weights.attention_norm.len() != hidden
-            || layer_weights.ffn_norm.len() != hidden
-        {
+        if layer_weights.attention_norm.len() != hidden || layer_weights.ffn_norm.len() != hidden {
             return Err(DecoderModelError::BufferLengthMismatch);
         }
         if !all_finite(layer_weights.attention_norm) || !all_finite(layer_weights.ffn_norm) {
@@ -396,11 +385,7 @@ fn validate_config(
             layer.intermediate_size,
             hidden,
         )?;
-        validate_matrix_weights(
-            layer_weights.up_projection,
-            layer.intermediate_size,
-            hidden,
-        )?;
+        validate_matrix_weights(layer_weights.up_projection, layer.intermediate_size, hidden)?;
         validate_matrix_weights(
             layer_weights.down_projection,
             hidden,
