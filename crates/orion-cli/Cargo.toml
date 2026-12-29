@@ -9,7 +9,12 @@ description = "Offline command-line inspection tools for ORION and ORX"
 name = "orion-inspect"
 path = "src/main.rs"
 
+[[bin]]
+name = "orion-tokenizer-import"
+path = "src/tokenizer_import.rs"
+
 [dependencies]
 orx-format = { path = "../orx-format" }
 orion-runtime = { path = "../orion-runtime" }
 orion-tokenizer = { path = "../orion-tokenizer" }
+orion-import = { path = "../orion-import" }
