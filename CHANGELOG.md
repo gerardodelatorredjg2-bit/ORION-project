@@ -1,5 +1,19 @@
 # Changelog
 
+## ORION 0.0.1.23
+
+- Añade SHA-256 incremental con estado fijo de 64 bytes y sin asignaciones.
+- Añade `BlockData::Reader` y `BlockSourceInput` para describir rangos de archivos sin cargarlos en memoria.
+- Añade `plan_orx_source_directory` para validar rangos, codecs, offsets, alineación, TERNARY5 y checksums por streaming.
+- Añade `write_orx_from_sources`, que copia rangos con buffer fijo de 64 KiB y vuelve a verificar SHA-256 durante la escritura.
+- Detecta si el contenido del origen cambia entre la primera pasada y la escritura.
+- Añade pruebas con rangos de archivo, TERNARY5 corrupto, origen mutable y payload mayor que 64 KiB.
+- Mantiene la API previa de slices `BlockInput/write_orx` compatible.
+
+Este hito hace streaming el escritor físico de bajo nivel. El empaquetador de alto nivel ORMF aún recibe slices y la conexión Safetensors→ORMF→ORX sigue pendiente. No selecciona arquitectura ni modelo.
+
+
+
 ## ORION 0.0.1.22
 
 - Añade el crate independiente `orion-import` para inspección neutral de Safetensors.

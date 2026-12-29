@@ -1,6 +1,6 @@
 # Escritor ORX de referencia
 
-Estado: implementado en ORION 0.0.1.19 para el contenedor ORX 0.0.1. No construye manifiestos ORMF ni convierte checkpoints; escribe bloques ya preparados y conserva el modelo de datos bajo control de las capas superiores.
+Estado: implementado en ORION 0.0.1.19–0.0.1.23 para el contenedor ORX 0.0.1. La API original escribe slices. Desde 0.0.1.23 también puede leer rangos `Read + Seek` por streaming. El empaquetador ORMF de alto nivel todavía usa slices.
 
 ## API
 
@@ -34,6 +34,74 @@ let mut output = OpenOptions::new()
 
 write_orx(&blocks, &mut output)?;
 ```
+
+## Escritura desde fuentes seekable (0.0.1.23)
+
+Además de `BlockInput`, el módulo expone:
+
+- `BlockData::Borrowed(&[u8])` para datos en memoria.
+- `BlockData::Reader { source, offset, length }` para un rango de un archivo.
+- `BlockSourceInput` con los metadatos del bloque y su fuente.
+- `plan_orx_source_directory` para validar y generar el directorio definitivo.
+- `write_orx_from_sources` para escribir el contenedor completo por streaming.
+
+Ejemplo simplificado con un archivo seekable:
+
+```rust
+use std::fs::File;
+use std::io::BufWriter;
+use orx_format::writer::{
+    write_orx_from_sources, BlockData, BlockSourceInput,
+};
+use orx_format::{BLOCK_MANIFEST, CODEC_RAW};
+
+let mut manifest_file = File::open("manifest.bin")?;
+let mut tensor_file = File::open("weights.bin")?;
+
+let mut blocks = [
+    BlockSourceInput {
+        block_kind: BLOCK_MANIFEST,
+        codec: CODEC_RAW,
+        quantization: 0,
+        alignment: 8,
+        unpacked_length: 80,
+        data: BlockData::Reader {
+            source: &mut manifest_file,
+            offset: 0,
+            length: 80,
+        },
+    },
+    BlockSourceInput {
+        block_kind: orx_format::BLOCK_TENSOR_DATA,
+        codec: CODEC_RAW,
+        quantization: 0,
+        alignment: 64,
+        unpacked_length: 4096,
+        data: BlockData::Reader {
+            source: &mut tensor_file,
+            offset: 0,
+            length: 4096,
+        },
+    },
+];
+
+let output = File::create("model.orx.tmp")?;
+let mut output = BufWriter::new(output);
+write_orx_from_sources(&mut blocks, &mut output)?;
+```
+
+Para rangos de un mismo archivo conviene usar handles separados o lecturas secuenciales. No se deben ejecutar lecturas concurrentes sobre handles que compartan un mismo cursor. El destino se escribe primero a un archivo temporal; solo debe sustituir al resultado definitivo después del éxito.
+
+## Garantías específicas del flujo por fuentes
+
+1. El preflight lee cada rango con un buffer fijo de 64 KiB y calcula un SHA-256 incremental.
+2. Calcula el mismo directorio, offsets y alineaciones que la escritura final.
+3. Valida codecs RAW/TERNARY5, longitudes lógicas y padding final neutro.
+4. Durante la escritura vuelve a leer el rango y calcula otra vez su SHA-256.
+5. Si el contenido difiere entre ambas pasadas, devuelve `WriteError::SourceChanged`.
+6. No reserva un buffer proporcional al tamaño del tensor o checkpoint; la memoria adicional se compone del buffer fijo y de los metadatos por bloque.
+
+La detección de cambios no autentica la procedencia. La lectura requiere fuentes seekable y el llamador debe mantenerlas disponibles durante ambas pasadas.
 
 ## Contrato y garantías
 
