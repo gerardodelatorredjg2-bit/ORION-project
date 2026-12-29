@@ -52,12 +52,18 @@ Qwen2 requiere:
 
 La revisión 0.0.1.30 añade ya el soporte matemático de split-half y bias Q/K/V al bloque decoder. El loader ORX v1 sigue fijando RoPE intercalado y bias ausente; no debe reinterpretar silenciosamente un modelo v1 como Qwen.
 
+## 3.1. Progreso del contrato ORION 0.0.1.31
+
+El runtime ya define el ID independiente `QWEN2_DECODER_V1` y el bloque QDC1. Sus flags obligatorios seleccionan split-half, bias Q/K/V y embeddings atados. El mapa ORMF reserva doce tensores por capa: siete matrices BF16, dos normas F32 y tres biases F32. Los IDs de bias ocupan posiciones explícitas separadas de las escalas TERNARY5 que usa ORION V1.
+
+ORMF reconoce BF16 como dtype 5 y valida bloques RAW de dos bytes por elemento. `orion-runtime::qwen2::validate_qwen2_tensor_map` comprueba dimensiones, tipos, IDs, conteo, tamaños y configuración vinculada al manifiesto. Esto es una validación de contrato, no una ruta de cómputo: `MatrixWeights`, embedding lookup y el loader de modelo todavía no ejecutan BF16, y no hay un artefacto ORX Qwen.
+
 ## 4. Próximos requisitos para una conversión fiel
 
 1. Definir un identificador de arquitectura y configuración versionados para el perfil Qwen2 compatible.
 2. Añadir al formato ORMF una asignación semántica explícita para los bias Q/K/V y el layout RoPE. Los IDs de tensor deben ser únicos, estables y validados; no se deducirán solo por tamaño.
 3. Inspeccionar y fijar los nombres/formas reales de todos los tensores del Safetensors de la revisión elegida, incluyendo la semántica del embedding/LM head atado.
-4. Añadir BF16 como tipo nativo en ORX/runtime. Convertir todo a F32 duplicaría el almacenamiento del checkpoint y dejaría demasiado poco margen para KV, scratch y el proceso dentro del objetivo de 2 GiB.
+4. Añadir matvec, embedding lookup y buffers de loader BF16 nativos. ORMF ya reconoce dtype BF16, pero el motor aún no ejecuta esos bloques.
 5. Implementar el importador de arquitectura por streaming: BF16 sin copia global, conversión de normas/bias a la representación de cómputo elegida y checksums ORX.
 6. Importar el chat template de manera explícita. OTK v2 conserva tokens AddedToken, pero tokenización y formato de conversación son contratos distintos.
 7. Añadir golden tests del forward: comparar logits de prefijo corto con una implementación Qwen2 de referencia, después de comprobar que RoPE, normalización, sesgos, GQA y pesos atados coinciden.
