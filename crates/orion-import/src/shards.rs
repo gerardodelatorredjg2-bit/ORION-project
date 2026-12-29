@@ -14,8 +14,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{self, Read, Seek, Write};
 
 use crate::mapping::{
-    validate_one_tensor_mapping, MappingCopyError, MappingError,
-    TensorMapping, ValidatedTensorMapping,
+    validate_one_tensor_mapping, MappingCopyError, MappingError, TensorMapping,
+    ValidatedTensorMapping,
 };
 use crate::{inspect_safetensors, ImportError, ImportLimits, SafeTensorIndex, SourceTensorInfo};
 
@@ -294,8 +294,7 @@ impl ShardSetIndex {
             .tensor(tensor_name)
             .ok_or(ImportError::TensorNotFound)
             .map_err(ShardImportError::Shard)?;
-        validate_shard_file_name(&tensor.shard_name)
-            .map_err(ShardImportError::Index)?;
+        validate_shard_file_name(&tensor.shard_name).map_err(ShardImportError::Index)?;
         let shard_index = self
             .shards
             .binary_search_by(|shard| shard.file_name.cmp(&tensor.shard_name))
@@ -424,11 +423,7 @@ fn validate_shard_file_name(name: &str) -> Result<(), ShardIndexError> {
         || name.starts_with('.')
         || !name.ends_with(".safetensors")
         || name.bytes().any(|byte| {
-            byte == b'/'
-                || byte == b'\\'
-                || byte == b':'
-                || byte == 0
-                || byte.is_ascii_control()
+            byte == b'/' || byte == b'\\' || byte == b':' || byte == 0 || byte.is_ascii_control()
         })
     {
         return Err(ShardIndexError::UnsafeShardName);
@@ -521,8 +516,8 @@ where
                 ShardImportError::Io(error)
             }
         })?;
-        let shard_index = inspect_safetensors(&mut shard_reader, limits)
-            .map_err(ShardImportError::Shard)?;
+        let shard_index =
+            inspect_safetensors(&mut shard_reader, limits).map_err(ShardImportError::Shard)?;
 
         total_tensor_bytes = total_tensor_bytes
             .checked_add(shard_index.total_tensor_bytes())
@@ -635,10 +630,10 @@ mod tests {
             .collect::<Vec<_>>()
             .join(",");
         match total_size {
-            Some(total) => format!(
-                r#"{{"metadata":{{"total_size":{total}}},"weight_map":{{{entries}}}}}"#
-            )
-            .into_bytes(),
+            Some(total) => {
+                format!(r#"{{"metadata":{{"total_size":{total}}},"weight_map":{{{entries}}}}}"#)
+                    .into_bytes()
+            }
             None => format!(r#"{{"weight_map":{{{entries}}}}}"#).into_bytes(),
         }
     }
@@ -682,7 +677,10 @@ mod tests {
         assert_eq!(set.shards.len(), 2);
         assert_eq!(set.tensors.len(), 2);
         assert_eq!(set.total_tensor_bytes, 8);
-        assert_eq!(set.tensor("projection").expect("tensor").shard_name, files[1].0);
+        assert_eq!(
+            set.tensor("projection").expect("tensor").shard_name,
+            files[1].0
+        );
 
         let mut output = Vec::new();
         let copied = set
@@ -743,7 +741,9 @@ mod tests {
                 &[(file, shard.clone()), (other_file, other_shard)],
                 ImportLimits::default()
             ),
-            Err(ShardImportError::Index(ShardIndexError::TensorShardMismatch))
+            Err(ShardImportError::Index(
+                ShardIndexError::TensorShardMismatch
+            ))
         ));
 
         let missing_index_entry = make_index(&[("actual", file), ("absent", file)], None);
@@ -753,7 +753,9 @@ mod tests {
                 &[(file, shard.clone())],
                 ImportLimits::default()
             ),
-            Err(ShardImportError::Index(ShardIndexError::MissingIndexedTensor))
+            Err(ShardImportError::Index(
+                ShardIndexError::MissingIndexedTensor
+            ))
         ));
 
         let no_file = make_index(&[("actual", file)], None);
@@ -767,10 +769,7 @@ mod tests {
     fn enforces_aggregate_payload_and_total_size_metadata() {
         let shard_a = safetensors_file(&[("a", &[1, 2, 3, 4][..])]);
         let shard_b = safetensors_file(&[("b", &[5, 6, 7, 8][..])]);
-        let files = [
-            ("a.safetensors", shard_a),
-            ("b.safetensors", shard_b),
-        ];
+        let files = [("a.safetensors", shard_a), ("b.safetensors", shard_b)];
         let index = make_index(&[("a", "a.safetensors"), ("b", "b.safetensors")], Some(7));
 
         let error = inspect_fixture(&index, &files, ImportLimits::default())
@@ -794,14 +793,8 @@ mod tests {
 
     #[test]
     fn rejects_tensor_file_assignment_when_weight_map_and_headers_disagree() {
-        let shard_a = safetensors_file(&[
-            ("same", &[1, 2][..]),
-            ("a_only", &[3, 4][..]),
-        ]);
-        let shard_b = safetensors_file(&[
-            ("same", &[5, 6][..]),
-            ("b_only", &[7, 8][..]),
-        ]);
+        let shard_a = safetensors_file(&[("same", &[1, 2][..]), ("a_only", &[3, 4][..])]);
+        let shard_b = safetensors_file(&[("same", &[5, 6][..]), ("b_only", &[7, 8][..])]);
         let index = make_index(
             &[
                 ("same", "a.safetensors"),
@@ -822,8 +815,7 @@ mod tests {
     #[test]
     fn validates_and_converts_explicit_mappings_across_multiple_shards() {
         let shard_a = typed_safetensors_file("tensor_a", "BF16", &[1], &[0x80, 0x3f]);
-        let shard_b =
-            typed_safetensors_file("tensor_b", "F32", &[1], &1.5_f32.to_le_bytes());
+        let shard_b = typed_safetensors_file("tensor_b", "F32", &[1], &1.5_f32.to_le_bytes());
         let index = make_index(
             &[
                 ("tensor_a", "weights-00001-of-00002.safetensors"),
@@ -974,6 +966,5 @@ mod tests {
             ));
         }
     }
-
 
 }
