@@ -48,6 +48,8 @@ impl<T: Read + Seek> ReadSeek for T {}
 pub enum BlockData<'a> {
     /// Slice ya disponible en memoria.
     Borrowed(&'a [u8]),
+    /// Bytes cuya propiedad pertenece al bloque (apto para metadatos pequeños).
+    Owned(Vec<u8>),
     /// Rango de bytes dentro de un archivo o flujo seekable.
     Reader {
         /// Flujo fuente. Se reposiciona antes de cada pasada.
@@ -83,6 +85,7 @@ impl BlockData<'_> {
     fn stored_length(&self) -> Result<u64, WriteError> {
         match self {
             Self::Borrowed(data) => u64::try_from(data.len()).map_err(|_| WriteError::SizeOverflow),
+            Self::Owned(data) => u64::try_from(data.len()).map_err(|_| WriteError::SizeOverflow),
             Self::Reader { length, .. } => Ok(*length),
         }
     }
@@ -94,6 +97,11 @@ impl BlockData<'_> {
         const BUFFER_BYTES: usize = 64 * 1024;
         match self {
             Self::Borrowed(data) => {
+                for chunk in data.chunks(BUFFER_BYTES) {
+                    visitor(chunk)?;
+                }
+            }
+            Self::Owned(data) => {
                 for chunk in data.chunks(BUFFER_BYTES) {
                     visitor(chunk)?;
                 }
