@@ -117,8 +117,7 @@ pub fn write_model_orx_from_sources<W: Write + Seek>(
         },
     );
 
-    let directory =
-        plan_orx_source_directory(&mut blocks).map_err(ModelPackError::Writer)?;
+    let directory = plan_orx_source_directory(&mut blocks).map_err(ModelPackError::Writer)?;
     let manifest_bytes =
         serialize_manifest(manifest, &directory).map_err(ModelPackError::Manifest)?;
     if manifest_bytes.len() != manifest_length {
@@ -412,9 +411,7 @@ mod tests {
             trained.serialize().expect("serialize fixture tokenizer");
 
         let weights = [0_u8; 16];
-        let mut weight_source = Cursor::new(
-            [vec![0xEE], weights.to_vec(), vec![0xFF]].concat(),
-        );
+        let mut weight_source = Cursor::new([vec![0xEE], weights.to_vec(), vec![0xFF]].concat());
         let tensors = [TensorDescriptor {
             tensor_id: 1,
             block_index: 3,
@@ -482,7 +479,10 @@ mod tests {
         assert_eq!(manifest.architecture_id, "ORION_TEST_STREAM");
         assert_eq!(manifest.parameter_count, 4);
         assert_eq!(container.block(3), Some(&weights[..]));
-        assert!(container.entries.iter().all(|entry| entry.checksum_kind == 1));
+        assert!(container
+            .entries
+            .iter()
+            .all(|entry| entry.checksum_kind == 1));
 
         let tokenizer = ByteBpeTokenizer::parse(
             container
@@ -495,5 +495,4 @@ mod tests {
         .expect("reload streamed tokenizer");
         assert_eq!(tokenizer.vocab_size(), manifest.vocabulary_size);
     }
-
 }
