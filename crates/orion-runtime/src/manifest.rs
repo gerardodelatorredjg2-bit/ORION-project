@@ -8,7 +8,9 @@
 
 use core::fmt;
 
-use orx_format::{Container, DirectoryEntry, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5};
+use orx_format::{
+    Container, DirectoryEntry, BLOCK_MODEL_CONFIG, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
+};
 
 /// Magic del esquema interno del manifiesto de un modelo.
 pub const MANIFEST_MAGIC: [u8; 4] = *b"ORMF";
@@ -130,6 +132,8 @@ pub enum ManifestError {
     InvalidTokenizerBlock,
     /// El bloque del vocabulario no existe o tiene tipo incorrecto.
     InvalidVocabularyBlock,
+    /// El bloque de configuración de arquitectura no existe o tiene tipo incorrecto.
+    InvalidModelConfigBlock,
     /// El tensor de escala referenciado no existe o no es F32.
     InvalidScaleTensor,
     /// El directorio excede el límite de índices compatible con ORMF v1.
@@ -147,8 +151,12 @@ impl std::error::Error for ManifestError {}
 /// Vista validada y sin copia del manifiesto ORMF v1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelManifest<'a> {
-    /// Identificador ASCII de arquitectura, por ejemplo ORION_HYBRID_V1.
+    /// Minor del esquema ORMF (0 = v1.0, 1 = v1.1).
+    pub schema_minor: u16,
+    /// Identificador ASCII de arquitectura, por ejemplo ORION_DECODER_V1.
     pub architecture_id: &'a str,
+    /// Índice de ODC1 para ORMF v1.1; ausente en v1.0.
+    pub model_config_block_index: Option<u32>,
     /// Tamaño del vocabulario en tokens.
     pub vocabulary_size: u32,
     /// Dimensión principal del modelo.
@@ -208,7 +216,9 @@ impl<'a> ModelManifest<'a> {
         if bytes[0..4] != MANIFEST_MAGIC {
             return Err(ManifestError::InvalidMagic);
         }
-        if read_u16(bytes, 4) != 1 || read_u16(bytes, 6) != 0 {
+        let schema_major = read_u16(bytes, 4);
+        let schema_minor = read_u16(bytes, 6);
+        if schema_major != 1 || schema_minor > 1 {
             return Err(ManifestError::UnsupportedVersion);
         }
         if usize::from(read_u16(bytes, 8)) != MANIFEST_HEADER_LEN
@@ -219,9 +229,21 @@ impl<'a> ModelManifest<'a> {
         if read_u32(bytes, 12) != 0 {
             return Err(ManifestError::UnsupportedFlags);
         }
-        if bytes[68..80].iter().any(|value| *value != 0) {
-            return Err(ManifestError::NonZeroReserved);
-        }
+        let model_config_block_index = match schema_minor {
+            0 => {
+                if bytes[68..80].iter().any(|value| *value != 0) {
+                    return Err(ManifestError::NonZeroReserved);
+                }
+                None
+            }
+            1 => {
+                if bytes[72..80].iter().any(|value| *value != 0) {
+                    return Err(ManifestError::NonZeroReserved);
+                }
+                Some(read_u32(bytes, 68))
+            }
+            _ => return Err(ManifestError::UnsupportedVersion),
+        };
         if directory.len() > 65_536 {
             return Err(ManifestError::DirectoryTooLarge);
         }
@@ -263,10 +285,16 @@ impl<'a> ModelManifest<'a> {
             .map_err(|_| ManifestError::InvalidTokenizerBlock)?;
         validate_metadata_block(directory, vocabulary_block_index, BLOCK_TOKEN_VOCAB)
             .map_err(|_| ManifestError::InvalidVocabularyBlock)?;
+        if let Some(index) = model_config_block_index {
+            validate_metadata_block(directory, index, BLOCK_MODEL_CONFIG)
+                .map_err(|_| ManifestError::InvalidModelConfigBlock)?;
+        }
 
         let tensor_records = &bytes[MANIFEST_HEADER_LEN..];
         let manifest = Self {
+            schema_minor,
             architecture_id,
+            model_config_block_index,
             vocabulary_size,
             hidden_size,
             layer_count,
