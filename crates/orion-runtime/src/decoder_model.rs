@@ -378,14 +378,6 @@ fn validate_config(
     let kv_projection_len = kv_width
         .checked_mul(hidden)
         .ok_or(DecoderModelError::InvalidConfiguration)?;
-    let gate_projection_len = layer
-        .intermediate_size
-        .checked_mul(hidden)
-        .ok_or(DecoderModelError::InvalidConfiguration)?;
-    let down_projection_len = hidden
-        .checked_mul(layer.intermediate_size)
-        .ok_or(DecoderModelError::InvalidConfiguration)?;
-
     for layer_weights in weights.layers {
         if layer_weights.attention_norm.len() != hidden
             || layer_weights.ffn_norm.len() != hidden
