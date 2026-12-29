@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::{self, Read, Seek, Write};
 
 use crate::mapping::{
-    validate_one_tensor_mapping, validate_tensor_mappings, MappingCopyError, MappingError,
+    validate_one_tensor_mapping, MappingCopyError, MappingError,
     TensorMapping, ValidatedTensorMapping,
 };
 use crate::{inspect_safetensors, ImportError, ImportLimits, SafeTensorIndex, SourceTensorInfo};
