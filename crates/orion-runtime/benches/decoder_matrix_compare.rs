@@ -11,6 +11,7 @@
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
+use orion_runtime::attention::RopeLayout;
 use orion_runtime::decoder_layer::{DecoderLayerConfig, DecoderLayerScratch, DecoderLayerWeights};
 use orion_runtime::decoder_model::{
     DecoderModelConfig, DecoderModelScratch, DecoderModelWeights, OrionDecoder,
@@ -225,6 +226,9 @@ fn float_layer_weights(layers: &[FloatLayer]) -> Vec<DecoderLayerWeights<'_>> {
             query_projection: MatrixWeights::F32(&layer.query),
             key_projection: MatrixWeights::F32(&layer.key),
             value_projection: MatrixWeights::F32(&layer.value),
+            query_bias: None,
+            key_bias: None,
+            value_bias: None,
             ffn_norm: &layer.ffn_norm,
             attention_output: MatrixWeights::F32(&layer.attention_output),
             gate_projection: MatrixWeights::F32(&layer.gate),
@@ -251,6 +255,9 @@ fn packed_layer_weights(layers: &[PackedLayer]) -> Vec<DecoderLayerWeights<'_>> 
                 packed: &layer.value.bytes,
                 row_scales: &layer.value.scales,
             },
+            query_bias: None,
+            key_bias: None,
+            value_bias: None,
             ffn_norm: &layer.ffn_norm,
             attention_output: MatrixWeights::Ternary5 {
                 packed: &layer.attention_output.bytes,
@@ -318,6 +325,7 @@ fn make_config() -> DecoderModelConfig {
             intermediate_size: INTERMEDIATE,
             rms_epsilon: 1.0e-5,
             rope_theta: 10_000.0,
+            rope_layout: RopeLayout::Interleaved,
         },
         vocabulary_size: VOCABULARY,
         max_context: CONTEXT,

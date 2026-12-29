@@ -1,6 +1,6 @@
 # ORION Decoder Baseline v1
 
-Estado: **arquitectura candidata de referencia**, no arquitectura final seleccionada ni modelo entrenado.
+Estado: **arquitectura candidata de referencia**, no arquitectura final seleccionada ni modelo entrenado.\n\nLa revisión V1 fija RoPE intercalado y proyecciones Q/K/V sin bias. Las primitivas `SplitHalf` y bias opcional introducidas en 0.0.1.30 amplían el runtime para futuras arquitecturas, pero no cambian el significado ni la configuración de los artefactos `ORION_DECODER_V1`.
 
 Identificador ORMF: `ORION_DECODER_V1` (16 bytes ASCII, sin terminador NUL).
 

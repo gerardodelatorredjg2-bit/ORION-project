@@ -6,6 +6,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
+use orion_runtime::attention::RopeLayout;
 use orion_runtime::decoder_layer::{
     decoder_layer_forward, DecoderLayerConfig, DecoderLayerScratch, DecoderLayerWeights,
 };
@@ -43,6 +44,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         query_projection: MatrixWeights::F32(&q_projection),
         key_projection: MatrixWeights::F32(&k_projection),
         value_projection: MatrixWeights::F32(&v_projection),
+        query_bias: None,
+        key_bias: None,
+        value_bias: None,
         ffn_norm: &norm,
         attention_output: MatrixWeights::F32(&o_projection),
         gate_projection: MatrixWeights::F32(&gate_projection),
@@ -57,6 +61,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         intermediate_size: INTERMEDIATE,
         rms_epsilon: 1.0e-5,
         rope_theta: 10_000.0,
+        rope_layout: RopeLayout::Interleaved,
     };
 
     let elements = kv_cache_required_elements(1, CONTEXT, KV_HEADS, HEAD_DIM)?;

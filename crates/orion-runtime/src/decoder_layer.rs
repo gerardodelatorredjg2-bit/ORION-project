@@ -12,7 +12,8 @@
 #![forbid(unsafe_code)]
 
 use crate::attention::{
-    grouped_query_attention_f32, rope_apply_in_place, AttentionError, GqaConfig,
+    grouped_query_attention_f32, rope_apply_in_place_with_layout, AttentionError, GqaConfig,
+    RopeLayout,
 };
 use crate::kv_cache::{KvCache, KvCacheError};
 use crate::linear::{
@@ -37,15 +38,17 @@ pub struct DecoderLayerConfig {
     pub rms_epsilon: f32,
     /// Base de frecuencias RoPE, normalmente 10000.
     pub rope_theta: f32,
+    /// Layout de pares RoPE: intercalado (ORION v1) o split-half (Qwen2/Llama).
+    pub rope_layout: RopeLayout,
 }
 
 /// Pesos de una capa ORION Decoder Baseline v1.
 ///
-/// Las proyecciones admiten F32 row-major o TERNARY5 empaquetado con una escala
-/// F32 por fila. No llevan bias en esta revisión. Q/O usan
-/// [hidden_size, hidden_size], K/V [kv_heads*head_dim, hidden_size],
-/// Gate/Up [intermediate_size, hidden_size] y Down
-/// [hidden_size, intermediate_size].
+/// Las matrices admiten F32 row-major o TERNARY5 empaquetado con una escala
+/// F32 por fila. Q/O usan [hidden_size, hidden_size], K/V
+/// [kv_heads*head_dim, hidden_size], Gate/Up [intermediate_size, hidden_size]
+/// y Down [hidden_size, intermediate_size]. Q/K/V pueden llevar bias F32
+/// opcional en slices separados de sus matrices.
 #[derive(Debug, Clone, Copy)]
 pub struct DecoderLayerWeights<'a> {
     /// Escala aprendida de RMSNorm pre-atención: [hidden_size].
@@ -56,6 +59,12 @@ pub struct DecoderLayerWeights<'a> {
     pub key_projection: MatrixWeights<'a>,
     /// Proyección V: [kv_heads*head_dim, hidden_size].
     pub value_projection: MatrixWeights<'a>,
+    /// Bias Q opcional [hidden_size].
+    pub query_bias: Option<&'a [f32]>,
+    /// Bias K opcional [kv_heads*head_dim].
+    pub key_bias: Option<&'a [f32]>,
+    /// Bias V opcional [kv_heads*head_dim].
+    pub value_bias: Option<&'a [f32]>,
     /// Escala aprendida de RMSNorm pre-MLP: [hidden_size].
     pub ffn_norm: &'a [f32],
     /// Proyección de salida de atención: [hidden_size, hidden_size].
@@ -277,6 +286,9 @@ fn decoder_layer_forward_impl(
     }
 
     if validate_weights {
+        validate_projection_bias(weights.query_bias, hidden_size)?;
+        validate_projection_bias(weights.key_bias, kv_width)?;
+        validate_projection_bias(weights.value_bias, kv_width)?;
         validate_matrix_weights(weights.query_projection, hidden_size, hidden_size)?;
         validate_matrix_weights(weights.key_projection, kv_width, hidden_size)?;
         validate_matrix_weights(weights.value_projection, kv_width, hidden_size)?;
@@ -321,19 +333,31 @@ fn decoder_layer_forward_impl(
         scratch.value,
     )?;
 
-    rope_apply_in_place(
+    if let Some(bias) = weights.query_bias {
+        residual_add_in_place(scratch.query, bias)?;
+    }
+    if let Some(bias) = weights.key_bias {
+        residual_add_in_place(scratch.key, bias)?;
+    }
+    if let Some(bias) = weights.value_bias {
+        residual_add_in_place(scratch.value, bias)?;
+    }
+
+    rope_apply_in_place_with_layout(
         scratch.query,
         config.query_heads,
         config.head_dim,
         position,
         config.rope_theta,
+        config.rope_layout,
     )?;
-    rope_apply_in_place(
+    rope_apply_in_place_with_layout(
         scratch.key,
         config.kv_heads,
         config.head_dim,
         position,
         config.rope_theta,
+        config.rope_layout,
     )?;
 
     let cached = cache.append_layer(layer_index, scratch.key, scratch.value)?;
@@ -401,6 +425,21 @@ fn decoder_layer_forward_impl(
     Ok(())
 }
 
+fn validate_projection_bias(
+    bias: Option<&[f32]>,
+    expected_len: usize,
+) -> Result<(), DecoderLayerError> {
+    if let Some(values) = bias {
+        if values.len() != expected_len {
+            return Err(DecoderLayerError::BufferLengthMismatch);
+        }
+        if values.iter().any(|value| !value.is_finite()) {
+            return Err(DecoderLayerError::Math(MathError::NonFiniteInput));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -415,6 +454,9 @@ mod tests {
             query_projection: MatrixWeights::F32(identity),
             key_projection: MatrixWeights::F32(identity),
             value_projection: MatrixWeights::F32(identity),
+            query_bias: None,
+            key_bias: None,
+            value_bias: None,
             ffn_norm: norm,
             attention_output: MatrixWeights::F32(identity),
             gate_projection: MatrixWeights::F32(identity),
@@ -432,6 +474,7 @@ mod tests {
             intermediate_size: 2,
             rms_epsilon: 1.0e-5,
             rope_theta: 10_000.0,
+            rope_layout: RopeLayout::Interleaved,
         }
     }
 
@@ -491,6 +534,79 @@ mod tests {
         assert!((3.9..4.2).contains(&hidden[0]));
         assert!(hidden[1].abs() < 1.0e-6);
         assert_eq!(cache.context_len(), 1);
+        assert!(!cache.has_pending_token());
+    }
+
+    #[test]
+    fn qkv_biases_are_added_after_projection_and_before_attention() {
+        let identity = [1.0_f32, 0.0, 0.0, 1.0];
+        let norm = [1.0_f32, 1.0];
+        let base = make_weights(&identity, &norm, &identity);
+        let query_bias = [0.25_f32, -0.25];
+        let key_bias = [0.5_f32, 0.0];
+        let value_bias = [2.0_f32, -1.0];
+        let weights = DecoderLayerWeights {
+            query_bias: Some(&query_bias),
+            key_bias: Some(&key_bias),
+            value_bias: Some(&value_bias),
+            ..base
+        };
+        let mut hidden = [1.0_f32, 0.0];
+        let mut buffers = TinyScratch::default();
+        let mut scratch = buffers.as_scratch();
+        let mut keys = [0.0_f32; 4];
+        let mut values = [0.0_f32; 4];
+        let mut cache = KvCache::new(&mut keys, &mut values, 1, 2, 1, 2).expect("KV cache");
+
+        decoder_layer_forward(
+            tiny_config(),
+            0,
+            0,
+            weights,
+            &mut hidden,
+            &mut scratch,
+            &mut cache,
+        )
+        .expect("decoder layer with QKV biases");
+
+        assert!(hidden.iter().all(|value| value.is_finite()));
+        assert_eq!(cache.context_len(), 1);
+        let expected_value = 1.0_f32 / (0.5_f32 + 1.0e-5).sqrt() + 2.0;
+        assert!((values[0] - expected_value).abs() < 1.0e-4);
+    }
+
+    #[test]
+    fn rejects_qkv_bias_with_incorrect_shape_before_writing_cache() {
+        let identity = [1.0_f32, 0.0, 0.0, 1.0];
+        let norm = [1.0_f32, 1.0];
+        let base = make_weights(&identity, &norm, &identity);
+        let short_bias = [0.5_f32];
+        let weights = DecoderLayerWeights {
+            query_bias: Some(&short_bias),
+            ..base
+        };
+        let original = [1.0_f32, 0.0];
+        let mut hidden = original;
+        let mut buffers = TinyScratch::default();
+        let mut scratch = buffers.as_scratch();
+        let mut keys = [0.0_f32; 4];
+        let mut values = [0.0_f32; 4];
+        let mut cache = KvCache::new(&mut keys, &mut values, 1, 2, 1, 2).expect("KV cache");
+
+        assert_eq!(
+            decoder_layer_forward(
+                tiny_config(),
+                0,
+                0,
+                weights,
+                &mut hidden,
+                &mut scratch,
+                &mut cache,
+            ),
+            Err(DecoderLayerError::BufferLengthMismatch)
+        );
+        assert_eq!(hidden, original);
+        assert_eq!(cache.context_len(), 0);
         assert!(!cache.has_pending_token());
     }
 

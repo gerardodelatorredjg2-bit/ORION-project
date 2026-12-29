@@ -15,6 +15,7 @@ use orx_format::{
     BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
 };
 
+use crate::attention::RopeLayout;
 use crate::decoder_layer::DecoderLayerWeights;
 use crate::decoder_model::{DecoderModelConfig, DecoderModelWeights};
 use crate::kv_cache::{kv_cache_required_bytes, kv_cache_required_elements, KvCacheError};
@@ -511,6 +512,9 @@ fn build_loaded_weights<'a>(
             query_projection,
             key_projection,
             value_projection,
+            query_bias: None,
+            key_bias: None,
+            value_bias: None,
             ffn_norm,
             attention_output,
             gate_projection,
@@ -927,6 +931,7 @@ fn parse_decoder_config(
             intermediate_size,
             rms_epsilon,
             rope_theta,
+            rope_layout: RopeLayout::Interleaved,
         },
         vocabulary_size,
         max_context,

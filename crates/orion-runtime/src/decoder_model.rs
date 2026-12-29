@@ -374,6 +374,9 @@ fn validate_config(
         if !all_finite(layer_weights.attention_norm) || !all_finite(layer_weights.ffn_norm) {
             return Err(DecoderModelError::NonFiniteWeights);
         }
+        validate_model_bias(layer_weights.query_bias, hidden)?;
+        validate_model_bias(layer_weights.key_bias, kv_width)?;
+        validate_model_bias(layer_weights.value_bias, kv_width)?;
         validate_model_matrix(layer_weights.query_projection, hidden, hidden)?;
         validate_model_matrix(layer_weights.key_projection, kv_width, hidden)?;
         validate_model_matrix(layer_weights.value_projection, kv_width, hidden)?;
@@ -414,6 +417,18 @@ fn validate_model_matrix(
     })
 }
 
+fn validate_model_bias(bias: Option<&[f32]>, expected_len: usize) -> Result<(), DecoderModelError> {
+    if let Some(values) = bias {
+        if values.len() != expected_len {
+            return Err(DecoderModelError::BufferLengthMismatch);
+        }
+        if !all_finite(values) {
+            return Err(DecoderModelError::NonFiniteWeights);
+        }
+    }
+    Ok(())
+}
+
 fn validate_scratch(
     config: DecoderModelConfig,
     scratch: &DecoderModelScratch<'_>,
@@ -452,6 +467,7 @@ fn all_finite(values: &[f32]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::attention::RopeLayout;
     use crate::generation::{
         generate_into, GenerationConfig, SamplerScratch, Sampling, StopReason,
     };
@@ -526,6 +542,7 @@ mod tests {
                 intermediate_size: INTERMEDIATE,
                 rms_epsilon: 1.0e-5,
                 rope_theta: 10_000.0,
+                rope_layout: RopeLayout::Interleaved,
             },
             vocabulary_size: VOCABULARY,
             max_context: CONTEXT,
@@ -543,6 +560,9 @@ mod tests {
             query_projection: MatrixWeights::F32(square),
             key_projection: MatrixWeights::F32(kv),
             value_projection: MatrixWeights::F32(kv),
+            query_bias: None,
+            key_bias: None,
+            value_bias: None,
             ffn_norm: attention_norm,
             attention_output: MatrixWeights::F32(square),
             gate_projection: MatrixWeights::F32(ffn),
