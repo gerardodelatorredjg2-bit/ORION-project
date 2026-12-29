@@ -830,4 +830,185 @@ mod tests {
             Err(WriteError::OutputNotEmpty)
         );
     }
+
+    #[test]
+    fn streams_reader_ranges_and_matches_planned_directory() {
+        let manifest = b"ORM";
+        let mut source = Cursor::new(vec![0xEE, 10, 20, 30, 40, 0xFF]);
+        let mut blocks = [
+            BlockSourceInput {
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 8,
+                unpacked_length: manifest.len() as u64,
+                data: BlockData::Borrowed(manifest),
+            },
+            BlockSourceInput {
+                block_kind: BLOCK_TENSOR_DATA,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 16,
+                unpacked_length: 4,
+                data: BlockData::Reader {
+                    source: &mut source,
+                    offset: 1,
+                    length: 4,
+                },
+            },
+        ];
+
+        let planned =
+            plan_orx_source_directory(&mut blocks).expect("plan file-backed ORX directory");
+        let mut output = Cursor::new(Vec::new());
+        let file_size =
+            write_orx_from_sources(&mut blocks, &mut output).expect("stream ORX blocks");
+        assert_eq!(file_size as usize, output.get_ref().len());
+
+        let parsed = Container::parse(output.get_ref()).expect("parse streamed ORX");
+        assert_eq!(parsed.entries, planned);
+        assert_eq!(parsed.block(0), Some(&manifest[..]));
+        assert_eq!(parsed.block(1), Some(&[10, 20, 30, 40][..]));
+        assert_eq!(parsed.entries[1].checksum_kind, 1);
+        assert_eq!(parsed.entries[1].checksum, sha256(&[10, 20, 30, 40]));
+    }
+
+    #[test]
+    fn streaming_ternary_reader_rejects_reserved_codes_and_non_neutral_padding() {
+        let manifest = b"m";
+        let mut reserved_source = Cursor::new(vec![243_u8]);
+        let mut reserved_blocks = [
+            BlockSourceInput {
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 1,
+                unpacked_length: 1,
+                data: BlockData::Borrowed(manifest),
+            },
+            BlockSourceInput {
+                block_kind: BLOCK_TENSOR_DATA,
+                codec: CODEC_TERNARY5,
+                quantization: 1,
+                alignment: 1,
+                unpacked_length: 5,
+                data: BlockData::Reader {
+                    source: &mut reserved_source,
+                    offset: 0,
+                    length: 1,
+                },
+            },
+        ];
+        assert_eq!(
+            plan_orx_source_directory(&mut reserved_blocks),
+            Err(WriteError::InvalidTernary5Code)
+        );
+
+        let mut nonzero_padding = [0_u8; 1];
+        codec::encode_ternary5(&[0, 0, 0, 0, 1], &mut nonzero_padding).expect("encode tail fixture");
+        let mut padding_source = Cursor::new(nonzero_padding.to_vec());
+        let mut padding_blocks = [
+            BlockSourceInput {
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 1,
+                unpacked_length: 1,
+                data: BlockData::Borrowed(manifest),
+            },
+            BlockSourceInput {
+                block_kind: BLOCK_TENSOR_DATA,
+                codec: CODEC_TERNARY5,
+                quantization: 1,
+                alignment: 1,
+                unpacked_length: 1,
+                data: BlockData::Reader {
+                    source: &mut padding_source,
+                    offset: 0,
+                    length: 1,
+                },
+            },
+        ];
+        assert_eq!(
+            plan_orx_source_directory(&mut padding_blocks),
+            Err(WriteError::InvalidTernary5Padding)
+        );
+    }
+
+    struct ChangingReader {
+        pass: u8,
+        position: u64,
+    }
+
+    impl Read for ChangingReader {
+        fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            if self.position != 0 || buffer.is_empty() {
+                return Ok(0);
+            }
+            buffer[0] = if self.pass == 1 { 0x11 } else { 0x22 };
+            self.position = 1;
+            Ok(1)
+        }
+    }
+
+    impl Seek for ChangingReader {
+        fn seek(&mut self, position: SeekFrom) -> std::io::Result<u64> {
+            match position {
+                SeekFrom::Start(value) => {
+                    self.position = value;
+                    if value == 0 {
+                        self.pass = self.pass.saturating_add(1);
+                    }
+                }
+                SeekFrom::End(0) => self.position = 1,
+                SeekFrom::Current(value) => {
+                    self.position = self.position.saturating_add_signed(value);
+                }
+                SeekFrom::End(_) => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        "unsupported seek",
+                    ));
+                }
+            }
+            Ok(self.position)
+        }
+    }
+
+    #[test]
+    fn streaming_writer_detects_source_changes_between_hash_and_write() {
+        let manifest = b"m";
+        let mut source = ChangingReader {
+            pass: 0,
+            position: 0,
+        };
+        let mut blocks = [
+            BlockSourceInput {
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 1,
+                unpacked_length: 1,
+                data: BlockData::Borrowed(manifest),
+            },
+            BlockSourceInput {
+                block_kind: BLOCK_TENSOR_DATA,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 1,
+                unpacked_length: 1,
+                data: BlockData::Reader {
+                    source: &mut source,
+                    offset: 0,
+                    length: 1,
+                },
+            },
+        ];
+        let mut output = Cursor::new(Vec::new());
+        assert_eq!(
+            write_orx_from_sources(&mut blocks, &mut output),
+            Err(WriteError::SourceChanged)
+        );
+    }
+
 }
