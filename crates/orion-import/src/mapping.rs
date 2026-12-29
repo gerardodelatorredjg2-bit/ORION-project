@@ -464,6 +464,7 @@ fn f16_to_f32_bits(value: u16) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::inspect_safetensors;
     use std::io::Cursor;
 
     fn index_for(dtype: &str, shape: &[u64], payload: &[u8]) -> SafeTensorIndex {
