@@ -67,7 +67,6 @@ impl fmt::Display for HfTokenizerError {
 impl std::error::Error for HfTokenizerError {}
 
 #[derive(Debug, Clone, Copy)]
-#[derive(Debug, Clone, Copy)]
 struct MergeCandidate {
     rank: u32,
     left: u32,
@@ -360,7 +359,9 @@ impl<'a> HfVocab<'a> {
             return Err(HfTokenizerError::InvalidRecordSize);
         }
         let token_count = read_u32(bytes, 12);
-        if token_count != expected_count || !(BASE_BYTE_COUNT..=MAX_VOCAB_SIZE).contains(&token_count) {
+        if token_count != expected_count
+            || !(BASE_BYTE_COUNT..=MAX_VOCAB_SIZE).contains(&token_count)
+        {
             return Err(HfTokenizerError::InvalidTokenCount);
         }
         let record_bytes = usize::try_from(token_count)
