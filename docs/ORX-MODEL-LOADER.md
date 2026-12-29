@@ -7,7 +7,7 @@ Estado: implementado en ORION 0.0.1.16 para F32 RAW y TERNARY5 packed. No existe
 1. Abrir el archivo con `OrxReader::open` o `OrxReader::open_with_limits`. El lector carga solo el encabezado y el directorio.
 2. Proporcionar buffers pequeños para MANIFEST y ODC1 y llamar `inspect_decoder_load_requirements`.
 3. Revisar las capacidades devueltas y compararlas con el presupuesto real del dispositivo antes de reservar los buffers grandes.
-4. Reservar `weight_buffer_elements` F32, un buffer de bloque de al menos `tensor_buffer_bytes`, buffers para OTK/OTV y dos buffers KV de `kv_buffer_elements_each` elementos cada uno.
+4. Reservar `weight_buffer_elements` F32, `packed_weight_buffer_bytes` bytes packed, un buffer de bloque de al menos `tensor_buffer_bytes`, buffers para OTK/OTV y dos buffers KV de `kv_buffer_elements_each` elementos cada uno.
 5. Llamar `load_decoder_artifact`. El loader vuelve a validar metadatos, lee el tokenizer, verifica todos los bloques de pesos y llena dos storages del llamador: F32 para normas/escalas y bytes para matrices TERNARY5.
 6. Crear el modelo con `OrionDecoder::new(artifact.config, artifact.weights.as_decoder_weights())`.
 7. Crear una sesión con KV y scratch externos y ejecutar `generate_into`.
