@@ -5,11 +5,11 @@ use std::fs::File;
 use std::process::ExitCode;
 
 use orion_runtime::manifest::ModelManifest;
-use orion_tokenizer::ByteBpeTokenizer;
+use orion_tokenizer::Tokenizer;
 use orx_format::{reader::OrxReader, BLOCK_MANIFEST};
 
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
-const MAX_TOKENIZER_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_TOKENIZER_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_VOCAB_BYTES: u64 = 64 * 1024 * 1024;
 
 fn main() -> ExitCode {
@@ -91,7 +91,7 @@ fn run() -> Result<(), String> {
         .get(vocab_index)
         .ok_or_else(|| "índice de vocabulario fuera del directorio".to_owned())?;
     if tokenizer_entry.stored_length > MAX_TOKENIZER_BYTES {
-        return Err("el bloque tokenizer supera el límite de 4 MiB".to_owned());
+        return Err("el bloque tokenizer supera el límite de 64 MiB".to_owned());
     }
     if vocab_entry.stored_length > MAX_VOCAB_BYTES {
         return Err("el bloque de vocabulario supera el límite de 64 MiB".to_owned());
@@ -109,9 +109,12 @@ fn run() -> Result<(), String> {
     reader
         .read_block_into(vocab_index, &mut vocab_bytes)
         .map_err(|error| format!("no se pudo leer/verificar el vocabulario: {error}"))?;
-    let tokenizer = ByteBpeTokenizer::parse(&tokenizer_bytes, &vocab_bytes)
+    let tokenizer = Tokenizer::parse(&tokenizer_bytes, &vocab_bytes)
         .map_err(|error| format!("tokenizer ORION inválido: {error}"))?;
-    println!("Tokenizer: byte-BPE v1");
+    match tokenizer {
+        Tokenizer::Native(_) => println!("Tokenizer: OTK/OTV v1 (byte-BPE nativo)"),
+        Tokenizer::HuggingFace(_) => println!("Tokenizer: OTK/OTV v2 (ByteLevel BPE)"),
+    }
     println!("Tokens: {}", tokenizer.vocab_size());
     println!("Merges: {}", tokenizer.merge_count());
     println!("Descriptores de tensor:");
