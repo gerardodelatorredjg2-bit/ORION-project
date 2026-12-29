@@ -116,7 +116,7 @@ pub fn sha256(input: &[u8]) -> [u8; 32] {
     digest.finalize()
 }
 
-fn compress(state: &mut [u32; 8], block: &[u8], k: &[u32; 64]) {
+fn compress(state: &mut [u32; 8], block: &[u8]) {
     let mut words = [0_u32; 64];
     for (index, word) in words.iter_mut().take(16).enumerate() {
         let offset = index * 4;
@@ -145,7 +145,7 @@ fn compress(state: &mut [u32; 8], block: &[u8], k: &[u32; 64]) {
         let temp1 = h
             .wrapping_add(sum1)
             .wrapping_add(choose)
-            .wrapping_add(k[index])
+            .wrapping_add(K[index])
             .wrapping_add(words[index]);
         let sum0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
         let majority = (a & b) ^ (a & c) ^ (b & c);
