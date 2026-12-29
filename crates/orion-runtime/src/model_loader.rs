@@ -24,7 +24,7 @@ use crate::manifest::{
 };
 
 pub const ORION_DECODER_ARCHITECTURE_ID: &str = "ORION_DECODER_V1";
-pub const DECODER_CONFIG_MAGIC: [u8; 4] = *b"ODC\\0";
+pub const DECODER_CONFIG_MAGIC: [u8; 4] = *b"ODC\0";
 pub const DECODER_CONFIG_BLOCK_LEN: usize = 32;
 const BLOCK_TOKENIZER: u16 = 0x0003;
 const BLOCK_TOKEN_VOCAB: u16 = 0x0004;
