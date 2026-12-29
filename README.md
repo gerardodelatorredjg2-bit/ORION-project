@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.21 — empaquetador ORX completo**. ORION ya puede generar ORMF y empaquetar un tokenizer y bloques de pesos en un archivo ORX validado, sin copiar el payload completo; la importación de checkpoints externos y los pesos entrenados siguen pendientes. ORION ya puede generar manifiestos validados y escribir contenedores ORX por streaming; el importador de checkpoints y los pesos entrenados siguen pendientes. ORX ya puede crearse por streaming con alineaciones, checksums y validación de TERNARY5; el importador de checkpoints y los pesos entrenados siguen pendientes. Tres ejecuciones independientes en Intel Xeon 6975P-C confirmaron entre 1,331× y 1,352× el throughput de F32 en prefill y 14,87× menos bytes para pesos/escalas. La validación en ARM físico y los pesos entrenados siguen pendientes.
+> Estado: **0.0.1.21 — empaquetador ORX completo**. ORION ya puede generar un manifiesto ORMF y empaquetar tokenizer y bloques de pesos en un archivo ORX validado, sin concatenar una segunda copia del payload completo. La importación de checkpoints externos, los pesos entrenados, las mediciones de RSS real y la ejecución en ARM físico siguen pendientes. Tres CI independientes en Intel Xeon 6975P-C confirmaron entre 1,331× y 1,352× el throughput de F32 en prefill sintético y 14,87× menos bytes para pesos/escalas.
 
 ## Objetivo
 
