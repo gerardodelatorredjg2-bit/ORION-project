@@ -1,5 +1,17 @@
 # Changelog
 
+## ORION 0.0.1.24
+
+- Añade `BlockData::Owned` para crear bloques de metadatos pequeños dentro del escritor por fuentes.
+- Añade `ModelOrxSourceSpec` y `write_model_orx_from_sources` para construir ORMF y empaquetar el ORX completo desde slices o rangos `Read + Seek`.
+- Inserta MANIFEST de tamaño calculado, genera el directorio con `plan_orx_source_directory`, serializa ORMF y escribe con verificación incremental SHA-256.
+- Evita materializar los bloques tensoriales en memoria; el buffer de datos externo sigue fijo en 64 KiB.
+- Añade prueba end-to-end que empaqueta tokenizer OTK/OTV y tensor alojado en un archivo, vuelve a leer ORX/ORMF/tokenizer y verifica checksums.
+
+La integración ahora cubre el empaquetado ORMF→ORX por streaming. El importador Safetensors sigue siendo neutral: todavía falta convertir nombres, formas y dtypes a descriptores semánticos según una arquitectura concreta. No hay pesos entrenados ni se ha elegido un modelo.
+
+
+
 ## ORION 0.0.1.23
 
 - Añade SHA-256 incremental con estado fijo de 64 bytes y sin asignaciones.
