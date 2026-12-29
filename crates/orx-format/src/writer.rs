@@ -15,8 +15,8 @@ use core::fmt;
 use std::io::{Seek, SeekFrom, Write};
 
 use crate::{
-    codec, sha256, BLOCK_MANIFEST, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
-    DirectoryEntry, DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC,
+    codec, sha256, DirectoryEntry, BLOCK_MANIFEST, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
+    DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC,
 };
 
 /// Bloque de entrada para construir un contenedor ORX.
@@ -107,9 +107,7 @@ struct PreparedContainer {
 /// Es útil para construir y validar un MANIFEST que referencia bloques por su
 /// índice definitivo. Usa exactamente el mismo preflight de tamaños, codecs,
 /// alineaciones, offsets y SHA-256 que el escritor físico.
-pub fn plan_orx_directory(
-    blocks: &[BlockInput<'_>],
-) -> Result<Vec<DirectoryEntry>, WriteError> {
+pub fn plan_orx_directory(blocks: &[BlockInput<'_>]) -> Result<Vec<DirectoryEntry>, WriteError> {
     let prepared = prepare_container(blocks)?;
     let mut directory = Vec::new();
     directory
