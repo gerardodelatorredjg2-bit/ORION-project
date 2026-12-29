@@ -14,8 +14,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{self, Read, Seek, Write};
 
 use crate::mapping::{
-    validate_tensor_mappings, MappingCopyError, MappingError, TensorMapping,
-    ValidatedTensorMapping,
+    validate_one_tensor_mapping, validate_tensor_mappings, MappingCopyError, MappingError,
+    TensorMapping, ValidatedTensorMapping,
 };
 use crate::{inspect_safetensors, ImportError, ImportLimits, SafeTensorIndex, SourceTensorInfo};
 
@@ -117,7 +117,10 @@ pub struct ShardSetIndex {
 impl ShardSetIndex {
     /// Busca un tensor por su nombre global.
     pub fn tensor(&self, name: &str) -> Option<&ShardTensorInfo> {
-        self.tensors.iter().find(|tensor| tensor.name == name)
+        self.tensors
+            .binary_search_by(|tensor| tensor.name.as_str().cmp(name))
+            .ok()
+            .and_then(|index| self.tensors.get(index))
     }
 
     /// Valida asignaciones semánticas a través de todos los shards.
@@ -134,6 +137,42 @@ impl ShardSetIndex {
         }
         if mappings.len() > MAX_MAPPINGS {
             return Err(MappingError::TooManyMappings);
+        }
+
+        let mut source_locations: HashMap<&str, (usize, &SourceTensorInfo)> = HashMap::new();
+        source_locations
+            .try_reserve(self.tensors.len())
+            .map_err(|_| MappingError::AllocationFailed)?;
+
+        for (shard_index, shard) in self.shards.iter().enumerate() {
+            for source in &shard.index.tensors {
+                if source_locations
+                    .insert(source.name.as_str(), (shard_index, source))
+                    .is_some()
+                {
+                    return Err(MappingError::DuplicateSourceTensor);
+                }
+            }
+        }
+
+        if source_locations.len() != self.tensors.len() {
+            return Err(MappingError::SourceTensorNotFound);
+        }
+        let mut global_names = HashSet::new();
+        global_names
+            .try_reserve(self.tensors.len())
+            .map_err(|_| MappingError::AllocationFailed)?;
+        for tensor in &self.tensors {
+            if !global_names.insert(tensor.name.as_str()) {
+                return Err(MappingError::DuplicateSourceTensor);
+            }
+            let (shard_index, source) = source_locations
+                .get(tensor.name.as_str())
+                .copied()
+                .ok_or(MappingError::SourceTensorNotFound)?;
+            if self.shards[shard_index].file_name != tensor.shard_name || source != &tensor.source {
+                return Err(MappingError::SourceTensorNotFound);
+            }
         }
 
         let mut seen_sources = HashSet::new();
@@ -165,23 +204,12 @@ impl ShardSetIndex {
                 return Err(MappingError::DuplicateBlockIndex);
             }
 
-            let source = self
-                .tensor(mapping.source_name)
+            let (shard_index, source) = source_locations
+                .get(mapping.source_name)
+                .copied()
                 .ok_or(MappingError::SourceTensorNotFound)?;
-            let shard_index = self
-                .shards
-                .iter()
-                .position(|shard| shard.file_name == source.shard_name)
-                .ok_or(MappingError::SourceTensorNotFound)?;
-            let shard = &self.shards[shard_index];
-            if shard.index.tensor(mapping.source_name) != Some(&source.source) {
-                return Err(MappingError::SourceTensorNotFound);
-            }
-
-            let mut single = validate_tensor_mappings(&shard.index, std::slice::from_ref(mapping))?;
-            let item = single.pop().ok_or(MappingError::SourceTensorNotFound)?;
             validated.push(ValidatedShardTensorMapping {
-                mapping: item,
+                mapping: validate_one_tensor_mapping(source, mapping)?,
                 shard_index,
             });
         }
@@ -271,10 +299,13 @@ impl ShardSetIndex {
             .map_err(ShardImportError::Shard)?;
         validate_shard_file_name(&tensor.shard_name)
             .map_err(ShardImportError::Index)?;
+        let shard_index = self
+            .shards
+            .binary_search_by(|shard| shard.file_name.cmp(&tensor.shard_name))
+            .map_err(|_| ShardIndexError::InvalidShardIndex)?;
         let shard = self
             .shards
-            .iter()
-            .find(|shard| shard.file_name == tensor.shard_name)
+            .get(shard_index)
             .ok_or(ShardIndexError::InvalidShardIndex)?;
         validate_shard_file_name(&shard.file_name).map_err(ShardImportError::Index)?;
         let source_tensor = shard
