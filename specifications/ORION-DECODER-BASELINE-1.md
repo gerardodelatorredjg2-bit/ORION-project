@@ -136,7 +136,7 @@ Los tensores desconocidos con IDs reservados de extensión se rechazan en esta r
 
 ## Fuera de alcance
 
-Esta especificación contiene primitivas de RoPE/GQA, KV cache fija y el forward incremental de una capa. Todavía no contiene el wrapper completo AutoregressiveModel para toda la pila, embedding inicial, RMSNorm final, cabeza LM, cargador ORX de tensores ni entrenamiento. Tampoco define que un checkpoint generado artificialmente sea una IA útil. La siguiente fase de código debe implementar estas piezas, generar un fixture determinista ORX y conectar la clase resultante a `AutoregressiveModel`; solo después se puede medir TTFT, tokens/s y RSS de inferencia real.
+En ORION 0.0.1.14 el runtime implementa OrionDecoder y OrionDecoderSession: embedding inicial, todas las capas, RMSNorm final, cabeza LM tied y AutoregressiveModel. En ORION 0.0.1.15 el loader ORX carga este mapa F32 RAW por bloques y valida sus dimensiones, metadatos y checksums. Un fixture diminuto ya ejecuta generación hasta EOS a través del decoder real. Esto no implica que exista un checkpoint entrenado ni una IA útil; los pesos del fixture son sintéticos. Solo un modelo entrenado y evaluado permitirá medir calidad, TTFT, tokens/s y RSS de inferencia real.
 
 ## Configuración ODC1 en ORX
 
