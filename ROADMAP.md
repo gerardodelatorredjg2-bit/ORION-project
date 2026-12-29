@@ -429,6 +429,20 @@ El índice sigue siendo neutral. No se interpreta semántica desde el nombre de 
 
 El hito añade interoperabilidad del perfil especificado; no declara compatibilidad universal con cualquier tokenizer.json. No selecciona un modelo ni contiene pesos entrenados. Los parámetros BOS/EOS/PAD y el tamaño final se suministran desde la configuración del modelo para evitar inferencias por spelling.
 
+## 0.0.1.28 — CLI offline para importar tokenizers
+
+- [x] Añadir el binario `orion-tokenizer-import` al workspace.
+- [x] Aceptar rutas explícitas de entrada/salida, tamaño de vocabulario e IDs BOS/EOS/PAD.
+- [x] Limitar tokenizer.json a 64 MiB y llamar al importador estricto OTK/OTV v2.
+- [x] Volver a parsear el par generado con el runtime antes de escribirlo.
+- [x] Escribir OTK/OTV sin reemplazar archivos existentes y limpiar la primera salida si falla la segunda.
+- [x] Probar parseo de argumentos, IDs numéricos, rutas iguales y escritura de ambos bloques.
+- [x] Actualizar `orion-inspect` para aceptar OTK v1 y OTK v2.
+- [ ] Ejecutar comparación golden contra Hugging Face Tokenizers en un corpus multilingüe y registrar IDs esperados.
+- [ ] Añadir importación de `tokenizer_config.json` y chat templates mediante una capa separada.
+
+La CLI solo genera los dos bloques de tokenizer. Los IDs BOS/EOS/PAD y el tamaño de vocabulario deben proceder de la configuración del modelo y se proporcionan expresamente; no se descarga ningún archivo ni se escoge arquitectura.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
