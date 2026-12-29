@@ -703,7 +703,9 @@ mod tests {
         assert_eq!(result.generated_tokens, 2);
         assert_eq!(result.stop_reason, StopReason::MaxTokens);
         assert_eq!(output, [1, 1]);
-        assert_eq!(session.context_len(), 3);
+        // generate_into solo avanza el token generado cuando necesita sus
+        // logits siguientes; el último token emitido queda pendiente de procesar.
+        assert_eq!(session.context_len(), 2);
     }
 
     #[test]
