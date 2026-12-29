@@ -1,5 +1,21 @@
 # ORION benchmark record
 
+## ORION 0.0.1.18 — optimización por segmentos del kernel TERNARY5
+
+CI #182, commit `a80f3ac8702150c4d7afae9d0ef79593204d7b11`, runner Intel Xeon 6975P-C, 4 vCPU, KVM:
+
+| Representación | Prefill decoder |
+|---|---:|
+| F32 | 9.592 tokens/s |
+| TERNARY5 (kernel por segmentos) | 12.771 tokens/s |
+
+- Ratio TERNARY5/F32: 1,331×.
+- Payload de pesos/escalas: 28.732 bytes frente a 427.264 bytes (14,87× menos).
+- Error de logits TERNARY5 frente a F32: MAE 0,082155; máximo 0,349648.
+
+El cambio quitó el test de pertenencia a fila por cada peso y separó el primer/último grupo de los grupos interiores. Los valores coinciden con el baseline numérico del benchmark; el error no aumentó. Es una ejecución de CI en VM, no un dispositivo físico. Se necesita otra ejecución independiente, pruebas ARM reales y medición RSS total.
+
+
 ## ORION 0.0.1.17 — comparación completa de prefill F32 y TERNARY5
 
 El nuevo benchmark `cargo bench -p orion-runtime --bench decoder_matrix_compare` construye un decoder determinista de dos capas con vocabulario 512, hidden 64, cuatro cabezas Q, dos cabezas KV, MLP intermedio 128 y contexto máximo 32. La matriz F32 original se usa para construir una segunda versión cuantizada por fila: los pesos por debajo de 0.55× la media absoluta de la fila pasan a cero y los demás a ±1; la escala es la media absoluta de los pesos seleccionados.
