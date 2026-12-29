@@ -751,7 +751,8 @@ impl<'a> HfByteBpeTokenizer<'a> {
                 return Err(HfTokenizerError::PretokenizerGap);
             }
             let piece_bytes = &scratch.normalized[matched.start()..matched.end()];
-            let piece = std::str::from_utf8(piece_bytes).map_err(|_| HfTokenizerError::InvalidUtf8)?;
+            let piece =
+                std::str::from_utf8(piece_bytes).map_err(|_| HfTokenizerError::InvalidUtf8)?;
             let following = normalized[matched.end()..].chars().next();
             let trailing_split = if piece.chars().all(char::is_whitespace)
                 && !piece.ends_with('\n')
