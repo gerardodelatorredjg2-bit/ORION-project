@@ -741,52 +741,16 @@ impl<'a> HfByteBpeTokenizer<'a> {
                 return Err(HfTokenizerError::PretokenizerGap);
             }
             let piece_bytes = &scratch.normalized[matched.start()..matched.end()];
-            let piece =
-                std::str::from_utf8(piece_bytes).map_err(|_| HfTokenizerError::InvalidUtf8)?;
-            let following = normalized[matched.end()..].chars().next();
-            let trailing_split = if piece.chars().all(char::is_whitespace)
-                && !piece.ends_with('\n')
-                && !piece.ends_with('\r')
-                && following.is_some_and(|character| !character.is_whitespace())
-            {
-                piece.char_indices().next_back().map(|(offset, _)| offset)
-            } else {
-                None
-            };
-
-            if let Some(split_at) = trailing_split.filter(|offset| *offset > 0) {
-                let first = self.encode_bpe_bytes(
-                    &piece_bytes[..split_at],
-                    &mut scratch.nodes,
-                    &mut scratch.heap,
-                    output,
-                    written,
-                )?;
-                written = written
-                    .checked_add(first)
-                    .ok_or(HfTokenizerError::SizeOverflow)?;
-                let last = self.encode_bpe_bytes(
-                    &piece_bytes[split_at..],
-                    &mut scratch.nodes,
-                    &mut scratch.heap,
-                    output,
-                    written,
-                )?;
-                written = written
-                    .checked_add(last)
-                    .ok_or(HfTokenizerError::SizeOverflow)?;
-            } else {
-                let count = self.encode_bpe_bytes(
-                    piece_bytes,
-                    &mut scratch.nodes,
-                    &mut scratch.heap,
-                    output,
-                    written,
-                )?;
-                written = written
-                    .checked_add(count)
-                    .ok_or(HfTokenizerError::SizeOverflow)?;
-            }
+            let count = self.encode_bpe_bytes(
+                piece_bytes,
+                &mut scratch.nodes,
+                &mut scratch.heap,
+                output,
+                written,
+            )?;
+            written = written
+                .checked_add(count)
+                .ok_or(HfTokenizerError::SizeOverflow)?;
             previous_end = matched.end();
         }
         if previous_end != normalized.len() {
@@ -1174,7 +1138,7 @@ mod tests {
     }
 
     #[test]
-    fn preserves_bytelevel_whitespace_lookahead_split_boundaries() {
+    fn keeps_complete_bytelevel_whitespace_runs_before_text_and_at_end() {
         let mut vocab = byte_level_vocab();
         vocab.push(Some(b"  ".to_vec()));
         let data = HfBpeData {
@@ -1193,7 +1157,7 @@ mod tests {
         let count = tokenizer
             .encode_into("  x", &mut scratch, &mut ids)
             .expect("encode spaces before non-space");
-        assert_eq!(&ids[..count], &[32, 32, u32::from(b'x')]);
+        assert_eq!(&ids[..count], &[256, u32::from(b'x')]);
 
         let count = tokenizer
             .encode_into("  ", &mut scratch, &mut ids)
