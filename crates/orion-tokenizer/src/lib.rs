@@ -695,12 +695,18 @@ pub enum TokenizerScratch {
 
 impl<'a> Tokenizer<'a> {
     /// Detect and parse OTK v1/v2.
-    pub fn parse(tokenizer_block: &'a [u8], vocabulary_block: &'a [u8]) -> Result<Self, TokenizerError> {
+    pub fn parse(
+        tokenizer_block: &'a [u8],
+        vocabulary_block: &'a [u8],
+    ) -> Result<Self, TokenizerError> {
         if tokenizer_block.len() < 6 {
             return Err(TokenizerError::Truncated);
         }
         match read_u16(tokenizer_block, 4) {
-            1 => Ok(Self::Native(ByteBpeTokenizer::parse(tokenizer_block, vocabulary_block)?)),
+            1 => Ok(Self::Native(ByteBpeTokenizer::parse(
+                tokenizer_block,
+                vocabulary_block,
+            )?)),
             2 => Ok(Self::HuggingFace(
                 HfByteBpeTokenizer::parse(tokenizer_block, vocabulary_block)
                     .map_err(TokenizerError::HuggingFace)?,
@@ -738,9 +744,14 @@ impl<'a> Tokenizer<'a> {
     }
 
     /// Allocate correctly typed scratch before inference.
-    pub fn new_scratch(&self, maximum_input_bytes: usize) -> Result<TokenizerScratch, TokenizerError> {
+    pub fn new_scratch(
+        &self,
+        maximum_input_bytes: usize,
+    ) -> Result<TokenizerScratch, TokenizerError> {
         match self {
-            Self::Native(_) => Ok(TokenizerScratch::Native(BpeScratch::new(maximum_input_bytes)?)),
+            Self::Native(_) => Ok(TokenizerScratch::Native(BpeScratch::new(
+                maximum_input_bytes,
+            )?)),
             Self::HuggingFace(_) => Ok(TokenizerScratch::HuggingFace(
                 HfBpeScratch::new(maximum_input_bytes).map_err(TokenizerError::HuggingFace)?,
             )),
@@ -766,7 +777,11 @@ impl<'a> Tokenizer<'a> {
     }
 
     /// Decode token IDs into a caller-owned byte buffer.
-    pub fn decode_into(&self, token_ids: &[u32], output: &mut [u8]) -> Result<usize, TokenizerError> {
+    pub fn decode_into(
+        &self,
+        token_ids: &[u32],
+        output: &mut [u8],
+    ) -> Result<usize, TokenizerError> {
         match self {
             Self::Native(tokenizer) => tokenizer.decode_into(token_ids, output),
             Self::HuggingFace(tokenizer) => tokenizer
