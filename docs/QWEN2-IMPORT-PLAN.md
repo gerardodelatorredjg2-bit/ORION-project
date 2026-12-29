@@ -56,7 +56,7 @@ La revisión 0.0.1.30 añade ya el soporte matemático de split-half y bias Q/K/
 
 El runtime ya define el ID independiente `QWEN2_DECODER_V1` y el bloque QDC1. Sus flags obligatorios seleccionan split-half, bias Q/K/V y embeddings atados. El mapa ORMF reserva doce tensores por capa: siete matrices BF16, dos normas F32 y tres biases F32. Los IDs de bias ocupan posiciones explícitas separadas de las escalas TERNARY5 que usa ORION V1.
 
-ORMF reconoce BF16 como dtype 5 y valida bloques RAW de dos bytes por elemento. `orion-runtime::qwen2::validate_qwen2_tensor_map` comprueba dimensiones, tipos, IDs, conteo, tamaños y configuración vinculada al manifiesto. Esto es una validación de contrato, no una ruta de cómputo: `MatrixWeights`, embedding lookup y el loader de modelo todavía no ejecutan BF16, y no hay un artefacto ORX Qwen.
+ORMF v1.2 reconoce BF16 como dtype 5 y valida bloques RAW de dos bytes por elemento; v1.0/v1.1 siguen rechazando ese dtype. `orion-runtime::qwen2::validate_qwen2_tensor_map` comprueba dimensiones, tipos, IDs, conteo, tamaños y configuración vinculada al manifiesto. Esto es una validación de contrato, no una ruta de cómputo: `MatrixWeights`, embedding lookup y el loader de modelo todavía no ejecutan BF16, y no hay un artefacto ORX Qwen.
 
 ## 4. Próximos requisitos para una conversión fiel
 
@@ -67,7 +67,7 @@ ORMF reconoce BF16 como dtype 5 y valida bloques RAW de dos bytes por elemento. 
 5. Comparar logits de prefijos cortos contra Transformers Qwen2 para validar RMSNorm, RoPE, biases, GQA y embedding/LM head atados.
 6. Solo después generar un artefacto ORX completo y medir inferencia offline, memoria, TTFT y tokens/s.
 
-Los puntos de arquitectura, configuración QDC1, mapa semántico y dtype BF16 en ORMF se implementaron en 0.0.1.31. La validación del perfil no significa que el loader de inferencia ya acepte BF16: siguen pendientes los kernels, los buffers BF16 y la integración end-to-end. No se deben fusionar o transponer QKV ni cuantizar pesos sin una especificación y tests de logits contra la referencia.
+Los puntos de arquitectura, configuración QDC1, mapa semántico y dtype BF16 en ORMF v1.2 se implementaron en 0.0.1.31. La validación del perfil no significa que el loader de inferencia ya acepte BF16: siguen pendientes los kernels, los buffers BF16 y la integración end-to-end. No se deben fusionar o transponer QKV ni cuantizar pesos sin una especificación y tests de logits contra la referencia.
 
 ## 5. Presupuesto de memoria preliminar
 
