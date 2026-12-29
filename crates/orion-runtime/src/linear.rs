@@ -6,7 +6,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::kernels::ternary5_matvec_f32;
+use crate::kernels::{ternary5_matvec_f32, ternary5_matvec_f32_validated};
 use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Error};
 
 /// Matriz de pesos prestada para una proyección lineal.
@@ -145,8 +145,24 @@ pub fn matrix_matvec_f32(
     activations: &[f32],
     output: &mut [f32],
 ) -> Result<(), LinearError> {
-    if activations.len() != columns || output.len() != rows {
+    validate_matrix_weights(weights, rows, columns)?;
+    matrix_matvec_f32_validated(weights, rows, columns, activations, output)
+}
+
+/// Variante para matrices cuya forma, finitud, códigos y padding ya se validaron
+/// al cargar el modelo. Evita recorrer otra vez el almacenamiento de pesos por token.
+pub(crate) fn matrix_matvec_f32_validated(
+    weights: MatrixWeights<'_>,
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    output: &mut [f32],
+) -> Result<(), LinearError> {
+    if rows == 0 || columns == 0 || activations.len() != columns || output.len() != rows {
         return Err(LinearError::InvalidLength);
+    }
+    if activations.iter().any(|value| !value.is_finite()) {
+        return Err(LinearError::NonFiniteInput);
     }
     match weights {
         MatrixWeights::F32(values) => dense_matvec_f32(values, rows, columns, activations, output),
@@ -154,13 +170,20 @@ pub fn matrix_matvec_f32(
             packed,
             row_scales,
         } => {
-            if activations.iter().any(|value| !value.is_finite())
+            if row_scales.len() != rows
                 || row_scales.iter().any(|value| !value.is_finite())
             {
                 return Err(LinearError::NonFiniteInput);
             }
-            ternary5_matvec_f32(packed, rows, columns, activations, row_scales, output)
-                .map_err(LinearError::Ternary5)?;
+            ternary5_matvec_f32_validated(
+                packed,
+                rows,
+                columns,
+                activations,
+                row_scales,
+                output,
+            )
+            .map_err(LinearError::Ternary5)?;
             if output.iter().any(|value| !value.is_finite()) {
                 return Err(LinearError::NumericOverflow);
             }
