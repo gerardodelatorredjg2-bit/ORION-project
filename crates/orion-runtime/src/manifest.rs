@@ -26,7 +26,7 @@ pub const NO_SCALE_TENSOR: u32 = u32::MAX;
 
 const BLOCK_MANIFEST: u16 = 0x0001;
 
-/// Tipos elementales admitidos por ORMF v1.
+/// Tipos elementales admitidos por las revisiones ORMF v1.x.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum TensorDType {
@@ -108,7 +108,7 @@ pub struct ManifestSpec<'a> {
     pub tokenizer_block_index: u32,
     /// Índice del bloque TOKEN_VOCAB.
     pub vocabulary_block_index: u32,
-    /// Índice MODEL_CONFIG para v1.1; debe ser None para v1.0.
+    /// Índice MODEL_CONFIG para v1.1/v1.2; debe ser None para v1.0.
     pub model_config_block_index: Option<u32>,
     /// Descriptores en orden ascendente por tensor_id.
     pub tensors: &'a [TensorDescriptor],
@@ -181,7 +181,7 @@ impl fmt::Display for ManifestError {
 
 impl std::error::Error for ManifestError {}
 
-/// Serializa un manifiesto ORMF v1 y valida que todos sus índices, tensores,
+/// Serializa un manifiesto ORMF v1.x y valida que todos sus índices, tensores,
 /// longitudes y codecs concuerden con el directorio ORX proporcionado.
 ///
 /// No calcula offsets ni hashes ORX: esos corresponden a `orx-format::writer`.
@@ -300,14 +300,14 @@ pub fn serialize_manifest(
     Ok(output)
 }
 
-/// Vista validada y sin copia del manifiesto ORMF v1.
+/// Vista validada y sin copia del manifiesto ORMF v1.x.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelManifest<'a> {
     /// Minor del esquema ORMF (0 = v1.0, 1 = v1.1, 2 = v1.2).
     pub schema_minor: u16,
     /// Identificador ASCII de arquitectura, por ejemplo ORION_DECODER_V1.
     pub architecture_id: &'a str,
-    /// Índice de ODC1 para ORMF v1.1; ausente en v1.0.
+    /// Índice de MODEL_CONFIG (ODC1, QDC1 u otro perfil) para ORMF v1.1/v1.2; ausente en v1.0.
     pub model_config_block_index: Option<u32>,
     /// Tamaño del vocabulario en tokens.
     pub vocabulary_size: u32,
