@@ -92,7 +92,7 @@ pub struct TensorDescriptor {
 /// little-endian y valida el resultado con el mismo parser usado al cargar.
 #[derive(Debug, Clone, Copy)]
 pub struct ManifestSpec<'a> {
-    /// Minor del esquema: 0 (v1.0) o 1 (v1.1).
+    /// Minor del esquema: 0 (v1.0), 1 (v1.1) o 2 (v1.2).
     pub schema_minor: u16,
     /// ID ASCII de arquitectura, de 1 a 16 bytes.
     pub architecture_id: &'a str,
@@ -190,7 +190,7 @@ pub fn serialize_manifest(
     spec: ManifestSpec<'_>,
     directory: &[DirectoryEntry],
 ) -> Result<Vec<u8>, ManifestError> {
-    if spec.schema_minor > 1 {
+    if spec.schema_minor > 2 {
         return Err(ManifestError::UnsupportedVersion);
     }
     if directory.len() > 65_536 {
@@ -303,7 +303,7 @@ pub fn serialize_manifest(
 /// Vista validada y sin copia del manifiesto ORMF v1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelManifest<'a> {
-    /// Minor del esquema ORMF (0 = v1.0, 1 = v1.1).
+    /// Minor del esquema ORMF (0 = v1.0, 1 = v1.1, 2 = v1.2).
     pub schema_minor: u16,
     /// Identificador ASCII de arquitectura, por ejemplo ORION_DECODER_V1.
     pub architecture_id: &'a str,
@@ -370,7 +370,7 @@ impl<'a> ModelManifest<'a> {
         }
         let schema_major = read_u16(bytes, 4);
         let schema_minor = read_u16(bytes, 6);
-        if schema_major != 1 || schema_minor > 1 {
+        if schema_major != 1 || schema_minor > 2 {
             return Err(ManifestError::UnsupportedVersion);
         }
         if usize::from(read_u16(bytes, 8)) != MANIFEST_HEADER_LEN
@@ -388,7 +388,7 @@ impl<'a> ModelManifest<'a> {
                 }
                 None
             }
-            1 => {
+            1 | 2 => {
                 if bytes[72..80].iter().any(|value| *value != 0) {
                     return Err(ManifestError::NonZeroReserved);
                 }
