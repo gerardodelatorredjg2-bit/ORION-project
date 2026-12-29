@@ -1186,6 +1186,7 @@ mod tests {
         let mut vocabulary_buffer = vec![0_u8; requirements.vocabulary_buffer_bytes];
         let mut tensor_buffer = vec![0_u8; requirements.tensor_buffer_bytes];
         let mut weight_storage = vec![0.0_f32; requirements.weight_buffer_elements];
+        let mut packed_weight_storage = vec![0_u8; requirements.packed_weight_buffer_bytes];
 
         assert_eq!(
             load_decoder_artifact(
