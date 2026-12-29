@@ -264,13 +264,27 @@ La prueba end-to-end usa pesos sintéticos de 1 136 parámetros. Confirma que el
 - [x] Adaptar el benchmark de una capa al nuevo tipo MatrixWeights.
 - [x] Pasar formato, Clippy, 95 tests, cross-check AArch64 y nueve smoke benchmarks de CI.
 - [ ] Medir TERNARY5 frente a F32 en throughput, latencia y RSS sobre la misma CPU física.
-- [ ] Optimizar decodificación TERNARY5 con tabla/LUT y kernels SIMD cuando la medición demuestre beneficio.
+- [ ] Optimizar el recorrido del kernel TERNARY5 y añadir SIMD solo cuando el benchmark demuestre beneficio. El codec ya incluye una tabla LUT constante de 243 códigos.
 - [ ] Probar memoria y rendimiento en dispositivos ARM reales; la compilación cruzada no equivale a una prueba física.
 - [ ] Añadir protocolo de chat y publicar un checkpoint entrenado con datos/licencias verificables.
 
 Para una matriz de R filas y C columnas, la carga de pesos TERNARY5 usa `ceil(R × C / 5)` bytes más `4 × R` bytes de escalas F32; F32 usa `4 × R × C` bytes. La reducción asintótica del payload de matriz se aproxima a 20×, pero las escalas, normas, embeddings no cuantizados, KV cache y activaciones reducen el ahorro total. No se afirma una mejora de velocidad: la ruta actual es escalar y los smoke benchmarks no comparan un decoder entrenado ni miden RSS.
 
 El fixture de integración es sintético. Demuestra que ORX, TERNARY5, escalas, tokenizer y decoder se conectan; no demuestra que ORION sea una IA conversacional útil ni que cumpla el presupuesto físico de 2 GiB.
+
+## 0.0.1.17 — Comparación end-to-end F32 vs TERNARY5
+
+- [x] Añadir un benchmark de prefill para un decoder sintético completo de dos capas.
+- [x] Construir dos instancias con idénticas formas y pesos F32 de origen; cuantizar las matrices de la segunda por fila a TERNARY5.
+- [x] Validar ambas representaciones una vez antes del tiempo medido, y medir prefill con sesiones/KV preasignadas.
+- [x] Informar tokens/s de prefill, bytes de pesos + normas/escalas, ratio de almacenamiento y error de logits.
+- [x] Integrar el benchmark en GitHub Actions junto con los otros smoke benchmarks.
+- [ ] Añadir mediciones en CPU física y ARM real, además de repetir con varias formas y tamaños de contexto.
+- [ ] Medir RSS del proceso completo, allocator, buffers del tokenizer y KV cache junto con los pesos.
+- [ ] Usar los datos para decidir si merece la pena cambiar el layout del kernel o añadir SIMD; la tabla LUT de códigos ya existe en orx-format.
+- [ ] Publicar los resultados y criterios de aceptación para seleccionar F32 o TERNARY5 por perfil de dispositivo.
+
+El benchmark usa pesos deterministas sintéticos, un vocabulario de 512, hidden=64, dos capas, contexto máximo 32 y prompt de 24 tokens. Cuantiza cada fila de matriz con umbral de 0.55× la media absoluta y escala igual a la media absoluta de los pesos seleccionados. Mide solo prefill, no generación token a token, entrenamiento ni calidad. Los bytes reportados son payload de matrices, normas y escalas; no incluyen allocator ni el resto del proceso. El resultado es una comparación del runtime en el runner de CI, no un resultado de teléfono o hardware físico.
 
 ## 0.0.2 — Primera edición de modelo ejecutable
 
