@@ -539,6 +539,43 @@ mod tests {
     }
 
     #[test]
+    fn qkv_biases_are_added_after_projection_and_before_attention() {
+        let identity = [1.0_f32, 0.0, 0.0, 1.0];
+        let norm = [1.0_f32, 1.0];
+        let base = make_weights(&identity, &norm, &identity);
+        let query_bias = [0.25_f32, -0.25];
+        let key_bias = [0.5_f32, 0.0];
+        let value_bias = [2.0_f32, -1.0];
+        let weights = DecoderLayerWeights {
+            query_bias: Some(&query_bias),
+            key_bias: Some(&key_bias),
+            value_bias: Some(&value_bias),
+            ..base
+        };
+        let mut hidden = [1.0_f32, 0.0];
+        let mut buffers = TinyScratch::default();
+        let mut scratch = buffers.as_scratch();
+        let mut keys = [0.0_f32; 4];
+        let mut values = [0.0_f32; 4];
+        let mut cache = KvCache::new(&mut keys, &mut values, 1, 2, 1, 2).expect("KV cache");
+
+        decoder_layer_forward(
+            tiny_config(),
+            0,
+            0,
+            weights,
+            &mut hidden,
+            &mut scratch,
+            &mut cache,
+        )
+        .expect("decoder layer with QKV biases");
+
+        assert!(hidden.iter().all(|value| value.is_finite()));
+        assert!(cache.context_len() == 1);
+        assert!((cache.values_for_layer(0)[0] - (1.0_f32 / (1.0_f32 + 1.0e-5).sqrt() + 2.0)).abs() < 1.0e-4);
+    }
+
+    #[test]
     fn non_final_layer_leaves_cache_pending_until_last_layer() {
         let identity = [1.0_f32, 0.0, 0.0, 1.0];
         let norm = [1.0_f32, 1.0];
