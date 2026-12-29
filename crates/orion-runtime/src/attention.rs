@@ -21,20 +21,45 @@ pub enum AttentionError {
     NumericOverflow,
 }
 
-/// Aplica Rotary Position Embedding (RoPE) in-place a cabezas concatenadas.
-///
-/// `values` usa layout [heads, head_dim], con pares intercalados
-/// (x0,y0,x1,y1,...). Para cada par i la frecuencia es
-/// `theta^(-2*i/head_dim)`; el ángulo es `position * frequency`.
-///
-/// La transformación usa sin/cos f64 y no reserva memoria. La posición debe
-/// ser absoluta dentro de la secuencia y debe aplicarse por igual a Q y K.
+/// Emparejamiento de coordenadas que utiliza RoPE.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RopeLayout {
+    /// Pares adyacentes (x0,y0,x1,y1,...), usado por el decoder ORION v1.
+    Interleaved,
+    /// Mitades contiguas: x[0..d/2] y y[d/2..d], usado por Qwen2/Llama.
+    SplitHalf,
+}
+
+/// Aplica Rotary Position Embedding (RoPE) intercalado, conservando la API v1.
 pub fn rope_apply_in_place(
     values: &mut [f32],
     heads: usize,
     head_dim: usize,
     position: u32,
     theta: f32,
+) -> Result<(), AttentionError> {
+    rope_apply_in_place_with_layout(
+        values,
+        heads,
+        head_dim,
+        position,
+        theta,
+        RopeLayout::Interleaved,
+    )
+}
+
+/// Aplica RoPE in-place al layout indicado.
+///
+/// `values` usa layout [heads, head_dim]. Para ambos layouts la frecuencia
+/// del par i es `theta^(-2*i/head_dim)` y el ángulo `position * frequency`.
+/// No reserva memoria y valida todas las salidas antes de modificar el vector.
+pub fn rope_apply_in_place_with_layout(
+    values: &mut [f32],
+    heads: usize,
+    head_dim: usize,
+    position: u32,
+    theta: f32,
+    layout: RopeLayout,
 ) -> Result<(), AttentionError> {
     if heads == 0 || head_dim == 0 || head_dim % 2 != 0 {
         return Err(AttentionError::InvalidShape);
@@ -54,18 +79,23 @@ pub fn rope_apply_in_place(
 
     let theta = f64::from(theta);
     let max_f32 = f64::from(f32::MAX);
+    let half = head_dim / 2;
 
-    // Preflight para que un overflow tardío no deje el vector parcialmente rotado.
-    for pair in 0..(head_dim / 2) {
+    // Preflight: un overflow no debe dejar el vector parcialmente rotado.
+    for pair in 0..half {
         let exponent = -2.0 * pair as f64 / head_dim as f64;
         let frequency = theta.powf(exponent);
         let angle = f64::from(position) * frequency;
         let (sin, cos) = angle.sin_cos();
 
         for head in 0..heads {
-            let index = head * head_dim + pair * 2;
-            let x = f64::from(values[index]);
-            let y = f64::from(values[index + 1]);
+            let base = head * head_dim;
+            let (x_index, y_index) = match layout {
+                RopeLayout::Interleaved => (base + pair * 2, base + pair * 2 + 1),
+                RopeLayout::SplitHalf => (base + pair, base + pair + half),
+            };
+            let x = f64::from(values[x_index]);
+            let y = f64::from(values[y_index]);
             let rotated_x = x * cos - y * sin;
             let rotated_y = x * sin + y * cos;
             if !rotated_x.is_finite()
@@ -80,18 +110,22 @@ pub fn rope_apply_in_place(
         }
     }
 
-    for pair in 0..(head_dim / 2) {
+    for pair in 0..half {
         let exponent = -2.0 * pair as f64 / head_dim as f64;
         let frequency = theta.powf(exponent);
         let angle = f64::from(position) * frequency;
         let (sin, cos) = angle.sin_cos();
 
         for head in 0..heads {
-            let index = head * head_dim + pair * 2;
-            let x = f64::from(values[index]);
-            let y = f64::from(values[index + 1]);
-            values[index] = (x * cos - y * sin) as f32;
-            values[index + 1] = (x * sin + y * cos) as f32;
+            let base = head * head_dim;
+            let (x_index, y_index) = match layout {
+                RopeLayout::Interleaved => (base + pair * 2, base + pair * 2 + 1),
+                RopeLayout::SplitHalf => (base + pair, base + pair + half),
+            };
+            let x = f64::from(values[x_index]);
+            let y = f64::from(values[y_index]);
+            values[x_index] = (x * cos - y * sin) as f32;
+            values[y_index] = (x * sin + y * cos) as f32;
         }
     }
 
