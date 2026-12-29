@@ -162,6 +162,12 @@ impl std::error::Error for ShardImportError {
     }
 }
 
+impl From<ShardIndexError> for ShardImportError {
+    fn from(error: ShardIndexError) -> Self {
+        Self::Index(error)
+    }
+}
+
 impl From<io::Error> for ShardImportError {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
@@ -255,7 +261,13 @@ where
 
     let mut total_tensor_bytes = 0_u64;
     for shard_name in shard_names {
-        let mut shard_reader = open_shard(&shard_name)?;
+        let mut shard_reader = open_shard(&shard_name).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                ShardImportError::Index(ShardIndexError::MissingShard)
+            } else {
+                ShardImportError::Io(error)
+            }
+        })?;
         let shard_index = inspect_safetensors(&mut shard_reader, limits)
             .map_err(ShardImportError::Shard)?;
 
@@ -267,15 +279,15 @@ where
         }
 
         for source in &shard_index.tensors {
+            if !seen_names.insert(source.name.clone()) {
+                return Err(ShardIndexError::DuplicateShardTensor.into());
+            }
             let declared_shard = document
                 .weight_map
                 .get(&source.name)
                 .ok_or(ShardIndexError::UnindexedTensor)?;
             if declared_shard != &shard_name {
                 return Err(ShardIndexError::TensorShardMismatch.into());
-            }
-            if !seen_names.insert(source.name.clone()) {
-                return Err(ShardIndexError::DuplicateShardTensor.into());
             }
             tensors.push(ShardTensorInfo {
                 name: source.name.clone(),
@@ -327,7 +339,7 @@ mod tests {
             let start = payload.len();
             payload.extend_from_slice(bytes);
             let end = payload.len();
-            let dtype = if bytes.len() % 4 == 0 { "U8" } else { "U8" };
+            let dtype = "U8";
             entries.push(format!(
                 r#""{name}":{{"dtype":"{dtype}","shape":[{}],"data_offsets":[{start},{end}]}}"#,
                 bytes.len()
@@ -494,17 +506,29 @@ mod tests {
 
     #[test]
     fn rejects_tensor_file_assignment_when_weight_map_and_headers_disagree() {
-        let shard_a = safetensors_file(&[("same", &[1, 2][..])]);
-        let shard_b = safetensors_file(&[("same", &[3, 4][..])]);
-        let index = make_index(&[("same", "a.safetensors")], None);
+        let shard_a = safetensors_file(&[
+            ("same", &[1, 2][..]),
+            ("a_only", &[3, 4][..]),
+        ]);
+        let shard_b = safetensors_file(&[
+            ("same", &[5, 6][..]),
+            ("b_only", &[7, 8][..]),
+        ]);
+        let index = make_index(
+            &[
+                ("same", "a.safetensors"),
+                ("a_only", "a.safetensors"),
+                ("b_only", "b.safetensors"),
+            ],
+            None,
+        );
         let files = [("a.safetensors", shard_a), ("b.safetensors", shard_b)];
 
         let error = inspect_fixture(&index, &files, ImportLimits::default())
-            .expect_err("duplicate/unindexed tensor rejected");
+            .expect_err("duplicate tensor across shards rejected");
         assert!(matches!(
             error,
-            ShardImportError::Index(ShardIndexError::UnindexedTensor)
-                | ShardImportError::Index(ShardIndexError::DuplicateShardTensor)
+            ShardImportError::Index(ShardIndexError::DuplicateShardTensor)
         ));
     }
 }
