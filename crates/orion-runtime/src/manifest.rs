@@ -993,6 +993,28 @@ mod tests {
     }
 
     #[test]
+    fn accepts_bf16_raw_tensor_storage_and_rejects_wrong_byte_length() {
+        let (mut bytes, mut directory) = valid_fixture();
+        let record = MANIFEST_HEADER_LEN;
+        bytes[record + 8] = TensorDType::Bf16 as u8;
+        directory[3].stored_length = 8;
+        directory[3].unpacked_length = 8;
+
+        let parsed = ModelManifest::parse(&bytes, &directory).expect("BF16 raw tensor");
+        assert_eq!(
+            parsed.tensor(0).expect("tensor descriptor").dtype,
+            TensorDType::Bf16
+        );
+
+        directory[3].stored_length = 16;
+        directory[3].unpacked_length = 16;
+        assert_eq!(
+            ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::TensorLengthMismatch)
+        );
+    }
+
+    #[test]
     fn accepts_ternary_tensor_block_layout() {
         let (mut bytes, mut directory) = valid_fixture();
         let record = MANIFEST_HEADER_LEN;
