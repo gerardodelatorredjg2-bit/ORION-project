@@ -12,10 +12,10 @@
 #![forbid(unsafe_code)]
 
 use core::fmt;
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 
 use crate::{
-    codec, sha256, DirectoryEntry, BLOCK_MANIFEST, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
+    codec, sha256, DirectoryEntry, Sha256, BLOCK_MANIFEST, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
     DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC,
 };
 
@@ -38,6 +38,93 @@ pub struct BlockInput<'a> {
     pub unpacked_length: u64,
     /// Bytes almacenados del bloque.
     pub data: &'a [u8],
+}
+
+/// Trait-object para flujos que permiten lectura y posicionamiento.
+pub trait ReadSeek: Read + Seek {}
+impl<T: Read + Seek> ReadSeek for T {}
+
+/// Fuente del payload de un bloque, ya sea prestada en memoria o en un flujo.
+pub enum BlockData<'a> {
+    /// Slice ya disponible en memoria.
+    Borrowed(&'a [u8]),
+    /// Rango de bytes dentro de un archivo o flujo seekable.
+    Reader {
+        /// Flujo fuente. Se reposiciona antes de cada pasada.
+        source: &'a mut dyn ReadSeek,
+        /// Offset absoluto donde empieza el rango.
+        offset: u64,
+        /// Longitud exacta del rango almacenado.
+        length: u64,
+    },
+}
+
+/// Entrada de bloque apta para empaquetado por streaming.
+///
+/// Varios bloques pueden usar handles clonados al mismo archivo; cada pasada
+/// reposiciona el handle antes de leer. No debe haber lecturas concurrentes
+/// sobre handles que compartan un cursor durante la operación.
+pub struct BlockSourceInput<'a> {
+    /// Tipo de bloque ORX.
+    pub block_kind: u16,
+    /// Codec de almacenamiento.
+    pub codec: u8,
+    /// ID de cuantización.
+    pub quantization: u8,
+    /// Alineación del offset (potencia de dos).
+    pub alignment: u32,
+    /// Longitud lógica después de decodificar.
+    pub unpacked_length: u64,
+    /// Fuente del payload.
+    pub data: BlockData<'a>,
+}
+
+impl BlockData<'_> {
+    fn stored_length(&self) -> Result<u64, WriteError> {
+        match self {
+            Self::Borrowed(data) => {
+                u64::try_from(data.len()).map_err(|_| WriteError::SizeOverflow)
+            }
+            Self::Reader { length, .. } => Ok(*length),
+        }
+    }
+
+    fn visit_chunks<F>(&mut self, mut visitor: F) -> Result<(), WriteError>
+    where
+        F: FnMut(&[u8]) -> Result<(), WriteError>,
+    {
+        const BUFFER_BYTES: usize = 64 * 1024;
+        match self {
+            Self::Borrowed(data) => {
+                for chunk in data.chunks(BUFFER_BYTES) {
+                    visitor(chunk)?;
+                }
+            }
+            Self::Reader {
+                source,
+                offset,
+                length,
+            } => {
+                source
+                    .seek(SeekFrom::Start(*offset))
+                    .map_err(|_| WriteError::IoError)?;
+                let mut buffer = [0_u8; BUFFER_BYTES];
+                let mut remaining = *length;
+                while remaining > 0 {
+                    let chunk_len = usize::try_from(
+                        remaining.min(u64::try_from(BUFFER_BYTES).unwrap_or(u64::MAX)),
+                    )
+                    .map_err(|_| WriteError::SizeOverflow)?;
+                    source
+                        .read_exact(&mut buffer[..chunk_len])
+                        .map_err(|_| WriteError::IoError)?;
+                    visitor(&buffer[..chunk_len])?;
+                    remaining -= u64::try_from(chunk_len).map_err(|_| WriteError::SizeOverflow)?;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Errores del escritor ORX.
@@ -71,7 +158,9 @@ pub enum WriteError {
     AllocationFailed,
     /// El destino debe estar vacío para evitar dejar datos obsoletos al final.
     OutputNotEmpty,
-    /// Error al escribir o posicionar el destino.
+    /// El origen cambió entre la validación del checksum y su escritura.
+    SourceChanged,
+    /// Error al leer, escribir o posicionar un flujo.
     IoError,
 }
 
@@ -100,6 +189,252 @@ struct PreparedContainer {
     blocks: Vec<PreparedBlock>,
     directory_offset: u64,
     file_size: u64,
+}
+
+/// Calcula offsets, alineaciones y checksums de bloques que pueden residir en archivos.
+///
+/// Los rangos de origen se leen por bloques de 64 KiB. La función deja los
+/// payloads donde estaban y devuelve solo el directorio ORX calculado.
+pub fn plan_orx_source_directory(
+    blocks: &mut [BlockSourceInput<'_>],
+) -> Result<Vec<DirectoryEntry>, WriteError> {
+    let prepared = prepare_source_container(blocks)?;
+    let mut directory = Vec::new();
+    directory
+        .try_reserve_exact(prepared.blocks.len())
+        .map_err(|_| WriteError::AllocationFailed)?;
+    for block in prepared.blocks {
+        directory.push(DirectoryEntry {
+            block_kind: block.block_kind,
+            codec: block.codec,
+            quantization: block.quantization,
+            flags: 0,
+            offset: block.offset,
+            stored_length: block.stored_length,
+            unpacked_length: block.unpacked_length,
+            alignment: block.alignment,
+            checksum_kind: 1,
+            checksum: block.checksum,
+        });
+    }
+    Ok(directory)
+}
+
+/// Escribe un contenedor ORX leyendo sus bloques desde slices o rangos de archivos.
+///
+/// Calcula el checksum en una primera pasada y vuelve a verificarlo mientras
+/// escribe. Los rangos de origen se recorren con un buffer fijo de 64 KiB.
+/// El destino debe estar vacío; para conservar la atomicidad del archivo final
+/// conviene escribir a un temporal y renombrarlo tras el éxito.
+pub fn write_orx_from_sources<W: Write + Seek>(
+    blocks: &mut [BlockSourceInput<'_>],
+    output: &mut W,
+) -> Result<u64, WriteError> {
+    let PreparedContainer {
+        block_count,
+        blocks: prepared,
+        directory_offset,
+        file_size,
+    } = prepare_source_container(blocks)?;
+
+    let existing_length = output
+        .seek(SeekFrom::End(0))
+        .map_err(|_| WriteError::IoError)?;
+    if existing_length != 0 {
+        return Err(WriteError::OutputNotEmpty);
+    }
+    output
+        .seek(SeekFrom::Start(0))
+        .map_err(|_| WriteError::IoError)?;
+
+    let mut header = [0_u8; HEADER_LEN];
+    header[0..4].copy_from_slice(&MAGIC);
+    header[4..6].copy_from_slice(&0_u16.to_le_bytes());
+    header[6..8].copy_from_slice(&0_u16.to_le_bytes());
+    header[8..10].copy_from_slice(&1_u16.to_le_bytes());
+    header[10..12].copy_from_slice(
+        &u16::try_from(HEADER_LEN)
+            .map_err(|_| WriteError::SizeOverflow)?
+            .to_le_bytes(),
+    );
+    header[16..24].copy_from_slice(&directory_offset.to_le_bytes());
+    header[24..28].copy_from_slice(&block_count.to_le_bytes());
+    header[28..32].copy_from_slice(
+        &u32::try_from(DIRECTORY_ENTRY_LEN)
+            .map_err(|_| WriteError::SizeOverflow)?
+            .to_le_bytes(),
+    );
+    header[32..40].copy_from_slice(&file_size.to_le_bytes());
+    output.write_all(&header).map_err(|_| WriteError::IoError)?;
+
+    let mut position = u64::try_from(HEADER_LEN).map_err(|_| WriteError::SizeOverflow)?;
+    for (block, metadata) in blocks.iter_mut().zip(prepared.iter()) {
+        write_zeros(
+            output,
+            metadata
+                .offset
+                .checked_sub(position)
+                .ok_or(WriteError::SizeOverflow)?,
+        )?;
+        let mut hasher = Sha256::new();
+        block.data.visit_chunks(|chunk| {
+            hasher.update(chunk);
+            output.write_all(chunk).map_err(|_| WriteError::IoError)
+        })?;
+        if hasher.finalize() != metadata.checksum {
+            return Err(WriteError::SourceChanged);
+        }
+        position = metadata
+            .offset
+            .checked_add(metadata.stored_length)
+            .ok_or(WriteError::SizeOverflow)?;
+    }
+
+    write_zeros(
+        output,
+        directory_offset
+            .checked_sub(position)
+            .ok_or(WriteError::SizeOverflow)?,
+    )?;
+
+    for metadata in &prepared {
+        let mut entry = [0_u8; DIRECTORY_ENTRY_LEN];
+        entry[0..2].copy_from_slice(&metadata.block_kind.to_le_bytes());
+        entry[2] = metadata.codec;
+        entry[3] = metadata.quantization;
+        entry[8..16].copy_from_slice(&metadata.offset.to_le_bytes());
+        entry[16..24].copy_from_slice(&metadata.stored_length.to_le_bytes());
+        entry[24..32].copy_from_slice(&metadata.unpacked_length.to_le_bytes());
+        entry[32..36].copy_from_slice(&metadata.alignment.to_le_bytes());
+        entry[36..38].copy_from_slice(&1_u16.to_le_bytes());
+        entry[40..72].copy_from_slice(&metadata.checksum);
+        output.write_all(&entry).map_err(|_| WriteError::IoError)?;
+    }
+
+    Ok(file_size)
+}
+
+fn prepare_source_container(
+    blocks: &mut [BlockSourceInput<'_>],
+) -> Result<PreparedContainer, WriteError> {
+    if blocks.is_empty() {
+        return Err(WriteError::EmptyContainer);
+    }
+    let block_count = u32::try_from(blocks.len()).map_err(|_| WriteError::TooManyBlocks)?;
+    let mut manifest_count = 0_u8;
+    let mut prepared = Vec::new();
+    prepared
+        .try_reserve_exact(blocks.len())
+        .map_err(|_| WriteError::AllocationFailed)?;
+    let mut cursor = u64::try_from(HEADER_LEN).map_err(|_| WriteError::SizeOverflow)?;
+
+    for block in blocks.iter_mut() {
+        let stored_length = block.data.stored_length()?;
+        if stored_length == 0 || block.unpacked_length == 0 {
+            return Err(WriteError::InvalidBlockLength);
+        }
+        if block.alignment == 0 || !block.alignment.is_power_of_two() {
+            return Err(WriteError::InvalidAlignment);
+        }
+        if block.block_kind == BLOCK_MANIFEST {
+            manifest_count = manifest_count.saturating_add(1);
+            if block.codec != CODEC_RAW || block.quantization != 0 {
+                return Err(WriteError::InvalidManifestEncoding);
+            }
+        }
+
+        let ternary_value_count = if block.codec == CODEC_TERNARY5 {
+            if block.block_kind != BLOCK_TENSOR_DATA || block.quantization != 1 {
+                return Err(WriteError::InvalidTernary5Descriptor);
+            }
+            let count = usize::try_from(block.unpacked_length)
+                .map_err(|_| WriteError::SizeOverflow)?;
+            let expected =
+                codec::ternary5_encoded_len(count).ok_or(WriteError::SizeOverflow)?;
+            if u64::try_from(expected).map_err(|_| WriteError::SizeOverflow)? != stored_length {
+                return Err(WriteError::InvalidBlockLength);
+            }
+            Some(count)
+        } else if block.codec == CODEC_RAW {
+            if stored_length != block.unpacked_length {
+                return Err(WriteError::InvalidBlockLength);
+            }
+            None
+        } else {
+            return Err(WriteError::UnsupportedCodec);
+        };
+
+        let mut hasher = Sha256::new();
+        let mut group_index = 0_usize;
+        block.data.visit_chunks(|chunk| {
+            hasher.update(chunk);
+            if let Some(value_count) = ternary_value_count {
+                for code in chunk.iter().copied() {
+                    let values = codec::decode_ternary5_group(code)
+                        .map_err(|_| WriteError::InvalidTernary5Code)?;
+                    let group_start = group_index
+                        .checked_mul(5)
+                        .ok_or(WriteError::SizeOverflow)?;
+                    for (offset, value) in values.iter().copied().enumerate() {
+                        let logical_index = group_start
+                            .checked_add(offset)
+                            .ok_or(WriteError::SizeOverflow)?;
+                        if logical_index >= value_count && value != 0 {
+                            return Err(WriteError::InvalidTernary5Padding);
+                        }
+                    }
+                    group_index = group_index
+                        .checked_add(1)
+                        .ok_or(WriteError::SizeOverflow)?;
+                }
+            }
+            Ok(())
+        })?;
+        if let Some(value_count) = ternary_value_count {
+            let expected = codec::ternary5_encoded_len(value_count)
+                .ok_or(WriteError::SizeOverflow)?;
+            if group_index != expected {
+                return Err(WriteError::InvalidBlockLength);
+            }
+        }
+
+        cursor = align_up(cursor, block.alignment)?;
+        let offset = cursor;
+        cursor = cursor
+            .checked_add(stored_length)
+            .ok_or(WriteError::SizeOverflow)?;
+        prepared.push(PreparedBlock {
+            offset,
+            stored_length,
+            unpacked_length: block.unpacked_length,
+            block_kind: block.block_kind,
+            codec: block.codec,
+            quantization: block.quantization,
+            alignment: block.alignment,
+            checksum: hasher.finalize(),
+        });
+    }
+
+    match manifest_count {
+        0 => return Err(WriteError::MissingManifest),
+        1 => {}
+        _ => return Err(WriteError::DuplicateManifest),
+    }
+
+    let directory_offset = align_up(cursor, 8)?;
+    let directory_length = u64::from(block_count)
+        .checked_mul(u64::try_from(DIRECTORY_ENTRY_LEN).map_err(|_| WriteError::SizeOverflow)?)
+        .ok_or(WriteError::SizeOverflow)?;
+    let file_size = directory_offset
+        .checked_add(directory_length)
+        .ok_or(WriteError::SizeOverflow)?;
+
+    Ok(PreparedContainer {
+        block_count,
+        blocks: prepared,
+        directory_offset,
+        file_size,
+    })
 }
 
 /// Calcula el directorio ORX que produciría `write_orx` sin escribir el payload.
