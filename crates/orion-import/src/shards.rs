@@ -627,7 +627,13 @@ mod tests {
     fn make_index(weight_map: &[(&str, &str)], total_size: Option<u64>) -> Vec<u8> {
         let entries = weight_map
             .iter()
-            .map(|(tensor, shard)| format!(r#""{tensor}":"{shard}""#))
+            .map(|(tensor, shard)| {
+                format!(
+                    "{}:{}",
+                    serde_json::to_string(tensor).expect("encode tensor name"),
+                    serde_json::to_string(shard).expect("encode shard name")
+                )
+            })
             .collect::<Vec<_>>()
             .join(",");
         match total_size {
