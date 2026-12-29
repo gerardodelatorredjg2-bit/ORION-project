@@ -137,3 +137,22 @@ Los tensores desconocidos con IDs reservados de extensión se rechazan en esta r
 ## Fuera de alcance
 
 Esta especificación contiene primitivas de RoPE/GQA, KV cache fija y el forward incremental de una capa. Todavía no contiene el wrapper completo AutoregressiveModel para toda la pila, embedding inicial, RMSNorm final, cabeza LM, cargador ORX de tensores ni entrenamiento. Tampoco define que un checkpoint generado artificialmente sea una IA útil. La siguiente fase de código debe implementar estas piezas, generar un fixture determinista ORX y conectar la clase resultante a `AutoregressiveModel`; solo después se puede medir TTFT, tokens/s y RSS de inferencia real.
+
+## Configuración ODC1 en ORX
+
+Los modelos ORION_DECODER_V1 usan un bloque MODEL_CONFIG (ID ORX 0x0006) de exactamente 32 bytes, al que apunta ORMF v1.1 en bytes 68..72. Todos los campos multibyte son little-endian:
+
+| Offset | Bytes | Campo | Regla |
+|---:|---:|---|---|
+| 0 | 4 | magic | `ODC\\0` |
+| 4 | 2 | major | 1 |
+| 6 | 2 | minor | 0 |
+| 8 | 2 | header_size | 32 |
+| 10 | 2 | flags | 0 |
+| 12 | 4 | query_heads | mayor que cero |
+| 16 | 4 | kv_heads | mayor que cero y divisor de query_heads |
+| 20 | 4 | intermediate_size | mayor que cero |
+| 24 | 4 | rope_theta | F32 finito, mayor que cero |
+| 28 | 4 | rms_epsilon | F32 finito, mayor que cero |
+
+El loader deriva `head_dim = hidden_size / query_heads`; exige división exacta y dimensión par. También exige que el bloque sea RAW, cuantización 0, flags 0 y checksum SHA-256.
