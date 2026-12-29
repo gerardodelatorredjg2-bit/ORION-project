@@ -1239,6 +1239,5 @@ mod tests {
 
         data.vocab[1] = Some(vec![0]);
         assert_eq!(data.serialize(), Err(HfTokenizerError::InvalidBaseByteMap));
-        let _ = &otv;
     }
 }
