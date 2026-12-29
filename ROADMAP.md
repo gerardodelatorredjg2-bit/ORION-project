@@ -338,6 +338,21 @@ El constructor asegura coherencia estructural entre los metadatos y el directori
 
 La prueba end-to-end demuestra el pipeline de empaquetado con un fixture sintético. No es un checkpoint entrenado ni demuestra calidad conversacional. La escritura y el planner hacen dos pasadas por los slices para calcular y volver a validar checksums; no aumentan el almacenamiento del payload en RAM.
 
+## 0.0.1.22 — Índice de origen Safetensors
+
+- [x] Añadir el crate independiente `orion-import`, fuera del runtime de inferencia.
+- [x] Leer prefijo y encabezado sin cargar el payload de pesos.
+- [x] Validar tamaños, dtypes conocidos, formas, overflow, offsets, contigüidad y tamaño exacto del payload.
+- [x] Aplicar límites configurables de archivo, encabezado, tensor count, rank y bytes de payload.
+- [x] Exponer un índice con nombre, dtype, shape, offset absoluto y longitud.
+- [x] Copiar un tensor por bloques de 64 KiB sin materializar el checkpoint completo.
+- [x] Probar escalares, dtypes empaquetados, tensores vacíos, corrupción, límites y archivos cambiados de tamaño.
+- [ ] Crear un escritor ORX basado en fuentes `Read + Seek` para pasar rangos de tensor al contenedor sin guardarlos primero en slices.
+- [ ] Añadir mapeos de nombres/IDs por arquitectura y conversión explícita de dtype/layout, solo después de definir cada especificación.
+- [ ] Importar tokenizers externos en un módulo independiente y probar equivalencia exacta de IDs.
+
+El importador actual es neutral y no selecciona un modelo. Inspecciona el encabezado de Safetensors en memoria acotada y copia cada tensor de manera individual. El empaquetador ORX aún recibe slices, por lo que la ruta de checkpoint completo realmente mayor que la RAM depende del siguiente escritor streaming.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
