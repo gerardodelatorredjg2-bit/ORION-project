@@ -15,8 +15,8 @@ use core::fmt;
 use std::io::{Read, Seek, SeekFrom, Write};
 
 use crate::{
-    codec, sha256, DirectoryEntry, Sha256, BLOCK_MANIFEST, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
-    DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC,
+    codec, sha256, DirectoryEntry, Sha256, BLOCK_MANIFEST, BLOCK_TENSOR_DATA, CODEC_RAW,
+    CODEC_TERNARY5, DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC,
 };
 
 /// Bloque de entrada para construir un contenedor ORX.
@@ -82,9 +82,7 @@ pub struct BlockSourceInput<'a> {
 impl BlockData<'_> {
     fn stored_length(&self) -> Result<u64, WriteError> {
         match self {
-            Self::Borrowed(data) => {
-                u64::try_from(data.len()).map_err(|_| WriteError::SizeOverflow)
-            }
+            Self::Borrowed(data) => u64::try_from(data.len()).map_err(|_| WriteError::SizeOverflow),
             Self::Reader { length, .. } => Ok(*length),
         }
     }
@@ -347,10 +345,9 @@ fn prepare_source_container(
             if block.block_kind != BLOCK_TENSOR_DATA || block.quantization != 1 {
                 return Err(WriteError::InvalidTernary5Descriptor);
             }
-            let count = usize::try_from(block.unpacked_length)
-                .map_err(|_| WriteError::SizeOverflow)?;
-            let expected =
-                codec::ternary5_encoded_len(count).ok_or(WriteError::SizeOverflow)?;
+            let count =
+                usize::try_from(block.unpacked_length).map_err(|_| WriteError::SizeOverflow)?;
+            let expected = codec::ternary5_encoded_len(count).ok_or(WriteError::SizeOverflow)?;
             if u64::try_from(expected).map_err(|_| WriteError::SizeOverflow)? != stored_length {
                 return Err(WriteError::InvalidBlockLength);
             }
@@ -372,9 +369,7 @@ fn prepare_source_container(
                 for code in chunk.iter().copied() {
                     let values = codec::decode_ternary5_group(code)
                         .map_err(|_| WriteError::InvalidTernary5Code)?;
-                    let group_start = group_index
-                        .checked_mul(5)
-                        .ok_or(WriteError::SizeOverflow)?;
+                    let group_start = group_index.checked_mul(5).ok_or(WriteError::SizeOverflow)?;
                     for (offset, value) in values.iter().copied().enumerate() {
                         let logical_index = group_start
                             .checked_add(offset)
@@ -383,16 +378,14 @@ fn prepare_source_container(
                             return Err(WriteError::InvalidTernary5Padding);
                         }
                     }
-                    group_index = group_index
-                        .checked_add(1)
-                        .ok_or(WriteError::SizeOverflow)?;
+                    group_index = group_index.checked_add(1).ok_or(WriteError::SizeOverflow)?;
                 }
             }
             Ok(())
         })?;
         if let Some(value_count) = ternary_value_count {
-            let expected = codec::ternary5_encoded_len(value_count)
-                .ok_or(WriteError::SizeOverflow)?;
+            let expected =
+                codec::ternary5_encoded_len(value_count).ok_or(WriteError::SizeOverflow)?;
             if group_index != expected {
                 return Err(WriteError::InvalidBlockLength);
             }
@@ -905,7 +898,8 @@ mod tests {
         );
 
         let mut nonzero_padding = [0_u8; 1];
-        codec::encode_ternary5(&[0, 0, 0, 0, 1], &mut nonzero_padding).expect("encode tail fixture");
+        codec::encode_ternary5(&[0, 0, 0, 0, 1], &mut nonzero_padding)
+            .expect("encode tail fixture");
         let mut padding_source = Cursor::new(nonzero_padding.to_vec());
         let mut padding_blocks = [
             BlockSourceInput {
@@ -1010,7 +1004,6 @@ mod tests {
             Err(WriteError::SourceChanged)
         );
     }
-
 
     #[test]
     fn streams_payload_larger_than_fixed_copy_buffer() {
