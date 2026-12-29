@@ -729,7 +729,9 @@ mod tests {
         assert!(matches!(
             inspect_fixture(&missing, &[(file, shard.clone())], ImportLimits::default()),
             Err(ShardImportError::Index(ShardIndexError::UnindexedTensor))
-                | Err(ShardImportError::Index(ShardIndexError::MissingIndexedTensor))
+                | Err(ShardImportError::Index(
+                    ShardIndexError::MissingIndexedTensor
+                ))
         ));
 
         let other_file = "model-00002-of-00002.safetensors";
