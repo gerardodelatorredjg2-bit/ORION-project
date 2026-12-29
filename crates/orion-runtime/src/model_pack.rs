@@ -229,7 +229,7 @@ mod tests {
             container.block(vocabulary_index).expect("vocabulary block"),
         )
         .expect("load packed tokenizer");
-        assert_eq!(tokenizer.vocab_size() as u32, manifest.vocabulary_size);
+        assert_eq!(tokenizer.vocab_size(), manifest.vocabulary_size);
         assert_eq!(container.block(3), Some(&weights[..]));
         assert!(container
             .entries
