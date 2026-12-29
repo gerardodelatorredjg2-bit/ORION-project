@@ -786,11 +786,10 @@ fn read_u32(bytes: &[u8], offset: usize) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::decoder_model::OrionDecoder;
+    use crate::decoder_model::{DecoderModelScratch, OrionDecoder};
     use crate::generation::{
         generate_into, GenerationConfig, SamplerScratch, Sampling, StopReason,
     };
-    use crate::decoder_model::DecoderModelScratch;
     use orx_format::{sha256, MAGIC, DIRECTORY_ENTRY_LEN, HEADER_LEN};
     use std::io::Cursor;
     use std::sync::atomic::AtomicBool;
@@ -798,6 +797,7 @@ mod tests {
     const VOCABULARY: usize = 257;
     const HIDDEN: usize = 4;
     const INTERMEDIATE: usize = 4;
+    const KV_WIDTH: usize = 2;
     const LAYERS: usize = 1;
     const CONTEXT: usize = 4;
     const WEIGHT_ELEMENTS: usize = 1_136;
@@ -831,10 +831,11 @@ mod tests {
 
         let mut payload_cursor = 0_usize;
         for token_id in 0..VOCABULARY {
-            let token = if token_id < 256 {
-                vec![token_id as u8]
+            let single_byte = [token_id as u8];
+            let token: &[u8] = if token_id < 256 {
+                &single_byte
             } else {
-                special.to_vec()
+                special
             };
             let record = 16 + token_id * 8;
             vocabulary[record..record + 4]
@@ -885,8 +886,8 @@ mod tests {
         let mut layer = vec![
             vec![0.0_f32; HIDDEN],
             vec![0.0_f32; HIDDEN * HIDDEN],
-            vec![0.0_f32; 2 * HIDDEN],
-            vec![0.0_f32; 2 * HIDDEN],
+            vec![0.0_f32; KV_WIDTH * HIDDEN],
+            vec![0.0_f32; KV_WIDTH * HIDDEN],
             vec![0.0_f32; HIDDEN * HIDDEN],
             vec![0.0_f32; HIDDEN],
             vec![0.0_f32; INTERMEDIATE * HIDDEN],
@@ -947,8 +948,8 @@ mod tests {
         let dims = [
             ([HIDDEN as u32, 0, 0, 0], HIDDEN as u64),
             ([HIDDEN as u32, HIDDEN as u32, 0, 0], (HIDDEN * HIDDEN) as u64),
-            ([(2 * HIDDEN / HIDDEN) as u32, HIDDEN as u32, 0, 0], (2 * HIDDEN) as u64),
-            ([(2 * HIDDEN / HIDDEN) as u32, HIDDEN as u32, 0, 0], (2 * HIDDEN) as u64),
+            ([KV_WIDTH as u32, HIDDEN as u32, 0, 0], (KV_WIDTH * HIDDEN) as u64),
+            ([KV_WIDTH as u32, HIDDEN as u32, 0, 0], (KV_WIDTH * HIDDEN) as u64),
             ([HIDDEN as u32, HIDDEN as u32, 0, 0], (HIDDEN * HIDDEN) as u64),
             ([HIDDEN as u32, 0, 0, 0], HIDDEN as u64),
             ([INTERMEDIATE as u32, HIDDEN as u32, 0, 0], (INTERMEDIATE * HIDDEN) as u64),
