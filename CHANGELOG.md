@@ -1,5 +1,20 @@
 # Changelog
 
+## ORION 0.0.1.27
+
+- Añade OTK/OTV v2 para ByteLevel BPE con normalización NFC, byte alphabet GPT-2 y AddedTokens.
+- Añade parser/runtime OTK v2 que conserva IDs originales, tokens especiales y huecos reservados del vocabulario.
+- Añade API unificada `Tokenizer`/`TokenizerScratch` para OTK v1 y v2.
+- Añade importador offline estricto de `tokenizer.json` a los bloques OTK/OTV, con mapa de bytes, merges, IDs añadidos y opciones BOS/EOS/PAD/vocab_size desde la configuración del modelo.
+- Rechaza claves JSON duplicadas, perfiles de normalización/pipeline no admitidos, flags de AddedTokens no soportados y JSON mayor de 64 MiB.
+- Conecta el loader ORX con ambos formatos y añade una prueba end-to-end del loader v2.
+- Añade pruebas de NFC, merges, AddedTokens, IDs reservados, regex ByteLevel y fronteras de whitespace.
+- Documenta el formato en `specifications/ORION-TOKENIZER-2.md` y el perfil estricto en `docs/TOKENIZER-COMPAT.md`.
+
+La compatibilidad está limitada al perfil documentado. La equivalencia golden contra la implementación Hugging Face de referencia y la importación de chat templates continúan pendientes. No se selecciona modelo ni se integran pesos entrenados.
+
+
+
 ## ORION 0.0.1.26
 
 - Añade lectura de checkpoints Safetensors fragmentados mediante el índice global `model.safetensors.index.json`.
