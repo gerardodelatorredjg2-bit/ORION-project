@@ -255,12 +255,9 @@ impl ShardSetIndex {
             target_dtype: mapping.mapping.target_dtype,
             transform: mapping.mapping.transform,
         };
-        let revalidated = validate_tensor_mappings(
-            &shard.index,
-            std::slice::from_ref(&declaration),
-        )
-        .map_err(|_| ShardIndexError::InvalidShardIndex)?;
-        if revalidated.first() != Some(&mapping.mapping) {
+        let revalidated = validate_one_tensor_mapping(mapping.mapping.source, &declaration)
+            .map_err(|_| ShardIndexError::InvalidShardIndex)?;
+        if revalidated != mapping.mapping {
             return Err(ShardIndexError::InvalidShardIndex.into());
         }
 
