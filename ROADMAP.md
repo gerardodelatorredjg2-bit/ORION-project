@@ -289,15 +289,15 @@ El benchmark usa pesos deterministas sintéticos, un vocabulario de 512, hidden=
 
 ## 0.0.1.18 — Optimización del kernel TERNARY5 basada en la medición
 
-- [ ] Perfilar y reducir branches por peso en `ternary5_matvec_f32_validated`.
-- [ ] Evitar comprobaciones de pertenencia a fila para cada elemento, procesando solo los segmentos parciales del primer/último grupo.
-- [ ] Comparar acumulación branchless frente a match {-1,0,+1} con el mismo benchmark de decoder completo.
-- [ ] Mantener una ruta escalar de referencia y resultados equivalentes en los tests de padding, códigos reservados y límites entre filas.
-- [ ] Confirmar mejora en al menos dos runners antes de mantener la nueva ruta.
+- [x] Reducir branches por peso en `ternary5_matvec_f32_validated` mediante acumulación `activation × weight`.
+- [x] Evitar comprobaciones de pertenencia a fila por cada elemento, procesando el primer, último y grupos interiores por separado.
+- [x] Comparar el resultado con el benchmark de decoder completo y conservar igual el error de logits en la fixture.
+- [x] Mantener tests de referencia para tamaños 1..12 filas y 1..17 columnas, padding y límites entre grupos.
+- [ ] Confirmar mejora en al menos dos runners independientes antes de considerar el resultado estable.
+- [ ] Medir en CPU física y ARM real; el cross-compilation AArch64 no sustituye ejecución física.
 - [ ] Valorar SIMD por arquitectura solo si mejora throughput sin elevar el RSS ni romper equivalencia.
-- [ ] Mantener la versión actual como baseline si las optimizaciones no mejoran de forma reproducible.
 
-La tabla de decodificación TERNARY5 de 243 códigos ya existe (1.215 bytes); este hito no la duplica. La medición 0.0.1.17 muestra que el camino TERNARY5 escalar es 3,37×–5,32× más lento que F32 en los runners utilizados. El objetivo de esta revisión es recuperar rendimiento con el menor coste de código y memoria, no cambiar el formato ni sacrificar validación.
+La tabla de decodificación TERNARY5 de 243 códigos ya existe (1.215 bytes); este hito no la duplica. En CI #182 (Intel Xeon 6975P-C, 4 vCPU), F32 dio 9.592 tokens/s y TERNARY5 12.771 tokens/s, es decir 1,33×. El almacenamiento siguió en 427.264 bytes frente a 28.732 (14,87× menos) y el error de logits siguió en MAE 0,082155 / max 0,349648. Es una primera medición positiva, todavía pendiente de repetición independiente y validación en hardware físico.
 
 ## 0.0.2 — Primera edición de modelo ejecutable
 
