@@ -31,7 +31,10 @@ Construir un asistente conversacional que:
 - **ORMF:** esquema versionado del manifiesto interno del modelo, con constructor validado.
 - **OTK/OTV:** bloques propios del tokenizador byte-BPE y su vocabulario.
 - **orion-tokenizer:** codificación, decodificación y entrenador BPE offline.
-- **orion-inspect:** CLI offline para inspeccionar un archivo ORX y validar su manifiesto.\n- **ORX writer:** escritor incremental de contenedores y planner de directorio.\n- **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto.\n- **ORMF builder:** serialización validada de metadatos y descriptores.
+- **orion-inspect:** CLI offline para inspeccionar un archivo ORX y validar su manifiesto.
+- **ORX writer:** escritor incremental de contenedores y planner de directorio.
+- **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto.
+- **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
 
@@ -52,7 +55,8 @@ Construir un asistente conversacional que:
 │   │   ├── src/kv_cache.rs   # KV cache fija por capas
 │   │   ├── src/decoder_layer.rs # forward incremental de un bloque decoder
 │   │   ├── src/decoder_model.rs # pila completa y sesión AutoregressiveModel
-│   │   ├── src/model_loader.rs # preflight, ORMF/ODC1, ORX + tokenizer por bloques\n│   │   ├── src/model_pack.rs   # constructor ORMF + empaquetador ORX
+│   │   ├── src/model_loader.rs # preflight, ORMF/ODC1, ORX + tokenizer por bloques
+│   │   ├── src/model_pack.rs   # constructor ORMF + empaquetador ORX
 │   │   └── src/simd.rs      # dispatch AVX2 / NEON
 │   ├── orion-cli/
 │   │   └── src/main.rs     # orion-inspect
@@ -97,7 +101,13 @@ La base incluye el contenedor ORX, el parser de manifiestos ORMF, el tokenizador
 
 El runtime incluye ahora un bucle autoregresivo independiente de la arquitectura. Gestiona prefill, logits, muestreo Greedy/TopK/TopP, semillas reproducibles, límites de tokens, EOS y cancelación. La salida, los logits y el scratch pertenecen al llamador; el muestreador reutiliza buffers y no asigna memoria por token. El runtime también ofrece una KV cache fija por capas sobre buffers externos; cada implementación de modelo debe integrarla dentro de su estado de sesión y del presupuesto total de memoria.
 
-En 0.0.1.21, `orion-runtime::model_pack::write_model_orx` conecta el constructor ORMF y el escritor ORX. Recibe los bloques en el orden final, crea el MANIFEST a partir de los descriptores, calcula el directorio con el mismo preflight que la escritura y emite el archivo completo. Los pesos siguen siendo slices prestados y no se concatenan en una segunda copia global.\n\nEn 0.0.1.20, `orion-runtime::manifest` incorpora `ManifestSpec` y `serialize_manifest` para crear ORMF v1.0/v1.1. Calcula el conteo de parámetros, codifica campos little-endian y vuelve a validar el resultado con el parser de producción. Así ya existen dos piezas separadas para empaquetado: el serializador semántico ORMF y el escritor físico ORX.\n\nEn 0.0.1.19, `orx-format` incorpora `write_orx`: calcula el directorio y los offsets por adelantado y escribe cada bloque directamente al destino, sin concatenar el archivo completo en un segundo buffer. Aplica alineación, SHA-256 a todos los bloques y valida códigos/padding TERNARY5. Es un escritor de contenedor, no un conversor de checkpoints ni un generador de ORMF; esas capas siguen pendientes.\n\nLa revisión 0.0.1.10 añadió una proyección densa F32 row-major de referencia. La 0.0.1.11 añadió RoPE intercalado y atención causal GQA incremental. La 0.0.1.12 introdujo una KV cache fija por capas con buffers del llamador, escrituras en orden, vistas de prefijo y cálculo checked de memoria. En 0.0.1.13, la caché requiere una confirmación explícita después de completar el forward de la última capa; así puede descartarse un token si falla el MLP.
+En 0.0.1.21, `orion-runtime::model_pack::write_model_orx` conecta el constructor ORMF y el escritor ORX. Recibe los bloques en el orden final, crea el MANIFEST a partir de los descriptores, calcula el directorio con el mismo preflight que la escritura y emite el archivo completo. Los pesos siguen siendo slices prestados y no se concatenan en una segunda copia global.
+
+En 0.0.1.20, `orion-runtime::manifest` incorpora `ManifestSpec` y `serialize_manifest` para crear ORMF v1.0/v1.1. Calcula el conteo de parámetros, codifica campos little-endian y vuelve a validar el resultado con el parser de producción. Así ya existen dos piezas separadas para empaquetado: el serializador semántico ORMF y el escritor físico ORX.
+
+En 0.0.1.19, `orx-format` incorpora `write_orx`: calcula el directorio y los offsets por adelantado y escribe cada bloque directamente al destino, sin concatenar el archivo completo en un segundo buffer. Aplica alineación, SHA-256 a todos los bloques y valida códigos/padding TERNARY5. Es un escritor de contenedor, no un conversor de checkpoints ni un generador de ORMF; esas capas siguen pendientes.
+
+La revisión 0.0.1.10 añadió una proyección densa F32 row-major de referencia. La 0.0.1.11 añadió RoPE intercalado y atención causal GQA incremental. La 0.0.1.12 introdujo una KV cache fija por capas con buffers del llamador, escrituras en orden, vistas de prefijo y cálculo checked de memoria. En 0.0.1.13, la caché requiere una confirmación explícita después de completar el forward de la última capa; así puede descartarse un token si falla el MLP.
 
 La revisión 0.0.1.13 conecta las primitivas en decoder_layer_forward: RMSNorm, proyecciones Q/K/V, RoPE, KV cache, GQA, proyección O, residual, RMSNorm y MLP SwiGLU. En 0.0.1.14, OrionDecoder une embedding, todas las capas, RMSNorm final y una cabeza LM que comparte la tabla de embeddings. OrionDecoderSession implementa AutoregressiveModel, mantiene una KV cache fija sobre buffers externos y procesa prompt/avance token a token. Las formas y valores finitos de los pesos se validan al crear el modelo; los buffers de scratch se validan al crear la sesión.
 
