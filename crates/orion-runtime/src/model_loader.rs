@@ -728,11 +728,11 @@ fn parse_decoder_config(
     })
 }
 
-fn checked_metadata_entry<'a>(
-    directory: &'a [DirectoryEntry],
+fn checked_metadata_entry(
+    directory: &[DirectoryEntry],
     index: usize,
     expected_kind: u16,
-) -> Result<&'a DirectoryEntry, ModelLoadError> {
+) -> Result<&DirectoryEntry, ModelLoadError> {
     let entry = directory.get(index).ok_or(ModelLoadError::InvalidBlock)?;
     if entry.block_kind != expected_kind
         || entry.codec != CODEC_RAW
@@ -752,10 +752,8 @@ fn find_unique_block(
 ) -> Result<usize, ModelLoadError> {
     let mut found = None;
     for (index, entry) in directory.iter().enumerate() {
-        if entry.block_kind == expected_kind {
-            if found.replace(index).is_some() {
-                return Err(ModelLoadError::DuplicateBlock);
-            }
+        if entry.block_kind == expected_kind && found.replace(index).is_some() {
+            return Err(ModelLoadError::DuplicateBlock);
         }
     }
     found.ok_or(ModelLoadError::MissingBlock)
@@ -1052,7 +1050,8 @@ mod tests {
         file[16..24].copy_from_slice(&(directory_offset as u64).to_le_bytes());
         file[24..28].copy_from_slice(&(blocks.len() as u32).to_le_bytes());
         file[28..32].copy_from_slice(&(DIRECTORY_ENTRY_LEN as u32).to_le_bytes());
-        file[32..40].copy_from_slice(&(file.len() as u64).to_le_bytes());
+        let file_size = file.len() as u64;
+        file[32..40].copy_from_slice(&file_size.to_le_bytes());
 
         for (index, (kind, offset, length, checksum)) in entry_data.iter().enumerate() {
             let start = directory_offset + index * DIRECTORY_ENTRY_LEN;
