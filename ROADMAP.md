@@ -231,6 +231,25 @@ La función decoder_layer_forward ejecuta una capa y un token; no carga pesos ni
 
 Esta revisión completa el recorrido de inferencia de la arquitectura de referencia cuando el llamador ya dispone de pesos F32 válidos. No carga pesos desde ORX, no incluye un tokenizer integrado ni un checkpoint entrenado; los tests sintéticos prueban integración funcional, no inteligencia ni calidad conversacional. El objetivo 0.0.2 sigue pendiente.
 
+## 0.0.1.15 — Loader ORX y tokenizer conectados al decoder
+
+- [x] Extender ORMF de v1.0 a v1.1 sin romper manifests anteriores; v1.1 apunta al bloque ODC1.
+- [x] Definir el bloque ODC1 de 32 bytes con cabezas Q/KV, dimensión intermedia, RoPE y epsilon RMSNorm.
+- [x] Añadir el tipo de bloque ORX MODEL_CONFIG (0x0006).
+- [x] Inspeccionar manifiesto, ODC1 y mapa de tensores antes de aceptar buffers grandes.
+- [x] Calcular capacidades exactas para pesos, buffer de bloque, KV cache y scratch con checked arithmetic.
+- [x] Exigir SHA-256 en bloques MANIFEST, MODEL_CONFIG, TOKENIZER, TOKEN_VOCAB y TENSOR_DATA del perfil Decoder Baseline.
+- [x] Validar IDs, formas, tipo F32 RAW, cuantización cero, ausencia de escalas y cantidad exacta de parámetros.
+- [x] Cargar tensores bloque a bloque en storage F32 del llamador, sin materializar el ORX completo.
+- [x] Abrir OTK/OTV con el tokenizer del runtime y exigir un EOS dentro del vocabulario.
+- [x] Probar un ORX completo determinista, round-trip UTF-8, construcción del decoder y generación real hasta EOS.
+- [x] Comprobar que un checksum de peso corrupto se rechaza durante la carga.
+- [ ] Añadir carga de formatos cuantizados directamente al grafo sin expansión F32 permanente.
+- [ ] Conectar un protocolo de chat con tokens de control verificados y reglas anti-spoofing.
+- [ ] Entrenar y publicar un checkpoint con datos y licencias verificables.
+
+La prueba end-to-end usa pesos sintéticos de 1 136 parámetros. Confirma que el contenedor, el tokenizer, los pesos y el runtime están conectados; no representa un checkpoint entrenado, una IA útil ni rendimiento en hardware real. El lector exige checksums, pero SHA-256 no autentica al autor del archivo.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.

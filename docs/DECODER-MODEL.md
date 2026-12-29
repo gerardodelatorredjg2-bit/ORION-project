@@ -73,11 +73,10 @@ Los tests usan pesos sintéticos diminutos y deterministas. Demuestran que las o
 
 ## Trabajo pendiente
 
-- Loader ORX por bloques, comprobación de checksum de cada bloque y validación del mapa ORMF frente al grafo.
-- Aplicación del MemoryBudget global a pesos, KV, tokenizer, logits y scratch antes de reservar.
-- Integración de los bloques OTK/OTV con encode/decode y tokens de control.
+- Soporte cuantizado directo en la ruta del decoder sin expansión F32 permanente.
+- Integración de un protocolo de chat con tokens de control verificados y reglas anti-spoofing.
+- Aplicación de la política MemoryBudget de proceso completo y medición de RSS real.
 - Protocolo de chat confiable que inserte los IDs especiales sin permitir que texto ordinario fabrique cabeceras.
-- Fixture ORX reproducible y pruebas golden.
 - Checkpoint entrenado, corpus con procedencia y licencias, evaluación de calidad y métricas reales.
 
 No debe usarse el fixture sintético ni el benchmark de capas como evidencia de una IA conversacional o de que ORION funcione en 2 GiB.

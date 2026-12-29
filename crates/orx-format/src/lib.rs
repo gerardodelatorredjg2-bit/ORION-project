@@ -21,6 +21,8 @@ pub const DIRECTORY_ENTRY_LEN: usize = 72;
 pub const BLOCK_MANIFEST: u16 = 0x0001;
 /// ID del bloque que contiene pesos o tensores.
 pub const BLOCK_TENSOR_DATA: u16 = 0x0002;
+/// ID del bloque de parámetros específicos de una arquitectura (ODC1).
+pub const BLOCK_MODEL_CONFIG: u16 = 0x0006;
 /// ID del codec de bytes sin transformación.
 pub const CODEC_RAW: u8 = 0;
 /// ID del codec ORX TERNARY5.

@@ -83,9 +83,10 @@ Los bloques deben estar alineados, estar completamente dentro del archivo y no s
 | 0x0003 | TOKENIZER | Reglas y configuración del tokenizer |
 | 0x0004 | TOKEN_VOCAB | Vocabulario o tablas auxiliares |
 | 0x0005 | MODEL_STATE | Estado inicial o parámetros auxiliares |
+| 0x0006 | MODEL_CONFIG | Parámetros de arquitectura (por ejemplo ODC1 para ORION_DECODER_V1) |
 | 0x7FFF | EXTENSION | Bloque de extensión experimental |
 
-Un contenedor de modelo válido debe contener exactamente un MANIFEST. El parser orx-format verifica su presencia y unicidad y valida la estructura ORX. El runtime valida el esquema interno ORMF v1 descrito en specifications/ORION-MANIFEST-1.md y comprueba sus referencias al directorio.
+Un contenedor de modelo válido debe contener exactamente un MANIFEST. El parser orx-format verifica su presencia y unicidad y valida la estructura ORX. El runtime valida el esquema interno ORMF v1.0/v1.1 descrito en specifications/ORION-MANIFEST-1.md y comprueba sus referencias al directorio. ORMF v1.1 puede referenciar MODEL_CONFIG (0x0006); para ORION_DECODER_V1, ese bloque usa el esquema ODC1 de ORION-DECODER-BASELINE-1.md.
 
 ## 6. Codificaciones iniciales
 
