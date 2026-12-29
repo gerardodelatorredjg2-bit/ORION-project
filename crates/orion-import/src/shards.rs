@@ -220,6 +220,21 @@ impl ShardSetIndex {
         if shard.index.tensor(&mapping.mapping.source.name) != Some(mapping.mapping.source) {
             return Err(ShardIndexError::InvalidShardIndex.into());
         }
+        let declaration = TensorMapping {
+            source_name: &mapping.mapping.source.name,
+            target_tensor_id: mapping.mapping.target_tensor_id,
+            target_block_index: mapping.mapping.target_block_index,
+            target_dtype: mapping.mapping.target_dtype,
+            transform: mapping.mapping.transform,
+        };
+        let revalidated = validate_tensor_mappings(
+            &shard.index,
+            std::slice::from_ref(&declaration),
+        )
+        .map_err(|_| ShardIndexError::InvalidShardIndex)?;
+        if revalidated.first() != Some(&mapping.mapping) {
+            return Err(ShardIndexError::InvalidShardIndex.into());
+        }
 
         let mut source = open_shard(&shard.file_name).map_err(|error| {
             if error.kind() == io::ErrorKind::NotFound {
@@ -566,6 +581,25 @@ mod tests {
         bytes
     }
 
+    fn typed_safetensors_file(name: &str, dtype: &str, shape: &[u64], payload: &[u8]) -> Vec<u8> {
+        let shape = shape
+            .iter()
+            .map(u64::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let header = format!(
+            r#"{{"{name}":{{"dtype":"{dtype}","shape":[{shape}],"data_offsets":[0,{}]}}}}"#,
+            payload.len()
+        );
+        let padded_len = header.len().div_ceil(8) * 8;
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&(padded_len as u64).to_le_bytes());
+        bytes.extend_from_slice(header.as_bytes());
+        bytes.resize(8 + padded_len, b' ');
+        bytes.extend_from_slice(payload);
+        bytes
+    }
+
     fn make_index(weight_map: &[(&str, &str)], total_size: Option<u64>) -> Vec<u8> {
         let entries = weight_map
             .iter()
@@ -757,4 +791,161 @@ mod tests {
             ShardImportError::Index(ShardIndexError::DuplicateShardTensor)
         ));
     }
+    #[test]
+    fn validates_and_converts_explicit_mappings_across_multiple_shards() {
+        let shard_a = typed_safetensors_file("tensor_a", "BF16", &[1], &[0x80, 0x3f]);
+        let shard_b =
+            typed_safetensors_file("tensor_b", "F32", &[1], &1.5_f32.to_le_bytes());
+        let index = make_index(
+            &[
+                ("tensor_a", "weights-00001-of-00002.safetensors"),
+                ("tensor_b", "weights-00002-of-00002.safetensors"),
+            ],
+            Some(6),
+        );
+        let files = [
+            ("weights-00001-of-00002.safetensors", shard_a),
+            ("weights-00002-of-00002.safetensors", shard_b),
+        ];
+        let set = inspect_fixture(&index, &files, ImportLimits::default())
+            .expect("valid sharded checkpoint");
+        let plan = set
+            .validate_tensor_mappings(&[
+                TensorMapping {
+                    source_name: "tensor_b",
+                    target_tensor_id: 2,
+                    target_block_index: 4,
+                    target_dtype: TargetDType::F32,
+                    transform: TensorTransform::Copy,
+                },
+                TensorMapping {
+                    source_name: "tensor_a",
+                    target_tensor_id: 1,
+                    target_block_index: 3,
+                    target_dtype: TargetDType::F32,
+                    transform: TensorTransform::BFloat16ToF32,
+                },
+            ])
+            .expect("validate cross-shard tensor mapping");
+
+        assert_eq!(plan.len(), 2);
+        assert_eq!(plan[0].mapping.target_tensor_id, 1);
+        assert_eq!(plan[1].mapping.target_tensor_id, 2);
+        assert_ne!(plan[0].shard_index, plan[1].shard_index);
+
+        let mut converted = Vec::new();
+        set.copy_mapped_tensor_to(
+            &mut |name| {
+                files
+                    .iter()
+                    .find(|(file_name, _)| *file_name == name)
+                    .map(|(_, bytes)| Cursor::new(bytes.clone()))
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing shard"))
+            },
+            &plan[0],
+            &mut converted,
+        )
+        .expect("convert BF16 from first shard");
+        assert_eq!(converted, 1.0_f32.to_le_bytes());
+
+        let mut copied = Vec::new();
+        set.copy_mapped_tensor_to(
+            &mut |name| {
+                files
+                    .iter()
+                    .find(|(file_name, _)| *file_name == name)
+                    .map(|(_, bytes)| Cursor::new(bytes.clone()))
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing shard"))
+            },
+            &plan[1],
+            &mut copied,
+        )
+        .expect("copy F32 from second shard");
+        assert_eq!(copied, 1.5_f32.to_le_bytes());
+    }
+
+    #[test]
+    fn rejects_cross_shard_duplicate_ids_blocks_and_tampered_shard_mapping() {
+        let shard_a = typed_safetensors_file("a", "F32", &[1], &[0; 4]);
+        let shard_b = typed_safetensors_file("b", "F32", &[1], &[0; 4]);
+        let index = make_index(&[("a", "a.safetensors"), ("b", "b.safetensors")], Some(8));
+        let files = [("a.safetensors", shard_a), ("b.safetensors", shard_b)];
+        let set = inspect_fixture(&index, &files, ImportLimits::default()).expect("valid shards");
+
+        let a = TensorMapping {
+            source_name: "a",
+            target_tensor_id: 1,
+            target_block_index: 2,
+            target_dtype: TargetDType::F32,
+            transform: TensorTransform::Copy,
+        };
+        let b_duplicate_id = TensorMapping {
+            source_name: "b",
+            target_tensor_id: 1,
+            target_block_index: 3,
+            target_dtype: TargetDType::F32,
+            transform: TensorTransform::Copy,
+        };
+        assert_eq!(
+            set.validate_tensor_mappings(&[a, b_duplicate_id]),
+            Err(MappingError::DuplicateTensorId)
+        );
+        let b_duplicate_block = TensorMapping {
+            target_tensor_id: 2,
+            target_block_index: 2,
+            ..b_duplicate_id
+        };
+        assert_eq!(
+            set.validate_tensor_mappings(&[a, b_duplicate_block]),
+            Err(MappingError::DuplicateBlockIndex)
+        );
+
+        let mut mapping = set
+            .validate_tensor_mappings(&[a])
+            .expect("valid mapping")
+            .remove(0);
+        mapping.shard_index = 1;
+        let mut destination = Vec::new();
+        let error = set.copy_mapped_tensor_to(
+            &mut |name| {
+                files
+                    .iter()
+                    .find(|(file_name, _)| *file_name == name)
+                    .map(|(_, bytes)| Cursor::new(bytes.clone()))
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "missing shard"))
+            },
+            &mapping,
+            &mut destination,
+        );
+        assert!(matches!(
+            error,
+            Err(ShardImportError::Index(ShardIndexError::InvalidShardIndex))
+        ));
+        assert!(destination.is_empty());
+    }
+
+    #[test]
+    fn rejects_duplicate_json_keys_in_weight_map_and_metadata() {
+        let shard = safetensors_file(&[("tensor", &[1][..])]);
+        let file = "a.safetensors";
+        for index in [
+            format!(
+                r#"{{"weight_map":{{"tensor":"{file}","tensor":"{file}"}}}}"#
+            )
+            .into_bytes(),
+            format!(
+                r#"{{"metadata":{{"total_size":1,"total_size":1}},"weight_map":{{"tensor":"{file}"}}}}"#
+            )
+            .into_bytes(),
+        ] {
+            let error = inspect_fixture(&index, &[(file, shard.clone())], ImportLimits::default())
+                .expect_err("duplicate JSON key rejected");
+            assert!(matches!(
+                error,
+                ShardImportError::Index(ShardIndexError::InvalidShardIndex)
+            ));
+        }
+    }
+
+
 }
