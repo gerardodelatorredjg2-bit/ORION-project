@@ -725,7 +725,7 @@ mod tests {
         let element_count = 40_000_u64;
         let mut payload = vec![0_u8; usize::try_from(element_count * 2).expect("payload size")];
         for chunk in payload.chunks_exact_mut(2) {
-            chunk.copy_from_slice(&[0x00, 0x3f]);
+            chunk.copy_from_slice(&[0x80, 0x3f]);
         }
         let index = index_for("BF16", &[element_count], &payload);
         let mappings = validate_tensor_mappings(
