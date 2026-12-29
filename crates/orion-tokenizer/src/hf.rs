@@ -1014,6 +1014,34 @@ mod tests {
     }
 
     #[test]
+    fn preserves_bytelevel_whitespace_lookahead_split_boundaries() {
+        let mut vocab = byte_level_vocab();
+        vocab.push(Some(b"  ".to_vec()));
+        let data = HfBpeData {
+            vocab,
+            merges: vec![(u32::from(b' '), u32::from(b' '), 256)],
+            added_tokens: Vec::new(),
+            bos_token_id: None,
+            eos_token_id: None,
+            pad_token_id: None,
+        };
+        let (otk, otv) = data.serialize().expect("serialize");
+        let tokenizer = HfByteBpeTokenizer::parse(&otk, &otv).expect("parse");
+        let mut scratch = HfBpeScratch::new(32).expect("scratch");
+        let mut ids = [0_u32; 16];
+
+        let count = tokenizer
+            .encode_into("  x", &mut scratch, &mut ids)
+            .expect("encode spaces before non-space");
+        assert_eq!(&ids[..count], &[32, 32, u32::from(b'x')]);
+
+        let count = tokenizer
+            .encode_into("  ", &mut scratch, &mut ids)
+            .expect("encode trailing spaces");
+        assert_eq!(&ids[..count], &[256]);
+    }
+
+    #[test]
     fn rejects_duplicate_added_ids_wrong_byte_map_and_unknown_flags() {
         let mut vocab = byte_level_vocab();
         vocab.push(Some(b"<|end|>".to_vec()));
