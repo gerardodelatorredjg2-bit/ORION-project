@@ -845,7 +845,11 @@ fn validate_tensor_block(
     tensor: TensorDescriptor,
     entry: &DirectoryEntry,
 ) -> Result<(), ModelLoadError> {
-    if entry.block_kind != BLOCK_TENSOR_DATA || entry.flags != 0 || entry.checksum_kind != 1 {
+    if entry.block_kind != BLOCK_TENSOR_DATA
+        || entry.quantization != tensor.quantization
+        || entry.flags != 0
+        || entry.checksum_kind != 1
+    {
         return Err(ModelLoadError::InvalidBlock);
     }
     match tensor.dtype {
@@ -1478,6 +1482,26 @@ mod tests {
         assert_eq!(output[0], 256);
         assert_eq!(result.stop_reason, StopReason::Eos);
         assert_eq!(result.generated_tokens, 1);
+    }
+
+    #[test]
+    fn loader_rejects_directory_quantization_mismatch() {
+        let mut file = make_orx_file();
+        let embedding_entry = HEADER_LEN + 4 * DIRECTORY_ENTRY_LEN;
+        file[embedding_entry + 3] = 0;
+
+        let mut reader = OrxReader::open(Cursor::new(file)).expect("ORX metadata is intact");
+        let mut manifest_buffer = vec![0_u8; 80 + TENSOR_COUNT * 48];
+        let mut config_buffer = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
+
+        assert_eq!(
+            inspect_decoder_load_requirements(
+                &mut reader,
+                &mut manifest_buffer,
+                &mut config_buffer,
+            ),
+            Err(ModelLoadError::UnsupportedTensorEncoding)
+        );
     }
 
     #[test]
