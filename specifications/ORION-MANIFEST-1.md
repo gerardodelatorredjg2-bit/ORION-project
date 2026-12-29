@@ -1,6 +1,6 @@
 # ORION MANIFEST v1
 
-Estado: primera especificación de esquema binario, introducida en ORION 0.0.1.7. Todavía es experimental; no implica que exista un modelo neuronal completo entrenado.
+Estado: esquema binario experimental. ORMF v1.0 se introdujo en ORION 0.0.1.7; v1.1 añade una referencia opcional obligatoria para la configuración de arquitecturas que la requieren. No implica que exista un checkpoint entrenado.
 
 ## 1. Propósito y separación
 
@@ -24,7 +24,7 @@ El manifiesto comienza con 80 bytes fijos. Todos los offsets son relativos al in
 |---:|---:|---|---|
 | 0 | 4 | magic | ASCII `ORMF` |
 | 4 | 2 | schema_major | 1 |
-| 6 | 2 | schema_minor | 0 |
+| 6 | 2 | schema_minor | 0 (v1.0) o 1 (v1.1) |
 | 8 | 2 | header_size | 80 |
 | 10 | 2 | tensor_descriptor_size | 48 |
 | 12 | 4 | flags | 0 |
@@ -37,9 +37,10 @@ El manifiesto comienza con 80 bytes fijos. Todos los offsets son relativos al in
 | 52 | 4 | tokenizer_block_index | Índice al bloque TOKENIZER |
 | 56 | 4 | vocabulary_block_index | Índice al bloque TOKEN_VOCAB |
 | 60 | 8 | parameter_count | Suma de element_count de todos los tensores |
-| 68 | 12 | reserved | Todo cero |
+| 68 | 4 | model_config_block_index | En v1.1: índice al bloque MODEL_CONFIG; en v1.0 forma parte de reserved |
+| 72 | 8 | reserved | Todo cero en ambas revisiones |
 
-La revisión 1.0 exige los tamaños exactos de encabezado y descriptor. Cualquier extensión estructural requiere una revisión del esquema; los lectores antiguos no deben intentar adivinar tamaños nuevos.
+La revisión 1.0 conserva bytes 68..80 a cero. La revisión 1.1 usa bytes 68..72 como índice al bloque MODEL_CONFIG y mantiene bytes 72..80 a cero. Ambas revisiones exigen encabezado de 80 bytes y descriptor de 48 bytes. Un lector v1.0 debe rechazar minor=1; un lector v1.1 puede leer minor=0 o minor=1.
 
 ## 3. Descriptor de tensor
 
@@ -80,6 +81,7 @@ Los valores TERNARY son {-1, 0, +1}. Su almacenamiento usa la codificación TERN
 El manifiesto apunta a dos bloques de metadatos:
 - TOKENIZER: debe existir, usar RAW y quantization=0.
 - TOKEN_VOCAB: debe existir, usar RAW y quantization=0.
+- MODEL_CONFIG (solo ORMF v1.1): debe existir, usar RAW, quantization=0 y flags=0; contiene los parámetros específicos de arquitectura. Para ORION_DECODER_V1, su esquema es ODC1 (ver ORION-DECODER-BASELINE-1.md).
 
 Cada descriptor de tensor debe referir un bloque TENSOR_DATA. Los índices siempre se refieren al orden de las entradas en el directorio ORX, no al offset físico del archivo.
 
@@ -87,12 +89,12 @@ Los bloques deben estar dentro de los límites y no solaparse; esa comprobación
 
 ## 6. Validación obligatoria
 
-El parser ORMF v1 debe:
+El parser ORMF debe:
 1. validar magic, major/minor, tamaños fijos, flags y reserved;
 2. validar architecture_id como ASCII permitido;
 3. comprobar los campos globales obligatorios y el límite de descriptores;
 4. comprobar exactamente la longitud total del manifiesto;
-5. resolver los índices TOKENIZER y TOKEN_VOCAB y sus tipos;
+5. resolver los índices TOKENIZER y TOKEN_VOCAB y sus tipos; en v1.1 resolver también MODEL_CONFIG;
 6. rechazar IDs de tensor cero, duplicados o fuera de orden;
 7. rechazar rank inválido, dimensiones nulas o dimensiones sobrantes no nulas;
 8. comprobar el producto de dimensiones sin overflow;
@@ -118,9 +120,9 @@ Estos puntos deben especificarse antes de publicar un modelo ejecutable. ORMF v1
 
 ## 8. Compatibilidad
 
-- Un lector v1 debe aceptar únicamente major=1 y minor=0.
-- Un major diferente se rechaza.
-- Una revisión minor futura se rechaza hasta que el lector la implemente explícitamente.
+- Un lector ORMF v1.0 acepta major=1 y minor=0; rechaza minor=1.
+- Un lector ORMF v1.1 acepta major=1 y minor=0 o minor=1.
+- Un major diferente o una revisión minor futura se rechazan hasta que el lector la implemente explícitamente.
 - Los campos reservados deben permanecer a cero.
 - No se deben reutilizar IDs de tipo, cuantización o dtype con significados distintos.
 
