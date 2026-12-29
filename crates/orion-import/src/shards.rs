@@ -555,7 +555,7 @@ where
         return Err(ShardIndexError::MissingIndexedTensor.into());
     }
 
-    if let Some(total_size) = document.metadata.get("total_size") {
+    if let Some(total_size) = document.metadata.0.get("total_size") {
         let expected = total_size
             .as_u64()
             .ok_or(ShardIndexError::InvalidShardIndex)?;
@@ -578,6 +578,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{TargetDType, TensorTransform};
     use std::collections::HashMap;
     use std::io::Cursor;
 
