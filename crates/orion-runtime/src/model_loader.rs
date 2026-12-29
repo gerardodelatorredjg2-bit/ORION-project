@@ -356,7 +356,7 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
         }
         reader.read_block_into(
             tensor.block_index as usize,
-            &mut buffers.tensor[..block_len],
+            &mut tensor_buffer[..block_len],
         )?;
         match tensor.dtype {
             TensorDType::F32 => {
