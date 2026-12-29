@@ -148,6 +148,8 @@ pub enum MappingCopyError {
     OutputLengthMismatch,
     /// Error aritmético al calcular una longitud o buffer.
     SizeOverflow,
+    /// El mapa validado fue alterado o no concuerda con el tensor fuente.
+    InvalidMapping,
 }
 
 impl fmt::Display for MappingCopyError {
@@ -488,6 +490,22 @@ mod tests {
             .expect("valid source fixture")
     }
 
+    fn index_with_two_f32_tensors() -> SafeTensorIndex {
+        let header = r#"{
+            "tensor": {"dtype":"F32","shape":[1],"data_offsets":[0,4]},
+            "other": {"dtype":"F32","shape":[1],"data_offsets":[4,8]}
+        }"#;
+        let padded_len = header.len().div_ceil(8) * 8;
+        let mut header_bytes = header.as_bytes().to_vec();
+        header_bytes.resize(padded_len, b' ');
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&(padded_len as u64).to_le_bytes());
+        bytes.extend_from_slice(&header_bytes);
+        bytes.extend_from_slice(&[0_u8; 8]);
+        inspect_safetensors(&mut Cursor::new(bytes), crate::ImportLimits::default())
+            .expect("valid two-tensor source fixture")
+    }
+
     #[test]
     fn validates_and_sorts_explicit_mappings_without_guessing_names() {
         let payload = [0_u8; 16];
@@ -534,7 +552,7 @@ mod tests {
 
     #[test]
     fn rejects_duplicate_names_ids_blocks_and_unknown_sources() {
-        let index = index_for("F32", &[1], &[0; 4]);
+        let index = index_with_two_f32_tensors();
         let make = |source_name, target_tensor_id, target_block_index| TensorMapping {
             source_name,
             target_tensor_id,
@@ -548,12 +566,12 @@ mod tests {
             Err(MappingError::DuplicateSourceTensor)
         );
         assert_eq!(
-            validate_tensor_mappings(&index, &[make("tensor", 1, 1), make("tensor", 1, 2)]),
-            Err(MappingError::DuplicateSourceTensor)
+            validate_tensor_mappings(&index, &[make("tensor", 1, 1), make("other", 1, 2)]),
+            Err(MappingError::DuplicateTensorId)
         );
         assert_eq!(
-            validate_tensor_mappings(&index, &[make("tensor", 1, 1), make("missing", 1, 2)]),
-            Err(MappingError::DuplicateTensorId)
+            validate_tensor_mappings(&index, &[make("tensor", 1, 1), make("other", 2, 1)]),
+            Err(MappingError::DuplicateBlockIndex)
         );
         assert_eq!(
             validate_tensor_mappings(&index, &[make("missing", 1, 1)]),
