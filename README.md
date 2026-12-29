@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.23 — escritor ORX por fuentes**. ORION ya puede calcular checksums y escribir rangos de archivos en ORX por streaming, con buffer de 64 KiB y detección de cambios en el origen. La integración de alto nivel con ORMF, los mapeos de arquitectura, tokenizers externos, pesos entrenados y mediciones de RSS/ARM físico siguen pendientes.
+> Estado: **0.0.1.24 — empaquetador ORMF/ORX por streaming**. ORION ya puede generar el MANIFEST y empaquetar bloques tensoriales desde rangos `Read + Seek`, con buffer fijo de 64 KiB y checksums verificados en dos pasadas. Siguen pendientes el mapeo semántico de arquitecturas, la conversión de dtypes/layouts, tokenizers externos compatibles, pesos entrenados y mediciones de RSS/ARM físico.
 
 ## Objetivo
 
@@ -33,7 +33,7 @@ Construir un asistente conversacional que:
 - **orion-tokenizer:** codificación, decodificación y entrenador BPE offline.
 - **orion-inspect:** CLI offline para inspeccionar un archivo ORX y validar su manifiesto.
 - **ORX writer:** escritor incremental desde slices o rangos de archivos, SHA-256 streaming y planner de directorio.
-- **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto.
+- **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto desde slices o rangos de archivo.
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
@@ -100,7 +100,7 @@ cargo check --workspace --target aarch64-unknown-linux-gnu
 
 ## Alcance real de 0.0.1.23
 
-En 0.0.1.23, `orx-format` añade `BlockData::Reader`, `plan_orx_source_directory` y `write_orx_from_sources`. Los payloads pueden residir en archivos y se leen por rangos con un buffer fijo de 64 KiB; SHA-256 se calcula en streaming y se vuelve a verificar durante la escritura para detectar cambios del origen. Esto completa la ruta física del contenedor, pero `write_model_orx` todavía prepara bloques como slices: la integración de alto nivel con ORMF y el importador seguirá en una revisión posterior.
+En 0.0.1.24, `orion-runtime::model_pack::write_model_orx_from_sources` conecta el constructor ORMF con el writer por fuentes. Puede insertar el MANIFEST automáticamente y escribir el tokenizer, la configuración y los tensores desde slices o rangos `Read + Seek`; no exige copiar cada tensor entero a un `Vec`. El directorio y sus SHA-256 se calculan antes de serializar ORMF, y se verifican otra vez durante la escritura. La prueba integrada empaqueta un tokenizer real del trainer interno y un tensor de fixture en un archivo externo, y luego vuelve a cargar el ORX/ORMF/tokenizer.\n\nEn 0.0.1.23, `orx-format` añade `BlockData::Reader`, `plan_orx_source_directory` y `write_orx_from_sources`. Los payloads pueden residir en archivos y se leen por rangos con un buffer fijo de 64 KiB; SHA-256 se calcula en streaming y se vuelve a verificar durante la escritura para detectar cambios del origen. Esto completa la ruta física del contenedor, pero `write_model_orx` todavía prepara bloques como slices: la integración de alto nivel con ORMF y el importador seguirá en una revisión posterior.
 
 En 0.0.1.22, el crate independiente `orion-import` lee únicamente el prefijo y el encabezado Safetensors, valida dtypes/formas/offsets y conserva un índice de origen. `copy_tensor_to` extrae un tensor con un buffer fijo de 64 KiB. Así se puede inspeccionar un checkpoint grande sin cargar sus pesos en memoria. Todavía no hay conversión por arquitectura ni empaquetado streaming: `write_model_orx` sigue recibiendo slices de bytes ya preparados.
 
