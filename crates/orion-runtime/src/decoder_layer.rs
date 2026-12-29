@@ -39,9 +39,10 @@ pub struct DecoderLayerConfig {
     pub rope_theta: f32,
 }
 
-/// Pesos F32 row-major de una capa ORION Decoder Baseline v1.
+/// Pesos de una capa ORION Decoder Baseline v1.
 ///
-/// Las proyecciones no llevan bias en esta revisión. Q/O usan
+/// Las proyecciones admiten F32 row-major o TERNARY5 empaquetado con una escala
+/// F32 por fila. No llevan bias en esta revisión. Q/O usan
 /// [hidden_size, hidden_size], K/V [kv_heads*head_dim, hidden_size],
 /// Gate/Up [intermediate_size, hidden_size] y Down
 /// [hidden_size, intermediate_size].
