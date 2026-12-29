@@ -86,8 +86,7 @@ Los tests usan pesos sintéticos diminutos y deterministas. Demuestran que las o
 - Comparar cuantización TERNARY5 contra F32 con métricas de velocidad y memoria en hardware físico.
 - Integración de un protocolo de chat con tokens de control verificados y reglas anti-spoofing.
 - Aplicación de la política MemoryBudget de proceso completo y medición de RSS real.
-- Optimización LUT/SIMD para TERNARY5 basada en benchmarks comparativos.
-- Protocolo de chat confiable que inserte los IDs especiales sin permitir que texto ordinario fabrique cabeceras.
+- SIMD para TERNARY5 solo si benchmarks en hardware real muestran beneficio adicional.
 - Checkpoint entrenado, corpus con procedencia y licencias, evaluación de calidad y métricas reales.
 
 No debe usarse el fixture sintético ni el benchmark de capas como evidencia de una IA conversacional o de que ORION funcione en 2 GiB.
