@@ -249,8 +249,7 @@ pub fn embedding_lookup_ternary5_f32(
         .take(end_group)
         .skip(first_group)
     {
-        decode_ternary5_group(*code).map_err(|_| MathError::NonFiniteInput)?;
-        let decoded = decode_ternary5_group(*code).map_err(|_| MathError::NonFiniteInput)?;
+        let decoded = decode_ternary5_group(*code).map_err(MathError::Ternary5)?;
         let group_start = group_index * 5;
         for (position, weight) in decoded.into_iter().enumerate() {
             let global_index = group_start + position;
