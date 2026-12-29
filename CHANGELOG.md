@@ -1,5 +1,19 @@
 # Changelog
 
+## ORION 0.0.1.20
+
+- Añade `ManifestSpec` y `serialize_manifest` para construir MANIFEST ORMF v1.0/v1.1.
+- Calcula `parameter_count` desde los descriptores y rechaza overflow.
+- Valida arquitectura, revisión, índice MODEL_CONFIG, índices de bloques y límites de memoria.
+- Serializa campos reservados a cero y enteros little-endian.
+- Revalida el manifiesto generado con el parser ORMF antes de devolverlo.
+- Añade pruebas de round-trip v1.0/v1.1, rechazo de arquitectura inválida y descriptores incompatibles.
+- Documenta el constructor y su relación con el escritor ORX.
+
+Esta capa construye metadatos consistentes, pero no importa pesos, no verifica la semántica de un checkpoint externo y no selecciona una arquitectura o modelo.
+
+
+
 ## ORION 0.0.1.19
 
 - Añade un escritor ORX incremental para destinos `Write + Seek`.
