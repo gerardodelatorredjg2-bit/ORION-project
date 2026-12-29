@@ -9,7 +9,8 @@
 use core::fmt;
 
 use orx_format::{
-    Container, DirectoryEntry, BLOCK_MODEL_CONFIG, BLOCK_TENSOR_DATA, CODEC_RAW, CODEC_TERNARY5,
+    Container, DirectoryEntry, BLOCK_MODEL_CONFIG, BLOCK_TENSOR_DATA, BLOCK_TOKENIZER,
+    BLOCK_TOKEN_VOCAB, CODEC_RAW, CODEC_TERNARY5,
 };
 
 /// Magic del esquema interno del manifiesto de un modelo.
@@ -24,8 +25,6 @@ pub const MAX_TENSORS: u32 = 16_384;
 pub const NO_SCALE_TENSOR: u32 = u32::MAX;
 
 const BLOCK_MANIFEST: u16 = 0x0001;
-const BLOCK_TOKENIZER: u16 = 0x0003;
-const BLOCK_TOKEN_VOCAB: u16 = 0x0004;
 
 /// Tipos elementales admitidos por ORMF v1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
