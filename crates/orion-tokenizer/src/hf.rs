@@ -656,14 +656,45 @@ impl<'a> HfByteBpeTokenizer<'a> {
             if matched.start() != previous_end {
                 return Err(HfTokenizerError::PretokenizerGap);
             }
-            let count = self.encode_bpe_bytes(
-                &scratch.normalized[matched.start()..matched.end()],
-                &mut scratch.nodes,
-                &mut scratch.heap,
-                output,
-                written,
-            )?;
-            written = written.checked_add(count).ok_or(HfTokenizerError::SizeOverflow)?;
+            let piece = &scratch.normalized[matched.start()..matched.end()];
+            let following = normalized[matched.end()..].chars().next();
+            let trailing_split = if piece.chars().all(char::is_whitespace)
+                && !piece.ends_with('\n')
+                && !piece.ends_with('\r')
+                && following.is_some_and(|character| !character.is_whitespace())
+            {
+                piece.char_indices().next_back().map(|(offset, _)| offset)
+            } else {
+                None
+            };
+
+            if let Some(split_at) = trailing_split.filter(|offset| *offset > 0) {
+                let first = self.encode_bpe_bytes(
+                    &piece[..split_at],
+                    &mut scratch.nodes,
+                    &mut scratch.heap,
+                    output,
+                    written,
+                )?;
+                written = written.checked_add(first).ok_or(HfTokenizerError::SizeOverflow)?;
+                let last = self.encode_bpe_bytes(
+                    &piece[split_at..],
+                    &mut scratch.nodes,
+                    &mut scratch.heap,
+                    output,
+                    written,
+                )?;
+                written = written.checked_add(last).ok_or(HfTokenizerError::SizeOverflow)?;
+            } else {
+                let count = self.encode_bpe_bytes(
+                    piece,
+                    &mut scratch.nodes,
+                    &mut scratch.heap,
+                    output,
+                    written,
+                )?;
+                written = written.checked_add(count).ok_or(HfTokenizerError::SizeOverflow)?;
+            }
             previous_end = matched.end();
         }
         if previous_end != normalized.len() {
