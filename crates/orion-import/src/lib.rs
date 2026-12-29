@@ -305,6 +305,7 @@ pub fn inspect_safetensors<R: Read + Seek>(
     tensors.sort_by(|left, right| {
         left.file_offset
             .cmp(&right.file_offset)
+            .then_with(|| left.byte_length.cmp(&right.byte_length))
             .then_with(|| left.name.cmp(&right.name))
     });
 
@@ -492,4 +493,46 @@ mod tests {
             Err(ImportError::SourceFileChanged)
         ));
     }
+
+    #[test]
+    fn accepts_zero_sized_tensors_at_valid_boundaries() {
+        let header = r#"{
+            "empty": {"dtype": "F32", "shape": [0], "data_offsets": [0, 0]},
+            "weight": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]},
+            "tail_empty": {"dtype": "U8", "shape": [0], "data_offsets": [4, 4]}
+        }"#;
+        let bytes = make_file(header, &[1, 2, 3, 4]);
+        let mut source = Cursor::new(bytes);
+        let index = inspect_safetensors(&mut source, ImportLimits::default())
+            .expect("valid empty tensor positions");
+        assert_eq!(index.tensors.len(), 3);
+        assert_eq!(index.tensors[0].name, "empty");
+        assert_eq!(index.tensors[1].name, "weight");
+        assert_eq!(index.tensors[2].name, "tail_empty");
+        assert_eq!(index.tensors[0].byte_length, 0);
+        assert_eq!(index.tensors[2].file_offset, index.file_size);
+    }
+
+    #[test]
+    fn rejects_shape_overflow_and_header_limits() {
+        let overflow = r#"{"x":{"dtype":"F64","shape":[18446744073709551615,2],"data_offsets":[0,0]}}"#;
+        let mut source = Cursor::new(make_file(overflow, &[]));
+        assert!(matches!(
+            inspect_safetensors(&mut source, ImportLimits::default()),
+            Err(ImportError::SizeOverflow)
+        ));
+
+        let header = r#"{"x":{"dtype":"U8","shape":[1],"data_offsets":[0,1]}}"#;
+        let bytes = make_file(header, &[0]);
+        let mut source = Cursor::new(bytes);
+        let limits = ImportLimits {
+            max_header_bytes: 1,
+            ..ImportLimits::default()
+        };
+        assert!(matches!(
+            inspect_safetensors(&mut source, limits),
+            Err(ImportError::HeaderTooLarge)
+        ));
+    }
+
 }
