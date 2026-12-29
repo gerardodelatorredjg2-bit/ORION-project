@@ -455,7 +455,7 @@ mod tests {
         let spec = ModelOrxSourceSpec {
             manifest: ManifestSpec {
                 schema_minor: 0,
-                architecture_id: "ORION_TEST_STREAM",
+                architecture_id: "ORION_STREAM_1",
                 vocabulary_size: u32::try_from(trained.vocab_size())
                     .expect("fixture vocabulary fits ORMF u32"),
                 hidden_size: 16,
@@ -477,7 +477,7 @@ mod tests {
 
         let container = Container::parse(output.get_ref()).expect("parse streamed ORX");
         let manifest = ModelManifest::from_container(&container).expect("load ORMF");
-        assert_eq!(manifest.architecture_id, "ORION_TEST_STREAM");
+        assert_eq!(manifest.architecture_id, "ORION_STREAM_1");
         assert_eq!(manifest.parameter_count, 4);
         assert_eq!(container.block(3), Some(&weights[..]));
         assert!(container
