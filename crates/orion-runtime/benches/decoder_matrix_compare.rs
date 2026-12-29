@@ -88,8 +88,8 @@ struct SessionBuffers {
 }
 
 impl SessionBuffers {
-    fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        Ok(Self {
+    fn new() -> Self {
+        Self {
             hidden: vec![0.0; HIDDEN],
             final_normalized: vec![0.0; HIDDEN],
             residual: vec![0.0; HIDDEN],
@@ -101,7 +101,7 @@ impl SessionBuffers {
             scores: vec![0.0; CONTEXT],
             gate: vec![0.0; INTERMEDIATE],
             up: vec![0.0; INTERMEDIATE],
-        })
+        }
     }
 
     fn scratch(&mut self) -> DecoderModelScratch<'_> {
@@ -331,7 +331,7 @@ fn measure_prefill(
     let kv_elements = kv_cache_required_elements(LAYERS, CONTEXT, KV_HEADS, HEAD_DIM)?;
     let mut keys = vec![0.0_f32; kv_elements];
     let mut values = vec![0.0_f32; kv_elements];
-    let mut scratch_storage = SessionBuffers::new()?;
+    let mut scratch_storage = SessionBuffers::new();
     let scratch = scratch_storage.scratch();
     let mut session = model.create_session(&mut keys, &mut values, scratch)?;
     let mut logits = vec![0.0_f32; VOCABULARY];
