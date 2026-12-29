@@ -63,14 +63,7 @@ pub fn ternary5_matvec_f32(
         decode_ternary5_group(packed_code)?;
     }
 
-    ternary5_matvec_f32_validated(
-        packed_weights,
-        rows,
-        columns,
-        activations,
-        scales,
-        output,
-    )
+    ternary5_matvec_f32_validated(packed_weights, rows, columns, activations, scales, output)
 }
 
 /// Variante rápida para matrices ya validadas al construir/cargar el modelo.
