@@ -7,6 +7,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod hf;
+
+pub use hf::{HfAddedTokenData, HfBpeData, HfBpeScratch, HfByteBpeTokenizer, HfTokenizerError};
+
 use core::cmp::Reverse;
 use core::fmt;
 use std::collections::{BinaryHeap, HashMap, HashSet};
@@ -57,7 +61,7 @@ pub enum SpecialTokenKind {
 }
 
 impl SpecialTokenKind {
-    fn parse(value: u16) -> Result<Self, TokenizerError> {
+    pub(crate) fn parse(value: u16) -> Result<Self, TokenizerError> {
         match value {
             1 => Ok(Self::Bos),
             2 => Ok(Self::Eos),
