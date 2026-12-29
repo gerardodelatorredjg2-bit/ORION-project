@@ -775,7 +775,7 @@ impl<'a> HfByteBpeTokenizer<'a> {
 
             if segment_start < segment_end {
                 let count = self.encode_bpe_bytes(
-                    normalized[segment_start..segment_end].as_bytes(),
+                    &scratch.normalized[segment_start..segment_end],
                     &mut scratch.nodes,
                     &mut scratch.heap,
                     output,
