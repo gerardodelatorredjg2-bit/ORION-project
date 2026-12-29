@@ -306,6 +306,20 @@ mod tests {
     }
 
     #[test]
+    fn rolls_back_first_output_when_second_output_already_exists() {
+        let directory = temporary_directory();
+        let otk_path = directory.join("tokenizer.otk");
+        let otv_path = directory.join("token_vocab.otv");
+        fs::write(&otv_path, b"existing").expect("pre-create OTV");
+
+        assert!(write_output_pair(&otk_path, b"new-otk", &otv_path, b"new-otv").is_err());
+        assert!(!otk_path.exists());
+        assert_eq!(fs::read(&otv_path).expect("read existing OTV"), b"existing");
+
+        fs::remove_dir_all(directory).expect("remove temp test directory");
+    }
+
+    #[test]
     fn writes_both_blocks_and_refuses_to_overwrite_existing_outputs() {
         let directory = temporary_directory();
         let otk_path = directory.join("tokenizer.otk");
