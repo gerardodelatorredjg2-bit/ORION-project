@@ -7,10 +7,12 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Number, Value};
 use std::collections::{BTreeMap, HashMap};
 
-use orion_tokenizer::{HfAddedTokenData, HfBpeData, HfTokenizerError, SpecialTokenKind};
+use orion_tokenizer::{
+    HfAddedTokenData, HfBpeData, HfTokenizerError, SpecialTokenKind,
+    HF_BYTELEVEL_PRETOKENIZER_REGEX,
+};
 
-const QWEN_REGEX: &str = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
-const GPT2_REGEX_RUNTIME_EQUIVALENT: &str = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+";
+const MAX_TOKENIZER_JSON_BYTES: usize = 64 * 1024 * 1024;
 
 /// Model-level vocabulary settings that tokenizer.json alone does not declare.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,16 +24,6 @@ pub struct HfTokenizerImportOptions {
     pub pad_token_id: Option<u32>,
 }
 
-impl Default for HfTokenizerImportOptions {
-    fn default() -> Self {
-        Self {
-            model_vocab_size: 0,
-            bos_token_id: None,
-            eos_token_id: None,
-            pad_token_id: None,
-        }
-    }
-}
 
 /// Validation errors for importing a tokenizer.json.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +44,7 @@ pub enum HfTokenizerImportError {
     InvalidSpecialTokenId,
     InvalidVocabularySize,
     AllocationFailed,
+    InputTooLarge,
     Tokenizer(HfTokenizerError),
 }
 
@@ -192,6 +185,9 @@ pub fn import_huggingface_tokenizer_json(
     json: &[u8],
     options: HfTokenizerImportOptions,
 ) -> Result<(Vec<u8>, Vec<u8>), HfTokenizerImportError> {
+    if json.len() > MAX_TOKENIZER_JSON_BYTES {
+        return Err(HfTokenizerImportError::InputTooLarge);
+    }
     let root: StrictJsonValue = serde_json::from_slice(json).map_err(|error| {
         if error.to_string().contains("duplicate JSON object key") {
             HfTokenizerImportError::DuplicateJsonKey
@@ -223,7 +219,7 @@ pub fn import_huggingface_tokenizer_json(
     if string(required(split, "type")?)? != "Split"
         || string(required(split, "behavior")?)? != "Isolated"
         || bool_value(required(split, "invert")?)?
-        || string(required(required(split, "pattern")?, "Regex")?)? != QWEN_REGEX
+        || string(required(required(split, "pattern")?, "Regex")?)? != HF_BYTELEVEL_PRETOKENIZER_REGEX
     {
         return Err(HfTokenizerImportError::UnsupportedPreTokenizer);
     }
@@ -256,9 +252,6 @@ pub fn import_huggingface_tokenizer_json(
     let byte_decoder = gpt2_byte_decoder()?;
     let mut id_to_piece: BTreeMap<u32, &str> = BTreeMap::new();
     let mut piece_to_id: HashMap<&str, u32> = HashMap::new();
-    id_to_piece
-        .try_reserve(vocabulary_object.len())
-        .map_err(|_| HfTokenizerImportError::AllocationFailed)?;
     piece_to_id
         .try_reserve(vocabulary_object.len())
         .map_err(|_| HfTokenizerImportError::AllocationFailed)?;
@@ -486,7 +479,7 @@ mod tests {
             "pre_tokenizer": {
                 "type":"Sequence",
                 "pretokenizers":[
-                    {"type":"Split","pattern":{"Regex":QWEN_REGEX},"behavior":"Isolated","invert":false},
+                    {"type":"Split","pattern":{"Regex":HF_BYTELEVEL_PRETOKENIZER_REGEX},"behavior":"Isolated","invert":false},
                     {"type":"ByteLevel","add_prefix_space":false,"trim_offsets":false,"use_regex":false}
                 ]
             },
