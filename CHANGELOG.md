@@ -1,5 +1,20 @@
 # Changelog
 
+## ORION 0.0.1.25
+
+- Añade mapeo explícito entre nombres Safetensors, IDs semánticos ORMF, índices de bloque ORX y dtypes objetivo.
+- Valida nombres existentes y únicos, IDs no nulos, índices de bloque únicos, rank 1..4, dimensiones u32 y conteo de elementos.
+- Ordena los mapas validados por tensor_id, conforme al orden canónico ORMF.
+- Añade copia sin cambios F32/F16/I8 y conversiones explícitas BF16→F32 y F16→F32.
+- Realiza las conversiones con buffers fijos de 32 KiB de entrada y 64 KiB de salida.
+- Revalida el plan antes de copiar para rechazar estructuras modificadas o inconsistentes.
+- Añade pruebas de nombres/IDs/bloques duplicados, formas y tipos incompatibles, subnormales F16, ceros con signo, infinitos y conversión en varios chunks.
+- Documenta las responsabilidades del llamador y las transformaciones todavía no soportadas.
+
+No introduce un mapa de arquitectura concreto, no transpone ni fusiona pesos y no selecciona un modelo. Las reglas de nombres de capas y transformaciones específicas se añadirán solo cuando exista una especificación de arquitectura.
+
+
+
 ## ORION 0.0.1.24
 
 - Añade `BlockData::Owned` para crear bloques de metadatos pequeños dentro del escritor por fuentes.
