@@ -1,5 +1,14 @@
 # ORION benchmark record
 
+## ORION 0.0.1.17 — comparación completa de prefill F32 y TERNARY5
+
+El nuevo benchmark `cargo bench -p orion-runtime --bench decoder_matrix_compare` construye un decoder determinista de dos capas con vocabulario 512, hidden 64, cuatro cabezas Q, dos cabezas KV, MLP intermedio 128 y contexto máximo 32. La matriz F32 original se usa para construir una segunda versión cuantizada por fila: los pesos por debajo de 0.55× la media absoluta de la fila pasan a cero y los demás a ±1; la escala es la media absoluta de los pesos seleccionados.
+
+Ambos modelos ejecutan el mismo prefill (24 tokens) con KV cache y scratch preasignados. Se informa tokens/s del prefill, bytes de matrices + normas/escalas y error medio/máximo de logits frente a F32. La cuantización y la validación del modelo se realizan antes de medir.
+
+**No confundir:** es un microbenchmark de runtime con pesos sintéticos, no un checkpoint entrenado, generación autoregresiva continua, evaluación de calidad ni RSS total. Las cifras representan el runner de GitHub Actions utilizado por ese commit; no se extrapolan a ARM, Android o un equipo con 2 GiB. El resultado numérico del CI se añadirá después de que el workflow del commit correspondiente termine.
+
+
 ## ORION 0.0.1.16 — integración de TERNARY5 en matrices decoder
 
 - Commit validado: `15d6e1e5d9f40e16569e8f55bd8708beb8bfc1f6`.
@@ -10,7 +19,7 @@
 
 La fórmula de almacenamiento de una matriz TERNARY5 con R filas y C columnas es `ceil(R × C / 5) + 4 × R` bytes, frente a `4 × R × C` para F32. Para matrices grandes el payload se aproxima a 20× menos bytes, pero las escalas, normas, matrices que sigan F32, KV cache, activaciones y logits reducen la mejora total.
 
-No se publica aquí un throughput comparativo TERNARY5/F32 de la nueva ruta ni una medición RSS: los smoke benchmarks de CI no son un estudio comparativo del decoder completo. El kernel de inferencia ternaria sigue siendo escalar. Se requieren pruebas idénticas en CPU física y ARM real para decidir si una LUT o SIMD mejora el tiempo sin comprometer el presupuesto de memoria.
+No se publica aquí un throughput comparativo TERNARY5/F32 de la nueva ruta ni una medición RSS: los smoke benchmarks de CI no son un estudio comparativo del decoder completo. El kernel de inferencia ternaria sigue siendo escalar. El codec ya contiene una LUT constante de 243 códigos (1 215 bytes). Las futuras optimizaciones deben centrarse en el recorrido del kernel, locality y SIMD, y solo adoptarse si los benchmarks comparativos muestran beneficio.
 
 
 Los resultados de esta página son mediciones de referencia, no garantías de rendimiento. No deben compararse entre dispositivos distintos sin repetir la prueba con el mismo procedimiento.
