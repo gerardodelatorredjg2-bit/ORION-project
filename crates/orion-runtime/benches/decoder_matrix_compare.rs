@@ -305,21 +305,22 @@ fn float_storage_bytes(storage: &FloatModelStorage) -> usize {
     elements * core::mem::size_of::<f32>()
 }
 
+fn packed_matrix_bytes(matrix: &PackedMatrix) -> usize {
+    matrix.bytes.len() + matrix.scales.len() * core::mem::size_of::<f32>()
+}
+
 fn packed_storage_bytes(storage: &PackedModelStorage) -> usize {
     let mut bytes = storage.final_norm.len() * core::mem::size_of::<f32>();
-    let mut add_matrix = |matrix: &PackedMatrix| {
-        bytes += matrix.bytes.len() + matrix.scales.len() * core::mem::size_of::<f32>();
-    };
-    add_matrix(&storage.embeddings);
+    bytes += packed_matrix_bytes(&storage.embeddings);
     for layer in &storage.layers {
         bytes += (layer.attention_norm.len() + layer.ffn_norm.len()) * core::mem::size_of::<f32>();
-        add_matrix(&layer.query);
-        add_matrix(&layer.key);
-        add_matrix(&layer.value);
-        add_matrix(&layer.attention_output);
-        add_matrix(&layer.gate);
-        add_matrix(&layer.up);
-        add_matrix(&layer.down);
+        bytes += packed_matrix_bytes(&layer.query);
+        bytes += packed_matrix_bytes(&layer.key);
+        bytes += packed_matrix_bytes(&layer.value);
+        bytes += packed_matrix_bytes(&layer.attention_output);
+        bytes += packed_matrix_bytes(&layer.gate);
+        bytes += packed_matrix_bytes(&layer.up);
+        bytes += packed_matrix_bytes(&layer.down);
     }
     bytes
 }
@@ -438,7 +439,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "logit_error: mean_abs={mean_absolute_logit_error:.6}, max_abs={max_absolute_error:.6}"
     );
     println!(
-        "note: deterministic synthetic weights; full one-layer? model prefill only; not a trained model, quality test, or physical-device RSS measurement"
+        "note: deterministic synthetic weights; full two-layer model prefill only; not a trained model, quality test, or physical-device RSS measurement"
     );
 
     Ok(())
