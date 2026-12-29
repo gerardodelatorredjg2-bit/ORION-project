@@ -45,9 +45,15 @@ fn qwen_bytelevel_bpe_matches_huggingface_reference_ids() {
     let golden: GoldenFile =
         serde_json::from_slice(&golden_bytes).expect("parse Hugging Face golden ID file");
 
-    assert_eq!(golden.tokenizer_revision, "7ae557604adf67be50417f59c2c2f167def9a775");
+    assert_eq!(
+        golden.tokenizer_revision,
+        "7ae557604adf67be50417f59c2c2f167def9a775"
+    );
     assert_eq!(golden.reference_library, "tokenizers");
-    assert!(golden.cases.len() >= 7, "golden corpus must cover multiple scripts and boundaries");
+    assert!(
+        golden.cases.len() >= 7,
+        "golden corpus must cover multiple scripts and boundaries"
+    );
 
     let (otk, otv) = import_huggingface_tokenizer_json(
         &tokenizer_json,
@@ -62,11 +68,26 @@ fn qwen_bytelevel_bpe_matches_huggingface_reference_ids() {
 
     let tokenizer = Tokenizer::parse(&otk, &otv).expect("parse generated OTK/OTV v2");
     assert_eq!(tokenizer.vocab_size(), MODEL_VOCAB_SIZE);
-    assert_eq!(tokenizer.special_token_id(SpecialTokenKind::Bos), Some(BOS_TOKEN_ID));
-    assert_eq!(tokenizer.special_token_id(SpecialTokenKind::Pad), Some(PAD_TOKEN_ID));
-    assert_eq!(tokenizer.special_token_id(SpecialTokenKind::Eos), Some(EOS_TOKEN_ID));
-    assert_eq!(tokenizer.special_token_id(SpecialTokenKind::ImStart), Some(151_644));
-    assert_eq!(tokenizer.special_token_id(SpecialTokenKind::ImEnd), Some(EOS_TOKEN_ID));
+    assert_eq!(
+        tokenizer.special_token_id(SpecialTokenKind::Bos),
+        Some(BOS_TOKEN_ID)
+    );
+    assert_eq!(
+        tokenizer.special_token_id(SpecialTokenKind::Pad),
+        Some(PAD_TOKEN_ID)
+    );
+    assert_eq!(
+        tokenizer.special_token_id(SpecialTokenKind::Eos),
+        Some(EOS_TOKEN_ID)
+    );
+    assert_eq!(
+        tokenizer.special_token_id(SpecialTokenKind::ImStart),
+        Some(151_644)
+    );
+    assert_eq!(
+        tokenizer.special_token_id(SpecialTokenKind::ImEnd),
+        Some(EOS_TOKEN_ID)
+    );
 
     for (case_index, case) in golden.cases.iter().enumerate() {
         let mut scratch = tokenizer
@@ -90,7 +111,8 @@ fn qwen_bytelevel_bpe_matches_huggingface_reference_ids() {
             .unwrap_or_else(|error| panic!("decode case {case_index}: {error}"));
         decoded.truncate(decoded_count);
         assert_eq!(
-            decoded, case.normalized.as_bytes(),
+            decoded,
+            case.normalized.as_bytes(),
             "decode differs from NFC-normalized input for case {case_index}"
         );
     }
