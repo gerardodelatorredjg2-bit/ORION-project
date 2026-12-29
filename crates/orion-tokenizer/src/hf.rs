@@ -948,8 +948,6 @@ impl<'a> HfByteBpeTokenizer<'a> {
                 core::cmp::Ordering::Greater => high = middle,
                 core::cmp::Ordering::Equal => {
                     return Some(MergeRule {
-                        left_id,
-                        right_id,
                         result_id: read_u32(self.merge_records, offset + 8),
                     })
                 }
