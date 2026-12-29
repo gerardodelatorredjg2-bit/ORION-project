@@ -422,12 +422,6 @@ fn build_loaded_weights<'a>(
     config: DecoderModelConfig,
 ) -> Result<LoadedDecoderWeights<'a>, ModelLoadError> {
     let hidden = config.layer.hidden_size;
-    let kv_width = config
-        .layer
-        .kv_heads
-        .checked_mul(config.layer.head_dim)
-        .ok_or(ModelLoadError::SizeOverflow)?;
-    let intermediate = config.layer.intermediate_size;
     let token_embeddings = matrix_from_storage(1, 3, ranges, float_storage, packed_storage, manifest)?;
     let final_norm = f32_from_storage(2, ranges, float_storage)?;
     let layer_count = usize::try_from(manifest.layer_count).map_err(|_| ModelLoadError::SizeOverflow)?;
@@ -447,7 +441,6 @@ fn build_loaded_weights<'a>(
         let gate_projection = matrix_from_storage(base + 6, base + 13, ranges, float_storage, packed_storage, manifest)?;
         let up_projection = matrix_from_storage(base + 7, base + 14, ranges, float_storage, packed_storage, manifest)?;
         let down_projection = matrix_from_storage(base + 8, base + 15, ranges, float_storage, packed_storage, manifest)?;
-        let _ = (kv_width, intermediate);
         layers.push(DecoderLayerWeights {
             attention_norm,
             query_projection,
@@ -529,7 +522,9 @@ fn validate_decoder_tensor_map(
     let intermediate = u32::try_from(config.layer.intermediate_size).map_err(|_| ModelLoadError::SizeOverflow)?;
     let vocabulary = u32::try_from(config.vocabulary_size).map_err(|_| ModelLoadError::SizeOverflow)?;
 
-    let mut expected_count = 2_u32;
+    let mut expected_count = 2_u32
+        .checked_add(manifest.layer_count.checked_mul(9).ok_or(ModelLoadError::SizeOverflow)?)
+        .ok_or(ModelLoadError::SizeOverflow)?;
     let mut parameter_sum = 0_u64;
     let mut max_block = 0_u64;
     validate_norm_tensor(manifest, directory, 2, [hidden, 0, 0, 0], &mut parameter_sum)?;
@@ -561,7 +556,7 @@ fn validate_decoder_tensor_map(
     let mut expected_parameter_count = 0_u64;
     for index in 0..manifest.tensor_count as usize {
         let tensor = manifest.tensor(index).ok_or(ModelLoadError::MissingTensor)?;
-        if !is_expected_tensor_id(tensor.tensor_id, manifest, directory)? {
+        if !is_expected_tensor_id(tensor.tensor_id, manifest)? {
             return Err(ModelLoadError::MissingTensor);
         }
         expected_parameter_count = expected_parameter_count.checked_add(tensor.element_count)
@@ -577,7 +572,6 @@ fn validate_decoder_tensor_map(
 fn is_expected_tensor_id(
     tensor_id: u32,
     manifest: &ModelManifest<'_>,
-    directory: &[DirectoryEntry],
 ) -> Result<bool, ModelLoadError> {
     if tensor_id == 1 || tensor_id == 2 {
         return Ok(true);
@@ -601,7 +595,6 @@ fn is_expected_tensor_id(
         let matrix_offset = offset - 8;
         let matrix_id = base + if matrix_offset >= 5 { matrix_offset + 1 } else { matrix_offset };
         let matrix = manifest.find_tensor(matrix_id).ok_or(ModelLoadError::MissingTensor)?;
-        let _ = directory;
         return Ok(matrix.dtype == TensorDType::Ternary);
     }
     Ok(false)
@@ -1077,6 +1070,7 @@ mod tests {
         let mut vocabulary_buffer = vec![0_u8; requirements.vocabulary_buffer_bytes];
         let mut tensor_buffer = vec![0_u8; requirements.tensor_buffer_bytes];
         let mut weight_storage = vec![0.0_f32; requirements.weight_buffer_elements];
+        let mut packed_weight_storage = vec![0_u8; requirements.packed_weight_buffer_bytes];
         let artifact = load_decoder_artifact(
             &mut reader,
             &mut manifest_buffer,
@@ -1085,6 +1079,7 @@ mod tests {
             &mut vocabulary_buffer,
             &mut tensor_buffer,
             &mut weight_storage,
+            &mut packed_weight_storage,
         )
         .expect("load ORX model");
 
@@ -1201,6 +1196,7 @@ mod tests {
                 &mut vocabulary_buffer,
                 &mut tensor_buffer,
                 &mut weight_storage,
+                &mut packed_weight_storage,
             )
             .err(),
             Some(ModelLoadError::Orx(ParseError::ChecksumMismatch))
