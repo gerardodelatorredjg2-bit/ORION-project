@@ -12,7 +12,6 @@
 
 use core::fmt;
 
-use crate::attention::RopeLayout;
 use crate::decoder_layer::{
     decoder_layer_forward_validated, DecoderLayerConfig, DecoderLayerError, DecoderLayerScratch,
     DecoderLayerWeights,
@@ -468,6 +467,7 @@ fn all_finite(values: &[f32]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::attention::RopeLayout;
     use crate::generation::{
         generate_into, GenerationConfig, SamplerScratch, Sampling, StopReason,
     };
