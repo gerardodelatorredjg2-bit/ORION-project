@@ -36,7 +36,8 @@ Construir un asistente conversacional que:
 - **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto.
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
-- **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.\n- **orion-import:** índice neutral de Safetensors con validación y copia acotada por tensor.
+- **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
+- **orion-import:** índice neutral de Safetensors con validación y copia acotada por tensor.
 
 ## Estructura actual
 
@@ -60,9 +61,10 @@ Construir un asistente conversacional que:
 │   │   └── src/simd.rs      # dispatch AVX2 / NEON
 │   ├── orion-cli/
 │   │   └── src/main.rs     # orion-inspect
-│   └── orion-tokenizer/
-│       ├── src/lib.rs      # byte-BPE, OTK/OTV y trainer
-│       └── benches/        # benchmark encode
+│   ├── orion-tokenizer/
+│   │   ├── src/lib.rs      # byte-BPE, OTK/OTV y trainer
+│   │   └── benches/        # benchmark encode
+│   └── orion-import/       # índice Safetensors y copia acotada de tensores
 ├── docs/
 ├── specifications/
 ├── .github/workflows/
@@ -78,6 +80,7 @@ Requiere Rust estable y Cargo.
 
 ~~~bash
 cargo test --workspace
+cargo test -p orion-import
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo bench -p orx-format --bench ternary5
@@ -97,7 +100,9 @@ cargo check --workspace --target aarch64-unknown-linux-gnu
 
 ## Alcance real de 0.0.1.22
 
-En 0.0.1.22, el crate independiente `orion-import` lee únicamente el prefijo y el encabezado Safetensors, valida dtypes/formas/offsets y conserva un índice de origen. `copy_tensor_to` extrae un tensor con un buffer fijo de 64 KiB. Así se puede inspeccionar un checkpoint grande sin cargar sus pesos en memoria. Todavía no hay conversión por arquitectura ni empaquetado streaming: `write_model_orx` sigue recibiendo slices de bytes ya preparados.\n\nLa base incluye el contenedor ORX, el parser de manifiestos ORMF, el tokenizador byte-BPE OTK/OTV, operaciones matemáticas, TERNARY5, buffers de memoria acotados y dispatch residual AVX2/NEON.
+En 0.0.1.22, el crate independiente `orion-import` lee únicamente el prefijo y el encabezado Safetensors, valida dtypes/formas/offsets y conserva un índice de origen. `copy_tensor_to` extrae un tensor con un buffer fijo de 64 KiB. Así se puede inspeccionar un checkpoint grande sin cargar sus pesos en memoria. Todavía no hay conversión por arquitectura ni empaquetado streaming: `write_model_orx` sigue recibiendo slices de bytes ya preparados.
+
+La base incluye el contenedor ORX, el parser de manifiestos ORMF, el tokenizador byte-BPE OTK/OTV, operaciones matemáticas, TERNARY5, buffers de memoria acotados y dispatch residual AVX2/NEON.
 
 El runtime incluye ahora un bucle autoregresivo independiente de la arquitectura. Gestiona prefill, logits, muestreo Greedy/TopK/TopP, semillas reproducibles, límites de tokens, EOS y cancelación. La salida, los logits y el scratch pertenecen al llamador; el muestreador reutiliza buffers y no asigna memoria por token. El runtime también ofrece una KV cache fija por capas sobre buffers externos; cada implementación de modelo debe integrarla dentro de su estado de sesión y del presupuesto total de memoria.
 
