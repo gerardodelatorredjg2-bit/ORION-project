@@ -70,3 +70,6 @@ jobs:
 
       - name: Run ORION decoder layer smoke benchmark
         run: cargo bench -p orion-runtime --bench decoder_layer
+
+      - name: Run ORION F32 vs TERNARY5 full decoder comparison
+        run: cargo bench -p orion-runtime --bench decoder_matrix_compare
