@@ -113,8 +113,12 @@ pub enum TokenizerError {
     InvalidRecordSize,
     /// Algoritmo distinto de byte-BPE.
     UnsupportedAlgorithm,
-    /// Normalización distinta de identidad.
+    /// Normalización distinta de las admitidas por el formato solicitado.
     UnsupportedNormalization,
+    /// OTK v2 y sus errores de parseo/codificación.
+    HuggingFace(HfTokenizerError),
+    /// El scratch no corresponde al formato del tokenizador.
+    ScratchFormatMismatch,
     /// Flags o campos reservados no definidos.
     UnsupportedFlags,
     /// Cantidad de tokens/merges/specials fuera de límites.
