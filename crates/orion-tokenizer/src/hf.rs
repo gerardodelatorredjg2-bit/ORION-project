@@ -23,9 +23,12 @@ const INVALID_NODE: u32 = u32::MAX;
 const FLAG_ADDED_SPECIAL: u16 = 1;
 const KNOWN_ADDED_FLAGS: u16 = FLAG_ADDED_SPECIAL;
 
-/// Exact GPT-2/Qwen ByteLevel split pattern supported by OTK v2.
+/// Exact GPT-2/Qwen ByteLevel regex as stored in Hugging Face tokenizer.json.
 pub const HF_BYTELEVEL_PRETOKENIZER_REGEX: &str = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+";
 
+/// Runtime-equivalent expression without look-around (not supported by Rust regex).
+/// The final whitespace arm already covers every run matched by the look-ahead arm.
+const HF_BYTELEVEL_RUNTIME_REGEX: &str = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+";
 /// Error while parsing or using the compatible external BPE tokenizer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HfTokenizerError {
@@ -527,7 +530,7 @@ impl<'a> HfByteBpeTokenizer<'a> {
             previous_id = Some(id);
         }
 
-        let pretokenizer = Regex::new(HF_BYTELEVEL_PRETOKENIZER_REGEX)
+        let pretokenizer = Regex::new(HF_BYTELEVEL_RUNTIME_REGEX)
             .map_err(|_| HfTokenizerError::UnsupportedPretokenizer)?;
 
         Ok(Self {
