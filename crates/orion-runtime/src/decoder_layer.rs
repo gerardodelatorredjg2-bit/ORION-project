@@ -202,6 +202,7 @@ pub(crate) fn decoder_layer_forward_validated(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn decoder_layer_forward_impl(
     config: DecoderLayerConfig,
     layer_index: usize,
