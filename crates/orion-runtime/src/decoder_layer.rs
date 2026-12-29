@@ -15,7 +15,9 @@ use crate::attention::{
     grouped_query_attention_f32, rope_apply_in_place, AttentionError, GqaConfig,
 };
 use crate::kv_cache::{KvCache, KvCacheError};
-use crate::linear::{matrix_matvec_f32, validate_matrix_weights, LinearError, MatrixWeights};
+use crate::linear::{
+    matrix_matvec_f32_validated, validate_matrix_weights, LinearError, MatrixWeights,
+};
 use crate::ops::{residual_add_in_place, rms_norm_f32, silu_mul_in_place, MathError};
 
 /// Parámetros dimensionales y numéricos de un bloque decoder.
@@ -162,6 +164,35 @@ pub fn decoder_layer_forward(
     scratch: &mut DecoderLayerScratch<'_>,
     cache: &mut KvCache<'_>,
 ) -> Result<(), DecoderLayerError> {
+    decoder_layer_forward_impl(config, layer_index, position, weights, hidden, scratch, cache, true)
+}
+
+/// Ejecuta una capa cuyos pesos ya fueron validados al crear el modelo.
+///
+/// Esta variante evita recorrer todos los bytes TERNARY5 en cada token. Solo
+/// debe llamarse después de una validación completa de cada matriz inmutable.
+pub(crate) fn decoder_layer_forward_validated(
+    config: DecoderLayerConfig,
+    layer_index: usize,
+    position: u32,
+    weights: DecoderLayerWeights<'_>,
+    hidden: &mut [f32],
+    scratch: &mut DecoderLayerScratch<'_>,
+    cache: &mut KvCache<'_>,
+) -> Result<(), DecoderLayerError> {
+    decoder_layer_forward_impl(config, layer_index, position, weights, hidden, scratch, cache, false)
+}
+
+fn decoder_layer_forward_impl(
+    config: DecoderLayerConfig,
+    layer_index: usize,
+    position: u32,
+    weights: DecoderLayerWeights<'_>,
+    hidden: &mut [f32],
+    scratch: &mut DecoderLayerScratch<'_>,
+    cache: &mut KvCache<'_>,
+    validate_weights: bool,
+) -> Result<(), DecoderLayerError> {
     let hidden_size = config.hidden_size;
     let intermediate_size = config.intermediate_size;
 
@@ -225,13 +256,15 @@ pub fn decoder_layer_forward(
         return Err(DecoderLayerError::BufferLengthMismatch);
     }
 
-    validate_matrix_weights(weights.query_projection, hidden_size, hidden_size)?;
-    validate_matrix_weights(weights.key_projection, kv_width, hidden_size)?;
-    validate_matrix_weights(weights.value_projection, kv_width, hidden_size)?;
-    validate_matrix_weights(weights.attention_output, hidden_size, hidden_size)?;
-    validate_matrix_weights(weights.gate_projection, intermediate_size, hidden_size)?;
-    validate_matrix_weights(weights.up_projection, intermediate_size, hidden_size)?;
-    validate_matrix_weights(weights.down_projection, hidden_size, intermediate_size)?;
+    if validate_weights {
+        validate_matrix_weights(weights.query_projection, hidden_size, hidden_size)?;
+        validate_matrix_weights(weights.key_projection, kv_width, hidden_size)?;
+        validate_matrix_weights(weights.value_projection, kv_width, hidden_size)?;
+        validate_matrix_weights(weights.attention_output, hidden_size, hidden_size)?;
+        validate_matrix_weights(weights.gate_projection, intermediate_size, hidden_size)?;
+        validate_matrix_weights(weights.up_projection, intermediate_size, hidden_size)?;
+        validate_matrix_weights(weights.down_projection, hidden_size, intermediate_size)?;
+    }
 
     if hidden.iter().any(|value| !value.is_finite()) {
         return Err(DecoderLayerError::Math(MathError::NonFiniteInput));
@@ -246,21 +279,21 @@ pub fn decoder_layer_forward(
         config.rms_epsilon,
         scratch.normalized,
     )?;
-    matrix_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.query_projection,
         hidden_size,
         hidden_size,
         scratch.normalized,
         scratch.query,
     )?;
-    matrix_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.key_projection,
         kv_width,
         hidden_size,
         scratch.normalized,
         scratch.key,
     )?;
-    matrix_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.value_projection,
         kv_width,
         hidden_size,
@@ -299,7 +332,7 @@ pub fn decoder_layer_forward(
     )?;
 
     // Proyección O y primer residual. query ya no contiene datos necesarios de Q.
-    matrix_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.attention_output,
         hidden_size,
         hidden_size,
@@ -315,14 +348,14 @@ pub fn decoder_layer_forward(
         config.rms_epsilon,
         scratch.normalized,
     )?;
-    matrix_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.gate_projection,
         intermediate_size,
         hidden_size,
         scratch.normalized,
         scratch.gate,
     )?;
-    matrix_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.up_projection,
         intermediate_size,
         hidden_size,
@@ -330,7 +363,7 @@ pub fn decoder_layer_forward(
         scratch.up,
     )?;
     silu_mul_in_place(scratch.gate, scratch.up)?;
-    matrix_matvec_f32(
+    matrix_matvec_f32_validated(
         weights.down_projection,
         hidden_size,
         intermediate_size,
