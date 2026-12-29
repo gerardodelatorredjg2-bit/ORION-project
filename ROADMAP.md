@@ -293,11 +293,11 @@ El benchmark usa pesos deterministas sintéticos, un vocabulario de 512, hidden=
 - [x] Evitar comprobaciones de pertenencia a fila por cada elemento, procesando el primer, último y grupos interiores por separado.
 - [x] Comparar el resultado con el benchmark de decoder completo y conservar igual el error de logits en la fixture.
 - [x] Mantener tests de referencia para tamaños 1..12 filas y 1..17 columnas, padding y límites entre grupos.
-- [x] Confirmar mejora en dos runners independientes (CI #182 y #183, ambos Xeon 6975P-C de 4 vCPU) con ratio idéntico 1,331×.
+- [x] Confirmar mejora en tres runners independientes (CI #182, #183 y #184, todos Xeon 6975P-C de 4 vCPU), con ratios 1,331×, 1,331× y 1,352×.
 - [ ] Medir en CPU física y ARM real; el cross-compilation AArch64 no sustituye ejecución física.
 - [ ] Valorar SIMD por arquitectura solo si mejora throughput sin elevar el RSS ni romper equivalencia.
 
-La tabla de decodificación TERNARY5 de 243 códigos ya existe (1.215 bytes); este hito no la duplica. En dos CI independientes sobre Xeon 6975P-C (4 vCPU), los resultados fueron #182: F32 9.592 / TERNARY5 12.771 tokens/s; #183: F32 9.679 / TERNARY5 12.883 tokens/s. El ratio TERNARY5/F32 fue 1,331× en ambos. El almacenamiento siguió en 427.264 bytes frente a 28.732 (14,87× menos) y el error de logits siguió en MAE 0,082155 / max 0,349648. La mejora es reproducible en esa clase de runner virtualizado; falta validación en hardware físico y ARM real.
+La tabla de decodificación TERNARY5 de 243 códigos ya existe (1.215 bytes); este hito no la duplica. En tres CI independientes sobre Xeon 6975P-C (4 vCPU), los resultados fueron #182: F32 9.592 / TERNARY5 12.771 tokens/s; #183: F32 9.679 / TERNARY5 12.883 tokens/s; #184: F32 9.604 / TERNARY5 12.981 tokens/s. Los ratios TERNARY5/F32 fueron 1,331×, 1,331× y 1,352×. El almacenamiento siguió en 427.264 bytes frente a 28.732 (14,87× menos) y el error de logits siguió en MAE 0,082155 / max 0,349648. La mejora es reproducible en esa clase de runner virtualizado; falta validación en hardware físico y ARM real.
 
 ## 0.0.2 — Primera edición de modelo ejecutable
 
