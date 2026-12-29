@@ -147,10 +147,10 @@ pub fn write_orx<W: Write + Seek>(
                 if block.block_kind != BLOCK_TENSOR_DATA || block.quantization != 1 {
                     return Err(WriteError::InvalidTernary5Descriptor);
                 }
-                let value_count = usize::try_from(block.unpacked_length)
-                    .map_err(|_| WriteError::SizeOverflow)?;
-                let expected = codec::ternary5_encoded_len(value_count)
-                    .ok_or(WriteError::SizeOverflow)?;
+                let value_count =
+                    usize::try_from(block.unpacked_length).map_err(|_| WriteError::SizeOverflow)?;
+                let expected =
+                    codec::ternary5_encoded_len(value_count).ok_or(WriteError::SizeOverflow)?;
                 if expected != block.data.len() {
                     return Err(WriteError::InvalidBlockLength);
                 }
@@ -183,14 +183,9 @@ pub fn write_orx<W: Write + Seek>(
         _ => return Err(WriteError::DuplicateManifest),
     }
 
-    let directory_offset = align_up(
-        cursor,
-        u32::try_from(8).map_err(|_| WriteError::SizeOverflow)?,
-    )?;
+    let directory_offset = align_up(cursor, 8)?;
     let directory_length = u64::from(block_count)
-        .checked_mul(
-            u64::try_from(DIRECTORY_ENTRY_LEN).map_err(|_| WriteError::SizeOverflow)?,
-        )
+        .checked_mul(u64::try_from(DIRECTORY_ENTRY_LEN).map_err(|_| WriteError::SizeOverflow)?)
         .ok_or(WriteError::SizeOverflow)?;
     let file_size = directory_offset
         .checked_add(directory_length)
@@ -198,11 +193,15 @@ pub fn write_orx<W: Write + Seek>(
 
     // Rechazar destinos preexistentes evita que bytes antiguos sobrevivan tras
     // file_size en un archivo reutilizado.
-    let existing_length = output.seek(SeekFrom::End(0)).map_err(|_| WriteError::IoError)?;
+    let existing_length = output
+        .seek(SeekFrom::End(0))
+        .map_err(|_| WriteError::IoError)?;
     if existing_length != 0 {
         return Err(WriteError::OutputNotEmpty);
     }
-    output.seek(SeekFrom::Start(0)).map_err(|_| WriteError::IoError)?;
+    output
+        .seek(SeekFrom::Start(0))
+        .map_err(|_| WriteError::IoError)?;
 
     let mut header = [0_u8; HEADER_LEN];
     header[0..4].copy_from_slice(&MAGIC);
@@ -228,9 +227,14 @@ pub fn write_orx<W: Write + Seek>(
     for (block, metadata) in blocks.iter().zip(prepared.iter()) {
         write_zeros(
             output,
-            metadata.offset.checked_sub(position).ok_or(WriteError::SizeOverflow)?,
+            metadata
+                .offset
+                .checked_sub(position)
+                .ok_or(WriteError::SizeOverflow)?,
         )?;
-        output.write_all(block.data).map_err(|_| WriteError::IoError)?;
+        output
+            .write_all(block.data)
+            .map_err(|_| WriteError::IoError)?;
         position = metadata
             .offset
             .checked_add(metadata.stored_length)
@@ -284,11 +288,9 @@ fn write_zeros<W: Write>(output: &mut W, mut length: u64) -> Result<(), WriteErr
 
 fn validate_ternary5(data: &[u8], value_count: usize) -> Result<(), WriteError> {
     for (group_index, code) in data.iter().copied().enumerate() {
-        let values = codec::decode_ternary5_group(code)
-            .map_err(|_| WriteError::InvalidTernary5Code)?;
-        let group_start = group_index
-            .checked_mul(5)
-            .ok_or(WriteError::SizeOverflow)?;
+        let values =
+            codec::decode_ternary5_group(code).map_err(|_| WriteError::InvalidTernary5Code)?;
+        let group_start = group_index.checked_mul(5).ok_or(WriteError::SizeOverflow)?;
         for (offset, value) in values.iter().copied().enumerate() {
             let logical_index = group_start
                 .checked_add(offset)
