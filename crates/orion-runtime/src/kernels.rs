@@ -114,9 +114,7 @@ pub(crate) fn ternary5_matvec_f32_validated(
             .checked_add(columns)
             .ok_or(Ternary5Error::InvalidLength)?;
         let first_group = row_start / 5;
-        let last_group = ternary5_encoded_len(row_end)
-            .ok_or(Ternary5Error::InvalidLength)?
-            - 1;
+        let last_group = ternary5_encoded_len(row_end).ok_or(Ternary5Error::InvalidLength)? - 1;
         let first_group_start = first_group
             .checked_mul(5)
             .ok_or(Ternary5Error::InvalidLength)?;
@@ -128,22 +126,14 @@ pub(crate) fn ternary5_matvec_f32_validated(
             let end_offset = first_offset
                 .checked_add(columns)
                 .ok_or(Ternary5Error::InvalidLength)?;
-            accumulate_ternary_segment(
-                &mut sum,
-                &decoded[first_offset..end_offset],
-                activations,
-            );
+            accumulate_ternary_segment(&mut sum, &decoded[first_offset..end_offset], activations);
         } else {
             // Primer grupo: consume desde el offset inicial hasta el final
             // del byte packed.
             let first_decoded = decode_ternary5_group(packed_weights[first_group])?;
             let first_weights = &first_decoded[first_offset..];
             let first_len = first_weights.len();
-            accumulate_ternary_segment(
-                &mut sum,
-                first_weights,
-                &activations[..first_len],
-            );
+            accumulate_ternary_segment(&mut sum, first_weights, &activations[..first_len]);
 
             // Grupos completamente interiores: siempre son cinco pesos.
             let mut activation_offset = first_len;
