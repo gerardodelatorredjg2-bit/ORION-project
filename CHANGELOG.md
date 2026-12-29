@@ -1,5 +1,18 @@
 # Changelog
 
+## ORION 0.0.1.19
+
+- Añade un escritor ORX incremental para destinos `Write + Seek`.
+- Calcula directorio, offsets, alineaciones y SHA-256 antes de escribir.
+- Emite los bloques directamente desde los slices de entrada; no crea una copia global del payload.
+- Valida MANIFEST único, longitudes RAW, descriptor TERNARY5, códigos reservados y padding neutro.
+- Añade pruebas de round-trip con el parser, alineación, checksums, entradas inválidas y destino no vacío.
+- Documenta el contrato del escritor y separa explícitamente la escritura del contenedor de la conversión de modelos.
+
+La implementación es infraestructura de empaquetado: aún no importa checkpoints externos, no genera ORMF automáticamente y no implica que exista un modelo entrenado.
+
+
+
 ## ORION 0.0.1.18
 
 - Reestructura el matvec TERNARY5 para procesar primer grupo, grupos interiores y último grupo de cada fila por segmentos.
