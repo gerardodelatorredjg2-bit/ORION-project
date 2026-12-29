@@ -166,7 +166,14 @@ pub fn decoder_layer_forward(
     cache: &mut KvCache<'_>,
 ) -> Result<(), DecoderLayerError> {
     decoder_layer_forward_impl(
-        config, layer_index, position, weights, hidden, scratch, cache, true,
+        config,
+        layer_index,
+        position,
+        weights,
+        hidden,
+        scratch,
+        cache,
+        true,
     )
 }
 
@@ -184,7 +191,14 @@ pub(crate) fn decoder_layer_forward_validated(
     cache: &mut KvCache<'_>,
 ) -> Result<(), DecoderLayerError> {
     decoder_layer_forward_impl(
-        config, layer_index, position, weights, hidden, scratch, cache, false,
+        config,
+        layer_index,
+        position,
+        weights,
+        hidden,
+        scratch,
+        cache,
+        false,
     )
 }
 
