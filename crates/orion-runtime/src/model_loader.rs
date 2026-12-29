@@ -788,7 +788,10 @@ mod tests {
     use crate::generation::{
         generate_into, GenerationConfig, SamplerScratch, Sampling, StopReason,
     };
-    use orx_format::{sha256, DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC};
+    use crate::linear::MatrixWeights;
+    use orx_format::{
+        codec::encode_ternary5, sha256, DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC,
+    };
     use std::io::Cursor;
     use std::sync::atomic::AtomicBool;
 
@@ -798,7 +801,23 @@ mod tests {
     const KV_WIDTH: usize = 2;
     const LAYERS: usize = 1;
     const CONTEXT: usize = 4;
-    const WEIGHT_ELEMENTS: usize = 1_136;
+    const F32_WEIGHT_ELEMENTS: usize = 353;
+    const PACKED_WEIGHT_BYTES: usize = 210;
+    const LOGICAL_PARAMETER_COUNT: u64 = 1_397;
+    const TENSOR_COUNT: usize = 13;
+
+    struct TestTensor {
+        id: u32,
+        dtype: TensorDType,
+        quantization: u8,
+        rank: u8,
+        dimensions: [u32; 4],
+        element_count: u64,
+        scale_tensor_id: u32,
+        codec: u8,
+        unpacked_length: u64,
+        data: Vec<u8>,
+    }
 
     fn tokenizer_blocks() -> (Vec<u8>, Vec<u8>) {
         let mut tokenizer = vec![0_u8; 48];
@@ -843,71 +862,162 @@ mod tests {
                 .copy_from_slice(token);
             payload_cursor += token.len();
         }
-
         (tokenizer, vocabulary)
     }
 
-    fn tensor_descriptor(
-        bytes: &mut [u8],
-        record_index: usize,
-        tensor_id: u32,
-        block_index: u32,
+    fn make_f32_tensor(
+        id: u32,
         rank: u8,
         dimensions: [u32; 4],
-        element_count: u64,
-    ) {
-        let start = 80 + record_index * 48;
-        bytes[start..start + 4].copy_from_slice(&tensor_id.to_le_bytes());
-        bytes[start + 4..start + 8].copy_from_slice(&block_index.to_le_bytes());
-        bytes[start + 8] = TensorDType::F32 as u8;
-        bytes[start + 9] = 0;
-        bytes[start + 10] = rank;
-        bytes[start + 11] = 0;
-        for (index, dimension) in dimensions.iter().enumerate() {
-            let offset = start + 12 + index * 4;
-            bytes[offset..offset + 4].copy_from_slice(&dimension.to_le_bytes());
+        values: Vec<f32>,
+    ) -> TestTensor {
+        let element_count = values.len() as u64;
+        let data = values
+            .into_iter()
+            .flat_map(f32::to_le_bytes)
+            .collect::<Vec<u8>>();
+        TestTensor {
+            id,
+            dtype: TensorDType::F32,
+            quantization: 0,
+            rank,
+            dimensions,
+            element_count,
+            scale_tensor_id: NO_SCALE_TENSOR,
+            codec: CODEC_RAW,
+            unpacked_length: data.len() as u64,
+            data,
         }
-        bytes[start + 28..start + 36].copy_from_slice(&element_count.to_le_bytes());
-        bytes[start + 36..start + 40].copy_from_slice(&NO_SCALE_TENSOR.to_le_bytes());
     }
 
-    fn make_weights() -> Vec<Vec<u8>> {
-        let mut tensors = Vec::new();
-        let mut embedding = vec![0.0_f32; VOCABULARY * HIDDEN];
-        embedding[HIDDEN..2 * HIDDEN].fill(1.0);
-        embedding[256 * HIDDEN..257 * HIDDEN].fill(2.0);
-        tensors.push(embedding);
+    fn make_ternary_tensor(
+        id: u32,
+        dimensions: [u32; 4],
+        scale_tensor_id: u32,
+        values: &[i8],
+    ) -> TestTensor {
+        let mut data = vec![0_u8; (values.len() + 4) / 5];
+        encode_ternary5(values, &mut data).expect("encode TERNARY5 tensor");
+        TestTensor {
+            id,
+            dtype: TensorDType::Ternary,
+            quantization: 1,
+            rank: 2,
+            dimensions,
+            element_count: values.len() as u64,
+            scale_tensor_id,
+            codec: CODEC_TERNARY5,
+            unpacked_length: values.len() as u64,
+            data,
+        }
+    }
 
-        tensors.push(vec![1.0_f32; HIDDEN]);
+    fn make_tensors() -> Vec<TestTensor> {
+        let mut embedding = vec![0_i8; VOCABULARY * HIDDEN];
+        embedding[HIDDEN..2 * HIDDEN].fill(1);
+        embedding[256 * HIDDEN..257 * HIDDEN].fill(1);
 
-        let mut layer = vec![
-            vec![0.0_f32; HIDDEN],
-            vec![0.0_f32; HIDDEN * HIDDEN],
-            vec![0.0_f32; KV_WIDTH * HIDDEN],
-            vec![0.0_f32; KV_WIDTH * HIDDEN],
-            vec![0.0_f32; HIDDEN * HIDDEN],
-            vec![0.0_f32; HIDDEN],
-            vec![0.0_f32; INTERMEDIATE * HIDDEN],
-            vec![0.0_f32; INTERMEDIATE * HIDDEN],
-            vec![0.0_f32; HIDDEN * INTERMEDIATE],
+        let mut embedding_scales = vec![1.0_f32; VOCABULARY];
+        embedding_scales[256] = 2.0;
+
+        let mut tensors = vec![
+            make_ternary_tensor(
+                1,
+                [VOCABULARY as u32, HIDDEN as u32, 0, 0],
+                3,
+                &embedding,
+            ),
+            make_f32_tensor(2, 1, [HIDDEN as u32, 0, 0, 0], vec![1.0; HIDDEN]),
+            make_f32_tensor(3, 1, [VOCABULARY as u32, 0, 0, 0], embedding_scales),
+            make_f32_tensor(16, 1, [HIDDEN as u32, 0, 0, 0], vec![1.0; HIDDEN]),
         ];
-        tensors.append(&mut layer);
 
+        let mut query_zeros = vec![0_i8; HIDDEN * HIDDEN];
+        query_zeros.fill(0);
+        tensors.push(make_ternary_tensor(
+            17,
+            [HIDDEN as u32, HIDDEN as u32, 0, 0],
+            25,
+            &query_zeros,
+        ));
+        tensors.push(make_f32_tensor(
+            18,
+            2,
+            [KV_WIDTH as u32, HIDDEN as u32, 0, 0],
+            vec![0.0; KV_WIDTH * HIDDEN],
+        ));
+        tensors.push(make_f32_tensor(
+            19,
+            2,
+            [KV_WIDTH as u32, HIDDEN as u32, 0, 0],
+            vec![0.0; KV_WIDTH * HIDDEN],
+        ));
+        tensors.push(make_f32_tensor(
+            20,
+            2,
+            [HIDDEN as u32, HIDDEN as u32, 0, 0],
+            vec![0.0; HIDDEN * HIDDEN],
+        ));
+        tensors.push(make_f32_tensor(
+            21,
+            1,
+            [HIDDEN as u32, 0, 0, 0],
+            vec![1.0; HIDDEN],
+        ));
+        tensors.push(make_f32_tensor(
+            22,
+            2,
+            [INTERMEDIATE as u32, HIDDEN as u32, 0, 0],
+            vec![0.0; INTERMEDIATE * HIDDEN],
+        ));
+        tensors.push(make_f32_tensor(
+            23,
+            2,
+            [INTERMEDIATE as u32, HIDDEN as u32, 0, 0],
+            vec![0.0; INTERMEDIATE * HIDDEN],
+        ));
+        tensors.push(make_f32_tensor(
+            24,
+            2,
+            [HIDDEN as u32, INTERMEDIATE as u32, 0, 0],
+            vec![0.0; HIDDEN * INTERMEDIATE],
+        ));
+        tensors.push(make_f32_tensor(
+            25,
+            1,
+            [HIDDEN as u32, 0, 0, 0],
+            vec![1.0; HIDDEN],
+        ));
         tensors
-            .into_iter()
-            .map(|values| {
-                values
-                    .into_iter()
-                    .flat_map(f32::to_le_bytes)
-                    .collect::<Vec<u8>>()
-            })
-            .collect()
+    }
+
+    fn write_tensor_descriptor(
+        manifest: &mut [u8],
+        record_index: usize,
+        tensor: &TestTensor,
+        block_index: u32,
+    ) {
+        let start = 80 + record_index * 48;
+        manifest[start..start + 4].copy_from_slice(&tensor.id.to_le_bytes());
+        manifest[start + 4..start + 8].copy_from_slice(&block_index.to_le_bytes());
+        manifest[start + 8] = tensor.dtype as u8;
+        manifest[start + 9] = tensor.quantization;
+        manifest[start + 10] = tensor.rank;
+        manifest[start + 11] = 0;
+        for (dimension_index, dimension) in tensor.dimensions.iter().enumerate() {
+            let offset = start + 12 + dimension_index * 4;
+            manifest[offset..offset + 4].copy_from_slice(&dimension.to_le_bytes());
+        }
+        manifest[start + 28..start + 36].copy_from_slice(&tensor.element_count.to_le_bytes());
+        manifest[start + 36..start + 40].copy_from_slice(&tensor.scale_tensor_id.to_le_bytes());
     }
 
     fn make_orx_file() -> Vec<u8> {
         let (tokenizer, vocabulary) = tokenizer_blocks();
-        let tensor_data = make_weights();
-        let mut manifest = vec![0_u8; 80 + 11 * 48];
+        let tensors = make_tensors();
+        assert_eq!(tensors.len(), TENSOR_COUNT);
+
+        let mut manifest = vec![0_u8; 80 + TENSOR_COUNT * 48];
         manifest[0..4].copy_from_slice(b"ORMF");
         manifest[4..6].copy_from_slice(&1_u16.to_le_bytes());
         manifest[6..8].copy_from_slice(&1_u16.to_le_bytes());
@@ -918,76 +1028,14 @@ mod tests {
         manifest[36..40].copy_from_slice(&(HIDDEN as u32).to_le_bytes());
         manifest[40..44].copy_from_slice(&(LAYERS as u32).to_le_bytes());
         manifest[44..48].copy_from_slice(&(CONTEXT as u32).to_le_bytes());
-        manifest[48..52].copy_from_slice(&11_u32.to_le_bytes());
+        manifest[48..52].copy_from_slice(&(TENSOR_COUNT as u32).to_le_bytes());
         manifest[52..56].copy_from_slice(&2_u32.to_le_bytes());
         manifest[56..60].copy_from_slice(&3_u32.to_le_bytes());
-        manifest[60..68].copy_from_slice(&(WEIGHT_ELEMENTS as u64).to_le_bytes());
+        manifest[60..68].copy_from_slice(&LOGICAL_PARAMETER_COUNT.to_le_bytes());
         manifest[68..72].copy_from_slice(&1_u32.to_le_bytes());
 
-        tensor_descriptor(
-            &mut manifest,
-            0,
-            1,
-            4,
-            2,
-            [VOCABULARY as u32, HIDDEN as u32, 0, 0],
-            (VOCABULARY * HIDDEN) as u64,
-        );
-        tensor_descriptor(
-            &mut manifest,
-            1,
-            2,
-            5,
-            1,
-            [HIDDEN as u32, 0, 0, 0],
-            HIDDEN as u64,
-        );
-        let dims = [
-            ([HIDDEN as u32, 0, 0, 0], HIDDEN as u64),
-            (
-                [HIDDEN as u32, HIDDEN as u32, 0, 0],
-                (HIDDEN * HIDDEN) as u64,
-            ),
-            (
-                [KV_WIDTH as u32, HIDDEN as u32, 0, 0],
-                (KV_WIDTH * HIDDEN) as u64,
-            ),
-            (
-                [KV_WIDTH as u32, HIDDEN as u32, 0, 0],
-                (KV_WIDTH * HIDDEN) as u64,
-            ),
-            (
-                [HIDDEN as u32, HIDDEN as u32, 0, 0],
-                (HIDDEN * HIDDEN) as u64,
-            ),
-            ([HIDDEN as u32, 0, 0, 0], HIDDEN as u64),
-            (
-                [INTERMEDIATE as u32, HIDDEN as u32, 0, 0],
-                (INTERMEDIATE * HIDDEN) as u64,
-            ),
-            (
-                [INTERMEDIATE as u32, HIDDEN as u32, 0, 0],
-                (INTERMEDIATE * HIDDEN) as u64,
-            ),
-            (
-                [HIDDEN as u32, INTERMEDIATE as u32, 0, 0],
-                (HIDDEN * INTERMEDIATE) as u64,
-            ),
-        ];
-        for (layer_tensor, (dimensions, count)) in dims.into_iter().enumerate() {
-            tensor_descriptor(
-                &mut manifest,
-                layer_tensor + 2,
-                16 + layer_tensor as u32,
-                6 + layer_tensor as u32,
-                if layer_tensor == 0 || layer_tensor == 5 {
-                    1
-                } else {
-                    2
-                },
-                dimensions,
-                count,
-            );
+        for (index, tensor) in tensors.iter().enumerate() {
+            write_tensor_descriptor(&mut manifest, index, tensor, 4 + index as u32);
         }
 
         let mut config = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
@@ -1001,27 +1049,58 @@ mod tests {
         config[24..28].copy_from_slice(&10_000.0_f32.to_le_bytes());
         config[28..32].copy_from_slice(&1.0e-5_f32.to_le_bytes());
 
-        let mut blocks = vec![
-            (BLOCK_MANIFEST, manifest),
-            (BLOCK_MODEL_CONFIG, config),
-            (BLOCK_TOKENIZER, tokenizer),
-            (BLOCK_TOKEN_VOCAB, vocabulary),
+        let mut blocks: Vec<(u16, u8, u8, u64, Vec<u8>)> = vec![
+            (BLOCK_MANIFEST, CODEC_RAW, 0, manifest.len() as u64, manifest),
+            (
+                BLOCK_MODEL_CONFIG,
+                CODEC_RAW,
+                0,
+                config.len() as u64,
+                config,
+            ),
+            (
+                BLOCK_TOKENIZER,
+                CODEC_RAW,
+                0,
+                tokenizer.len() as u64,
+                tokenizer,
+            ),
+            (
+                BLOCK_TOKEN_VOCAB,
+                CODEC_RAW,
+                0,
+                vocabulary.len() as u64,
+                vocabulary,
+            ),
         ];
-        for tensor in tensor_data {
-            blocks.push((BLOCK_TENSOR_DATA, tensor));
+        for tensor in tensors {
+            blocks.push((
+                BLOCK_TENSOR_DATA,
+                tensor.codec,
+                tensor.quantization,
+                tensor.unpacked_length,
+                tensor.data,
+            ));
         }
 
         let directory_offset = HEADER_LEN;
         let directory_bytes = blocks.len() * DIRECTORY_ENTRY_LEN;
         let mut file = vec![0_u8; directory_offset + directory_bytes];
         let mut entry_data = Vec::new();
-
-        for (kind, block) in &blocks {
+        for (kind, codec, quantization, unpacked_length, block) in &blocks {
             let padding = (8 - file.len() % 8) % 8;
             file.resize(file.len() + padding, 0);
             let offset = file.len();
             file.extend_from_slice(block);
-            entry_data.push((*kind, offset, block.len(), sha256(block)));
+            entry_data.push((
+                *kind,
+                *codec,
+                *quantization,
+                offset,
+                block.len(),
+                *unpacked_length,
+                sha256(block),
+            ));
         }
 
         file[0..4].copy_from_slice(&MAGIC);
@@ -1035,14 +1114,16 @@ mod tests {
         let file_size = file.len() as u64;
         file[32..40].copy_from_slice(&file_size.to_le_bytes());
 
-        for (index, (kind, offset, length, checksum)) in entry_data.iter().enumerate() {
+        for (index, (kind, codec, quantization, offset, stored_len, unpacked_len, checksum)) in
+            entry_data.iter().enumerate()
+        {
             let start = directory_offset + index * DIRECTORY_ENTRY_LEN;
             file[start..start + 2].copy_from_slice(&kind.to_le_bytes());
-            file[start + 2] = CODEC_RAW;
-            file[start + 3] = 0;
+            file[start + 2] = *codec;
+            file[start + 3] = *quantization;
             file[start + 8..start + 16].copy_from_slice(&(*offset as u64).to_le_bytes());
-            file[start + 16..start + 24].copy_from_slice(&(*length as u64).to_le_bytes());
-            file[start + 24..start + 32].copy_from_slice(&(*length as u64).to_le_bytes());
+            file[start + 16..start + 24].copy_from_slice(&(*stored_len as u64).to_le_bytes());
+            file[start + 24..start + 32].copy_from_slice(&unpacked_len.to_le_bytes());
             file[start + 32..start + 36].copy_from_slice(&8_u32.to_le_bytes());
             file[start + 36..start + 38].copy_from_slice(&1_u16.to_le_bytes());
             file[start + 40..start + 72].copy_from_slice(checksum);
@@ -1050,11 +1131,23 @@ mod tests {
         file
     }
 
+    fn allocate_loader_buffers(
+        requirements: DecoderLoadRequirements,
+    ) -> (Vec<u8>, Vec<u8>, Vec<u8>, Vec<f32>, Vec<u8>) {
+        (
+            vec![0_u8; requirements.tokenizer_buffer_bytes],
+            vec![0_u8; requirements.vocabulary_buffer_bytes],
+            vec![0_u8; requirements.tensor_buffer_bytes],
+            vec![0.0_f32; requirements.weight_buffer_elements],
+            vec![0_u8; requirements.packed_weight_buffer_bytes],
+        )
+    }
+
     #[test]
-    fn inspects_loads_and_generates_eos_from_complete_orx_model() {
+    fn inspects_loads_packed_orx_and_generates_eos_without_f32_expansion() {
         let file = make_orx_file();
         let mut reader = OrxReader::open(Cursor::new(file)).expect("valid ORX");
-        let mut manifest_buffer = vec![0_u8; 80 + 11 * 48];
+        let mut manifest_buffer = vec![0_u8; 80 + TENSOR_COUNT * 48];
         let mut config_buffer = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
         let requirements = inspect_decoder_load_requirements(
             &mut reader,
@@ -1062,15 +1155,14 @@ mod tests {
             &mut config_buffer,
         )
         .expect("inspect model");
-        assert_eq!(requirements.weight_buffer_elements, WEIGHT_ELEMENTS);
+
+        assert_eq!(requirements.weight_buffer_elements, F32_WEIGHT_ELEMENTS);
+        assert_eq!(requirements.packed_weight_buffer_bytes, PACKED_WEIGHT_BYTES);
         assert_eq!(requirements.kv_buffer_elements_each, LAYERS * CONTEXT * 2);
         assert_eq!(requirements.scratch_f64_elements, CONTEXT);
 
-        let mut tokenizer_buffer = vec![0_u8; requirements.tokenizer_buffer_bytes];
-        let mut vocabulary_buffer = vec![0_u8; requirements.vocabulary_buffer_bytes];
-        let mut tensor_buffer = vec![0_u8; requirements.tensor_buffer_bytes];
-        let mut weight_storage = vec![0.0_f32; requirements.weight_buffer_elements];
-        let mut packed_weight_storage = vec![0_u8; requirements.packed_weight_buffer_bytes];
+        let (mut tokenizer_buffer, mut vocabulary_buffer, mut tensor_buffer, mut weight_storage, mut packed_storage) =
+            allocate_loader_buffers(requirements);
         let artifact = load_decoder_artifact(
             &mut reader,
             &mut manifest_buffer,
@@ -1079,18 +1171,23 @@ mod tests {
             &mut vocabulary_buffer,
             &mut tensor_buffer,
             &mut weight_storage,
-            &mut packed_weight_storage,
+            &mut packed_storage,
         )
         .expect("load ORX model");
 
         assert_eq!(artifact.config.vocabulary_size, VOCABULARY);
-        assert_eq!(
-            artifact.manifest.architecture_id,
-            ORION_DECODER_ARCHITECTURE_ID
-        );
+        assert_eq!(artifact.manifest.architecture_id, ORION_DECODER_ARCHITECTURE_ID);
         assert_eq!(artifact.bos_token_id, None);
         assert_eq!(artifact.eos_token_id, 256);
         assert_eq!(artifact.tokenizer.vocab_size(), VOCABULARY as u32);
+        assert!(matches!(
+            artifact.weights.token_embeddings,
+            MatrixWeights::Ternary5 { .. }
+        ));
+        assert!(matches!(
+            artifact.weights.layers[0].query_projection,
+            MatrixWeights::Ternary5 { .. }
+        ));
 
         let mut bpe_scratch = orion_tokenizer::BpeScratch::new(16).expect("BPE scratch");
         let mut encoded = [0_u32; 16];
@@ -1114,8 +1211,8 @@ mod tests {
         let mut residual = [0.0_f32; HIDDEN];
         let mut normalized = [0.0_f32; HIDDEN];
         let mut query = [0.0_f32; HIDDEN];
-        let mut key = [0.0_f32; 2];
-        let mut value = [0.0_f32; 2];
+        let mut key = [0.0_f32; KV_WIDTH];
+        let mut value = [0.0_f32; KV_WIDTH];
         let mut attention = [0.0_f32; HIDDEN];
         let mut scores = [0.0_f64; CONTEXT];
         let mut gate = [0.0_f32; INTERMEDIATE];
@@ -1156,7 +1253,7 @@ mod tests {
                 seed: 42,
             },
         )
-        .expect("generate from ORX model");
+        .expect("generate from TERNARY5 ORX model");
 
         assert_eq!(output[0], 256);
         assert_eq!(result.stop_reason, StopReason::Eos);
@@ -1164,17 +1261,17 @@ mod tests {
     }
 
     #[test]
-    fn loader_rejects_corrupted_tensor_checksum() {
+    fn loader_rejects_corrupted_packed_tensor_checksum() {
         let mut file = make_orx_file();
         let directory_offset = HEADER_LEN;
-        let tensor_index = 14;
-        let entry = directory_offset + tensor_index * DIRECTORY_ENTRY_LEN;
+        let embedding_entry_index = 4;
+        let entry = directory_offset + embedding_entry_index * DIRECTORY_ENTRY_LEN;
         let offset =
             u64::from_le_bytes(file[entry + 8..entry + 16].try_into().expect("offset")) as usize;
         file[offset] ^= 1;
 
         let mut reader = OrxReader::open(Cursor::new(file)).expect("ORX metadata is intact");
-        let mut manifest_buffer = vec![0_u8; 80 + 11 * 48];
+        let mut manifest_buffer = vec![0_u8; 80 + TENSOR_COUNT * 48];
         let mut config_buffer = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
         let requirements = inspect_decoder_load_requirements(
             &mut reader,
@@ -1182,11 +1279,8 @@ mod tests {
             &mut config_buffer,
         )
         .expect("metadata is valid");
-        let mut tokenizer_buffer = vec![0_u8; requirements.tokenizer_buffer_bytes];
-        let mut vocabulary_buffer = vec![0_u8; requirements.vocabulary_buffer_bytes];
-        let mut tensor_buffer = vec![0_u8; requirements.tensor_buffer_bytes];
-        let mut weight_storage = vec![0.0_f32; requirements.weight_buffer_elements];
-        let mut packed_weight_storage = vec![0_u8; requirements.packed_weight_buffer_bytes];
+        let (mut tokenizer_buffer, mut vocabulary_buffer, mut tensor_buffer, mut weight_storage, mut packed_storage) =
+            allocate_loader_buffers(requirements);
 
         assert_eq!(
             load_decoder_artifact(
@@ -1197,7 +1291,7 @@ mod tests {
                 &mut vocabulary_buffer,
                 &mut tensor_buffer,
                 &mut weight_storage,
-                &mut packed_weight_storage,
+                &mut packed_storage,
             )
             .err(),
             Some(ModelLoadError::Orx(ParseError::ChecksumMismatch))
