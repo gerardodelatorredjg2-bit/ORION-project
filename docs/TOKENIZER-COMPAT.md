@@ -69,6 +69,6 @@ Los valores son ilustrativos: `--vocab-size`, BOS/EOS/PAD deben copiarse de la c
 
 Hay pruebas de serialización/parsing OTK/OTV v2, BPE merges, NFC, byte-level mappings, AddedTokens, IDs reservados, whitespace y carga del ORX completo usando v2.
 
-La cobertura todavía no es una garantía de equivalencia exhaustiva contra la implementación Hugging Face de referencia. Queda pendiente ejecutar pruebas golden contra el tokenizer oficial con corpus de español/inglés/Unicode y publicar las divergencias antes de afirmar compatibilidad completa. Tampoco se importa todavía `tokenizer_config.json` ni su chat template.
+CI incluye una prueba golden contra la biblioteca Hugging Face Tokenizers 0.19.1 usando `Qwen/Qwen2.5-0.5B-Instruct` en la revisión `7ae557604adf67be50417f59c2c2f167def9a775`. La prueba importa el tokenizer real (vocabulario de 151.936 IDs), compara IDs y decode de ejemplos en español, inglés, chino/japonés/coreano, emojis, NFC, espacios y tokens AddedToken, e inspecciona BOS/EOS/PAD/IM_START/IM_END. Solo descarga `tokenizer.json`, no pesos del modelo. Esta prueba valida el perfil para esa revisión; no garantiza equivalencia con todos los tokenizers ni futuras revisiones. Tampoco se importa todavía `tokenizer_config.json` ni su chat template.
 
 No se escoge modelo, arquitectura ni checkpoint con este hito.
