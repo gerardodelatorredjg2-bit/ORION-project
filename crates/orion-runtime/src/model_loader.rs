@@ -354,10 +354,7 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
         if block_len > tensor_buffer.len() {
             return Err(ModelLoadError::BufferTooSmall);
         }
-        reader.read_block_into(
-            tensor.block_index as usize,
-            &mut tensor_buffer[..block_len],
-        )?;
+        reader.read_block_into(tensor.block_index as usize, &mut tensor_buffer[..block_len])?;
         match tensor.dtype {
             TensorDType::F32 => {
                 let elements = usize::try_from(tensor.element_count)
