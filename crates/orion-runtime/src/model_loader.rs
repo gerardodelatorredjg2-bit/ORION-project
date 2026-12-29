@@ -858,7 +858,7 @@ mod tests {
             vocabulary[record + 4..record + 8].copy_from_slice(&(token.len() as u32).to_le_bytes());
             vocabulary
                 [payload_offset + payload_cursor..payload_offset + payload_cursor + token.len()]
-                .copy_from_slice(&token);
+                .copy_from_slice(token);
             payload_cursor += token.len();
         }
 
@@ -1083,7 +1083,7 @@ mod tests {
         assert_eq!(requirements.weight_buffer_elements, WEIGHT_ELEMENTS);
         assert_eq!(
             requirements.kv_buffer_elements_each,
-            LAYERS * CONTEXT * 1 * 2
+            LAYERS * CONTEXT * 2
         );
         assert_eq!(requirements.scratch_f64_elements, CONTEXT);
 
