@@ -6,7 +6,16 @@ El nuevo benchmark `cargo bench -p orion-runtime --bench decoder_matrix_compare`
 
 Ambos modelos ejecutan el mismo prefill (24 tokens) con KV cache y scratch preasignados. Se informa tokens/s del prefill, bytes de matrices + normas/escalas y error medio/máximo de logits frente a F32. La cuantización y la validación del modelo se realizan antes de medir.
 
-**No confundir:** es un microbenchmark de runtime con pesos sintéticos, no un checkpoint entrenado, generación autoregresiva continua, evaluación de calidad ni RSS total. Las cifras representan el runner de GitHub Actions utilizado por ese commit; no se extrapolan a ARM, Android o un equipo con 2 GiB. El resultado numérico del CI se añadirá después de que el workflow del commit correspondiente termine.
+**Resultado medido en CI #175 (commit `3de183686e447bc4baa5444f5bf1f9bb8269e54a`):**
+
+| Runner virtualizado | F32 prefill | TERNARY5 prefill | Ratio TERNARY5/F32 |
+|---|---:|---:|---:|
+| Intel Xeon 6975P-C, 4 vCPU, KVM | 9.588 tokens/s | 1.799 tokens/s | 0,188× |
+| AMD EPYC 7763, 4 vCPU, KVM (run #174) | 6.021 tokens/s | 1.790 tokens/s | 0,297× |
+
+En el run #175, F32 ocupó 427.264 bytes y TERNARY5 + escalas + normas 28.732 bytes (14,87× menos). Error de logits frente a F32: media absoluta 0,082155 y máximo absoluto 0,349648. El resultado es una medición puntual de prefill, no una comparación entre CPUs ni una media estadística. Ambos runners mostraron la misma conclusión: el kernel TERNARY5 actual reduce mucho el payload, pero es más lento.
+
+**No confundir:** es un microbenchmark de runtime con pesos sintéticos, no un checkpoint entrenado, generación autoregresiva continua, evaluación de calidad ni RSS total. Las cifras representan runners virtualizados de GitHub Actions; no se extrapolan a ARM, Android o un equipo con 2 GiB.
 
 
 ## ORION 0.0.1.16 — integración de TERNARY5 en matrices decoder
