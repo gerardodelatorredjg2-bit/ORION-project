@@ -313,6 +313,19 @@ La tabla de decodificación TERNARY5 de 243 códigos ya existe (1.215 bytes); es
 
 Este hito permite escribir el contenedor, pero todavía no sabe convertir un checkpoint ni declarar la semántica de sus tensores. La escritura en streaming evita duplicar el payload completo en RAM; el llamador sigue siendo responsable de aportar los slices de entrada y los metadatos correctos.
 
+## 0.0.1.20 — Constructor de manifiestos ORMF
+
+- [x] Añadir `ManifestSpec` para definir metadatos globales e índices de bloques.
+- [x] Serializar ORMF v1.0 y v1.1 en little-endian.
+- [x] Calcular `parameter_count` desde los descriptores con overflow checked.
+- [x] Revalidar cada manifiesto serializado mediante el parser real del runtime.
+- [x] Probar round-trip v1.0/v1.1, MODEL_CONFIG, IDs, arquitectura y errores de almacenamiento.
+- [x] Documentar el flujo de construcción ORMF + escritura ORX.
+- [ ] Crear un constructor de alto nivel que produzca directorio, MANIFEST y archivo ORX en una sola operación y genere fixtures completas reproducibles.
+- [ ] Añadir importadores auditables de pesos/tokenizers y una representación explícita de transformaciones.
+
+El constructor asegura coherencia estructural entre los metadatos y el directorio aportado. No garantiza que un importador haya mapeado los tensores de origen correctamente; esa responsabilidad requiere validadores y pruebas específicas de cada formato y arquitectura.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
