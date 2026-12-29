@@ -8,8 +8,8 @@ use serde_json::{Map, Number, Value};
 use std::collections::{BTreeMap, HashMap};
 
 use orion_tokenizer::{
-    HfAddedTokenData, HfBpeData, HfBpeScratch, HfByteBpeTokenizer, HfTokenizerError,
-    SpecialTokenKind, HF_BYTELEVEL_PRETOKENIZER_REGEX,
+    HfAddedTokenData, HfBpeData, HfTokenizerError, SpecialTokenKind,
+    HF_BYTELEVEL_PRETOKENIZER_REGEX,
 };
 
 const MAX_TOKENIZER_JSON_BYTES: usize = 64 * 1024 * 1024;
@@ -515,6 +515,7 @@ fn gpt2_byte_decoder() -> Result<HashMap<char, u8>, HfTokenizerImportError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orion_tokenizer::{HfBpeScratch, HfByteBpeTokenizer};
 
     fn tiny_tokenizer_json() -> Vec<u8> {
         let decoder = gpt2_byte_decoder().expect("byte alphabet");
