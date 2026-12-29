@@ -354,7 +354,10 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
         if block_len > tensor_buffer.len() {
             return Err(ModelLoadError::BufferTooSmall);
         }
-        reader.read_block_into(tensor.block_index as usize, &mut buffers.tensor[..block_len])?;
+        reader.read_block_into(
+            tensor.block_index as usize,
+            &mut buffers.tensor[..block_len],
+        )?;
         match tensor.dtype {
             TensorDType::F32 => {
                 let elements = usize::try_from(tensor.element_count)
@@ -412,8 +415,7 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
         return Err(ModelLoadError::WeightBufferLengthMismatch);
     }
 
-    let weights =
-        build_loaded_weights(weight_storage, packed_weight_storage, &ranges, &manifest)?;
+    let weights = build_loaded_weights(weight_storage, packed_weight_storage, &ranges, &manifest)?;
     Ok(LoadedDecoderArtifact {
         config,
         manifest,
