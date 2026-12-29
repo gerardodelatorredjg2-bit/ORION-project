@@ -83,6 +83,35 @@ pub struct TensorDescriptor {
     pub scale_tensor_id: u32,
 }
 
+/// Datos de alto nivel necesarios para serializar un manifiesto ORMF v1.
+///
+/// Los descriptores deben estar ya asociados a bloques del directorio ORX.
+/// El serializador calcula `parameter_count`, codifica todos los campos en
+/// little-endian y valida el resultado con el mismo parser usado al cargar.
+#[derive(Debug, Clone, Copy)]
+pub struct ManifestSpec<'a> {
+    /// Minor del esquema: 0 (v1.0) o 1 (v1.1).
+    pub schema_minor: u16,
+    /// ID ASCII de arquitectura, de 1 a 16 bytes.
+    pub architecture_id: &'a str,
+    /// Tamaño del vocabulario en tokens.
+    pub vocabulary_size: u32,
+    /// Dimensión oculta.
+    pub hidden_size: u32,
+    /// Número de capas.
+    pub layer_count: u32,
+    /// Contexto máximo en tokens.
+    pub max_context: u32,
+    /// Índice del bloque TOKENIZER.
+    pub tokenizer_block_index: u32,
+    /// Índice del bloque TOKEN_VOCAB.
+    pub vocabulary_block_index: u32,
+    /// Índice MODEL_CONFIG para v1.1; debe ser None para v1.0.
+    pub model_config_block_index: Option<u32>,
+    /// Descriptores en orden ascendente por tensor_id.
+    pub tensors: &'a [TensorDescriptor],
+}
+
 /// Errores del esquema interno ORMF.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ManifestError {
@@ -138,6 +167,8 @@ pub enum ManifestError {
     InvalidScaleTensor,
     /// El directorio excede el límite de índices compatible con ORMF v1.
     DirectoryTooLarge,
+    /// No se pudo reservar memoria para el manifiesto serializado.
+    AllocationFailed,
 }
 
 impl fmt::Display for ManifestError {
@@ -147,6 +178,126 @@ impl fmt::Display for ManifestError {
 }
 
 impl std::error::Error for ManifestError {}
+
+/// Serializa un manifiesto ORMF v1 y valida que todos sus índices, tensores,
+/// longitudes y codecs concuerden con el directorio ORX proporcionado.
+///
+/// No calcula offsets ni hashes ORX: esos corresponden a `orx-format::writer`.
+/// Los índices del spec son posiciones de bloque dentro del directorio final.
+pub fn serialize_manifest(
+    spec: ManifestSpec<'_>,
+    directory: &[DirectoryEntry],
+) -> Result<Vec<u8>, ManifestError> {
+    if spec.schema_minor > 1 {
+        return Err(ManifestError::UnsupportedVersion);
+    }
+    if directory.len() > 65_536 {
+        return Err(ManifestError::DirectoryTooLarge);
+    }
+    if spec.vocabulary_size == 0
+        || spec.hidden_size == 0
+        || spec.layer_count == 0
+        || spec.max_context == 0
+        || spec.tensors.is_empty()
+    {
+        return Err(ManifestError::InvalidModelDimensions);
+    }
+    if spec.tensors.len() > MAX_TENSORS as usize {
+        return Err(ManifestError::TooManyTensors);
+    }
+    if spec.architecture_id.is_empty()
+        || spec.architecture_id.len() > 16
+        || !spec.architecture_id.bytes().all(|byte| {
+            byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_' || byte == b'-'
+        })
+    {
+        return Err(ManifestError::InvalidArchitectureId);
+    }
+    match (spec.schema_minor, spec.model_config_block_index) {
+        (0, None) | (1, Some(_)) => {}
+        _ => return Err(ManifestError::InvalidModelConfigBlock),
+    }
+
+    let descriptor_bytes = spec
+        .tensors
+        .len()
+        .checked_mul(TENSOR_DESCRIPTOR_LEN)
+        .ok_or(ManifestError::InvalidManifestLength)?;
+    let total_bytes = MANIFEST_HEADER_LEN
+        .checked_add(descriptor_bytes)
+        .ok_or(ManifestError::InvalidManifestLength)?;
+    let tensor_count =
+        u32::try_from(spec.tensors.len()).map_err(|_| ManifestError::TooManyTensors)?;
+    let parameter_count = spec.tensors.iter().try_fold(0_u64, |sum, tensor| {
+        sum.checked_add(tensor.element_count)
+            .ok_or(ManifestError::ParameterCountMismatch)
+    })?;
+
+    let mut output = Vec::new();
+    output
+        .try_reserve_exact(total_bytes)
+        .map_err(|_| ManifestError::AllocationFailed)?;
+    output.resize(total_bytes, 0);
+
+    output[0..4].copy_from_slice(&MANIFEST_MAGIC);
+    output[4..6].copy_from_slice(&1_u16.to_le_bytes());
+    output[6..8].copy_from_slice(&spec.schema_minor.to_le_bytes());
+    output[8..10].copy_from_slice(
+        &u16::try_from(MANIFEST_HEADER_LEN)
+            .map_err(|_| ManifestError::InvalidRecordSize)?
+            .to_le_bytes(),
+    );
+    output[10..12].copy_from_slice(
+        &u16::try_from(TENSOR_DESCRIPTOR_LEN)
+            .map_err(|_| ManifestError::InvalidRecordSize)?
+            .to_le_bytes(),
+    );
+    output[16..16 + spec.architecture_id.len()].copy_from_slice(spec.architecture_id.as_bytes());
+    output[32..36].copy_from_slice(&spec.vocabulary_size.to_le_bytes());
+    output[36..40].copy_from_slice(&spec.hidden_size.to_le_bytes());
+    output[40..44].copy_from_slice(&spec.layer_count.to_le_bytes());
+    output[44..48].copy_from_slice(&spec.max_context.to_le_bytes());
+    output[48..52].copy_from_slice(&tensor_count.to_le_bytes());
+    output[52..56].copy_from_slice(&spec.tokenizer_block_index.to_le_bytes());
+    output[56..60].copy_from_slice(&spec.vocabulary_block_index.to_le_bytes());
+    output[60..68].copy_from_slice(&parameter_count.to_le_bytes());
+    if let Some(config_index) = spec.model_config_block_index {
+        output[68..72].copy_from_slice(&config_index.to_le_bytes());
+    }
+
+    for (index, tensor) in spec.tensors.iter().enumerate() {
+        let start = MANIFEST_HEADER_LEN
+            .checked_add(
+                index
+                    .checked_mul(TENSOR_DESCRIPTOR_LEN)
+                    .ok_or(ManifestError::InvalidManifestLength)?,
+            )
+            .ok_or(ManifestError::InvalidManifestLength)?;
+        let end = start
+            .checked_add(TENSOR_DESCRIPTOR_LEN)
+            .ok_or(ManifestError::InvalidManifestLength)?;
+        let record = output
+            .get_mut(start..end)
+            .ok_or(ManifestError::InvalidManifestLength)?;
+        record[0..4].copy_from_slice(&tensor.tensor_id.to_le_bytes());
+        record[4..8].copy_from_slice(&tensor.block_index.to_le_bytes());
+        record[8] = tensor.dtype as u8;
+        record[9] = tensor.quantization;
+        record[10] = tensor.rank;
+        for (dimension_index, dimension) in tensor.dimensions.iter().enumerate() {
+            let dimension_start = 12 + dimension_index * 4;
+            record[dimension_start..dimension_start + 4]
+                .copy_from_slice(&dimension.to_le_bytes());
+        }
+        record[28..36].copy_from_slice(&tensor.element_count.to_le_bytes());
+        record[36..40].copy_from_slice(&tensor.scale_tensor_id.to_le_bytes());
+    }
+
+    // El parser es la autoridad del contrato: no se devuelve un manifiesto
+    // que el propio runtime no pueda volver a cargar.
+    ModelManifest::parse(&output, directory)?;
+    Ok(output)
+}
 
 /// Vista validada y sin copia del manifiesto ORMF v1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
