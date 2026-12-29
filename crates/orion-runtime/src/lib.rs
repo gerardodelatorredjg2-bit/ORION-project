@@ -14,8 +14,8 @@ pub mod kernels;
 pub mod kv_cache;
 pub mod linear;
 pub mod manifest;
-pub mod model_loader;
 pub mod memory;
+pub mod model_loader;
 pub mod ops;
 pub mod simd;
 
