@@ -470,6 +470,24 @@ Esta prueba valida el perfil para la revisión fijada, no todos los tokenizers. 
 
 Las nuevas primitivas no convierten todavía el checkpoint Qwen en un artefacto ORX ejecutable. El loader actual sigue siendo exclusivo de `ORION_DECODER_V1`.
 
+## 0.0.1.31 — Perfil versionado Qwen2 y dtype BF16 en ORMF
+
+- [x] Definir el ID de arquitectura `QWEN2_DECODER_V1`, independiente de `ORION_DECODER_V1`.
+- [x] Añadir QDC1 de 32 bytes con flags obligatorios para RoPE split-half, bias Q/K/V y embeddings atados.
+- [x] Validar dimensiones Qwen2 y exigir coincidencia con vocabulario, hidden_size y contexto ORMF.
+- [x] Definir un mapa explícito de 12 tensores por capa, con IDs Q/K/V bias diferenciados de las escalas TERNARY5 de V1.
+- [x] Validar BF16 RAW, F32 RAW, formas, tamaños, checksum kind, IDs reservados y conteo exacto del mapa.
+- [x] Añadir `TensorDType::Bf16` (código ORMF 5) y tamaño de elemento RAW de dos bytes.
+- [x] Probar QDC1 round-trip, mapa de 24 capas, bias, BF16 y rechazo de configuraciones/mapas alterados.
+- [x] Documentar la arquitectura y su tensor map en `specifications/QWEN2-DECODER-1.md`.
+- [ ] Inspeccionar el header Safetensors real de la revisión fijada y comprobar nombres, formas, alias y pesos atados.
+- [ ] Implementar matvec/embedding BF16 y ampliar el loader con buffers caller-owned específicos.
+- [ ] Implementar la conversión Safetensors Qwen a ORX por streaming.
+- [ ] Importar el chat template por separado del tokenizer.
+- [ ] Comparar logits de prefijos con Transformers Qwen2 antes de generar un artefacto ejecutable.
+
+El hito añade contrato y validación de almacenamiento, no kernels ni carga Qwen. El lector ORMF entiende BF16, pero la ruta de inferencia existente continúa ejecutando matrices F32/TERNARY5. El loader `ORION_DECODER_V1` y ODC1 conservan su semántica histórica.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
