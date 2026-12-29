@@ -1121,7 +1121,7 @@ mod tests {
         let count = tokenizer
             .encode_into("ab ab", &mut scratch, &mut ids)
             .expect("encode");
-        // The pretokenizer splits the word pieces and whitespace; the merge cannot cross them.
+        // Word pieces and whitespace are separate pretokenizer segments; merges do not cross segments.
         assert_eq!(&ids[..count], &[256, u32::from(b' '), 256]);
 
         let decomposed = "e\u{301}";
