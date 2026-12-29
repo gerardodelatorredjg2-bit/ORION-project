@@ -1011,4 +1011,47 @@ mod tests {
         );
     }
 
+
+    #[test]
+    fn streams_payload_larger_than_fixed_copy_buffer() {
+        let manifest = b"m";
+        let payload: Vec<u8> = (0_u32..70_123).map(|value| (value % 251) as u8).collect();
+        let mut source_bytes = Vec::with_capacity(payload.len() + 2);
+        source_bytes.push(0xEE);
+        source_bytes.extend_from_slice(&payload);
+        source_bytes.push(0xFF);
+        let mut source = Cursor::new(source_bytes);
+        let mut blocks = [
+            BlockSourceInput {
+                block_kind: BLOCK_MANIFEST,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 8,
+                unpacked_length: 1,
+                data: BlockData::Borrowed(manifest),
+            },
+            BlockSourceInput {
+                block_kind: BLOCK_TENSOR_DATA,
+                codec: CODEC_RAW,
+                quantization: 0,
+                alignment: 64,
+                unpacked_length: payload.len() as u64,
+                data: BlockData::Reader {
+                    source: &mut source,
+                    offset: 1,
+                    length: payload.len() as u64,
+                },
+            },
+        ];
+
+        let planned = plan_orx_source_directory(&mut blocks).expect("plan large source");
+        let mut output = Cursor::new(Vec::new());
+        write_orx_from_sources(&mut blocks, &mut output).expect("stream large source");
+
+        let parsed = Container::parse(output.get_ref()).expect("parse streamed output");
+        assert_eq!(parsed.entries, planned);
+        assert_eq!(parsed.block(1), Some(payload.as_slice()));
+        assert_eq!(parsed.entries[1].checksum, sha256(&payload));
+    }
+
 }
