@@ -750,7 +750,8 @@ impl<'a> HfByteBpeTokenizer<'a> {
             if matched.start() != previous_end {
                 return Err(HfTokenizerError::PretokenizerGap);
             }
-            let piece = &scratch.normalized[matched.start()..matched.end()];
+            let piece_bytes = &scratch.normalized[matched.start()..matched.end()];
+            let piece = std::str::from_utf8(piece_bytes).map_err(|_| HfTokenizerError::InvalidUtf8)?;
             let following = normalized[matched.end()..].chars().next();
             let trailing_split = if piece.chars().all(char::is_whitespace)
                 && !piece.ends_with('\n')
@@ -764,7 +765,7 @@ impl<'a> HfByteBpeTokenizer<'a> {
 
             if let Some(split_at) = trailing_split.filter(|offset| *offset > 0) {
                 let first = self.encode_bpe_bytes(
-                    &piece[..split_at],
+                    &piece_bytes[..split_at],
                     &mut scratch.nodes,
                     &mut scratch.heap,
                     output,
@@ -774,7 +775,7 @@ impl<'a> HfByteBpeTokenizer<'a> {
                     .checked_add(first)
                     .ok_or(HfTokenizerError::SizeOverflow)?;
                 let last = self.encode_bpe_bytes(
-                    &piece[split_at..],
+                    &piece_bytes[split_at..],
                     &mut scratch.nodes,
                     &mut scratch.heap,
                     output,
@@ -1230,10 +1231,10 @@ mod tests {
         let (mut otk, otv) = data.serialize().expect("serialize");
         let added_offset = TOKENIZER_HEADER_LEN;
         otk[added_offset..added_offset + 4].copy_from_slice(&257_u32.to_le_bytes());
-        assert_eq!(
+        assert!(matches!(
             HfByteBpeTokenizer::parse(&otk, &otv),
             Err(HfTokenizerError::InvalidAddedToken)
-        );
+        ));
 
         data.vocab[1] = Some(vec![0]);
         assert_eq!(data.serialize(), Err(HfTokenizerError::InvalidBaseByteMap));
