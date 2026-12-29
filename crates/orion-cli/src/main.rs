@@ -91,7 +91,7 @@ fn run() -> Result<(), String> {
         .get(vocab_index)
         .ok_or_else(|| "índice de vocabulario fuera del directorio".to_owned())?;
     if tokenizer_entry.stored_length > MAX_TOKENIZER_BYTES {
-        return Err("el bloque tokenizer supera el límite de 4 MiB".to_owned());
+        return Err("el bloque tokenizer supera el límite de 64 MiB".to_owned());
     }
     if vocab_entry.stored_length > MAX_VOCAB_BYTES {
         return Err("el bloque de vocabulario supera el límite de 64 MiB".to_owned());
