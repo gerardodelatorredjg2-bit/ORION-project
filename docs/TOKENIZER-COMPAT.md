@@ -45,7 +45,7 @@ El JSON de entrada está limitado a 64 MiB y se rechazan claves duplicadas a cua
 
 La normalización NFC y ByteLevel pretokenization se ejecutan offline-local durante encode. El runtime no necesita Tokenizers, Python, Hugging Face ni red. Decode restaura los bytes del flujo original; la aplicación puede validar UTF-8 si necesita un String.
 
-El regex original contiene una anticipación negativa que Rust regex no admite. El runtime usa una expresión compatible que conserva cada secuencia completa de whitespace como segmento BPE; no separa manualmente el último espacio. La prueba golden de Qwen comprueba IDs de secuencias iniciales, internas y finales de espacios contra Hugging Face Tokenizers.
+El regex original contiene una anticipación negativa que Rust regex no admite. El runtime usa una expresión compatible y reproduce su frontera al recorrer las piezas: si una secuencia de espacios precede a una pieza de letras o puntuación, conserva por separado los espacios anteriores y une el último a la pieza siguiente; no lo hace antes de números o saltos de línea. La prueba golden de Qwen contrasta IDs de secuencias iniciales, internas y finales de espacios con Hugging Face Tokenizers.
 
 ## CLI offline
 
