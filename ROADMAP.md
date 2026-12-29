@@ -279,12 +279,25 @@ El fixture de integración es sintético. Demuestra que ORX, TERNARY5, escalas, 
 - [x] Validar ambas representaciones una vez antes del tiempo medido, y medir prefill con sesiones/KV preasignadas.
 - [x] Informar tokens/s de prefill, bytes de pesos + normas/escalas, ratio de almacenamiento y error de logits.
 - [x] Integrar el benchmark en GitHub Actions junto con los otros smoke benchmarks.
+- [x] Registrar los resultados de dos runners: Intel Xeon 6975P-C (9.588 vs 1.799 tokens/s, ratio 0,188×) y AMD EPYC 7763 (6.021 vs 1.790 tokens/s, ratio 0,297×).
 - [ ] Añadir mediciones en CPU física y ARM real, además de repetir con varias formas y tamaños de contexto.
 - [ ] Medir RSS del proceso completo, allocator, buffers del tokenizer y KV cache junto con los pesos.
 - [ ] Usar los datos para decidir si merece la pena cambiar el layout del kernel o añadir SIMD; la tabla LUT de códigos ya existe en orx-format.
 - [ ] Publicar los resultados y criterios de aceptación para seleccionar F32 o TERNARY5 por perfil de dispositivo.
 
-El benchmark usa pesos deterministas sintéticos, un vocabulario de 512, hidden=64, dos capas, contexto máximo 32 y prompt de 24 tokens. Cuantiza cada fila de matriz con umbral de 0.55× la media absoluta y escala igual a la media absoluta de los pesos seleccionados. Mide solo prefill, no generación token a token, entrenamiento ni calidad. Los bytes reportados son payload de matrices, normas y escalas; no incluyen allocator ni el resto del proceso. El resultado es una comparación del runtime en el runner de CI, no un resultado de teléfono o hardware físico.
+El benchmark usa pesos deterministas sintéticos, un vocabulario de 512, hidden=64, dos capas, contexto máximo 32 y prompt de 24 tokens. Cuantiza cada fila de matriz con umbral de 0.55× la media absoluta y escala igual a la media absoluta de los pesos seleccionados. Mide solo prefill, no generación token a token, entrenamiento ni calidad. Los bytes reportados son payload de matrices, normas y escalas; no incluyen allocator ni el resto del proceso. En el runner Intel Xeon 6975P-C (4 vCPU, KVM), F32 ocupó 427.264 bytes y alcanzó 9.588 tokens/s; TERNARY5 ocupó 28.732 bytes y alcanzó 1.799 tokens/s. El error medio/máximo de logits fue 0,082155/0,349648. En un runner AMD EPYC 7763 (4 vCPU, KVM), el resultado fue 6.021 frente a 1.790 tokens/s. Las diferencias entre CPUs virtualizadas son esperables; en ambas el camino ternario fue más lento. Esto no es una medición de RSS ni de un modelo entrenado.
+
+## 0.0.1.18 — Optimización del kernel TERNARY5 basada en la medición
+
+- [ ] Perfilar y reducir branches por peso en `ternary5_matvec_f32_validated`.
+- [ ] Evitar comprobaciones de pertenencia a fila para cada elemento, procesando solo los segmentos parciales del primer/último grupo.
+- [ ] Comparar acumulación branchless frente a match {-1,0,+1} con el mismo benchmark de decoder completo.
+- [ ] Mantener una ruta escalar de referencia y resultados equivalentes en los tests de padding, códigos reservados y límites entre filas.
+- [ ] Confirmar mejora en al menos dos runners antes de mantener la nueva ruta.
+- [ ] Valorar SIMD por arquitectura solo si mejora throughput sin elevar el RSS ni romper equivalencia.
+- [ ] Mantener la versión actual como baseline si las optimizaciones no mejoran de forma reproducible.
+
+La tabla de decodificación TERNARY5 de 243 códigos ya existe (1.215 bytes); este hito no la duplica. La medición 0.0.1.17 muestra que el camino TERNARY5 escalar es 3,37×–5,32× más lento que F32 en los runners utilizados. El objetivo de esta revisión es recuperar rendimiento con el menor coste de código y memoria, no cambiar el formato ni sacrificar validación.
 
 ## 0.0.2 — Primera edición de modelo ejecutable
 
