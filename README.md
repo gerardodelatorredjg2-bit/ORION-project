@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.24 — empaquetador ORMF/ORX por streaming**. ORION ya puede generar el MANIFEST y empaquetar bloques tensoriales desde rangos `Read + Seek`, con buffer fijo de 64 KiB y checksums verificados en dos pasadas. Siguen pendientes el mapeo semántico de arquitecturas, la conversión de dtypes/layouts, tokenizers externos compatibles, pesos entrenados y mediciones de RSS/ARM físico.
+> Estado: **0.0.1.25 — mapeo explícito de tensores**. ORION ya valida asociaciones externas→ORMF/ORX y convierte BF16/F16 a F32 por streaming con buffers fijos. No contiene aún mapas de arquitectura concretos, conversiones de layout ni un checkpoint entrenado; la selección del modelo se mantiene abierta.
 
 ## Objetivo
 
@@ -37,7 +37,7 @@ Construir un asistente conversacional que:
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
-- **orion-import:** índice neutral de Safetensors con validación y copia acotada por tensor.
+- **orion-import:** índice neutral de Safetensors, mapeo explícito y normalización streaming de dtypes.
 
 ## Estructura actual
 
@@ -64,7 +64,7 @@ Construir un asistente conversacional que:
 │   ├── orion-tokenizer/
 │   │   ├── src/lib.rs      # byte-BPE, OTK/OTV y trainer
 │   │   └── benches/        # benchmark encode
-│   └── orion-import/       # índice Safetensors y copia acotada de tensores
+│   └── orion-import/       # índice Safetensors, mapas explícitos y conversión streaming
 ├── docs/
 ├── specifications/
 ├── .github/workflows/
@@ -100,7 +100,7 @@ cargo check --workspace --target aarch64-unknown-linux-gnu
 
 ## Alcance real de 0.0.1.23
 
-En 0.0.1.24, `orion-runtime::model_pack::write_model_orx_from_sources` conecta el constructor ORMF con el writer por fuentes. Puede insertar el MANIFEST automáticamente y escribir el tokenizer, la configuración y los tensores desde slices o rangos `Read + Seek`; no exige copiar cada tensor entero a un `Vec`. El directorio y sus SHA-256 se calculan antes de serializar ORMF, y se verifican otra vez durante la escritura. La prueba integrada empaqueta un tokenizer real del trainer interno y un tensor de fixture en un archivo externo, y luego vuelve a cargar el ORX/ORMF/tokenizer.
+En 0.0.1.25, `orion-import::mapping` añade `validate_tensor_mappings`: el llamador asigna explícitamente nombres fuente a IDs ORMF e índices ORX, y el validador comprueba duplicados, rank, dimensiones, conteo de elementos y compatibilidad de dtypes. `copy_mapped_tensor_to` conserva F32/F16/I8 o convierte BF16/F16 a F32 por chunks. No adivina nombres, no transpone ni fusiona matrices y no selecciona arquitectura.\n\nEn 0.0.1.24, `orion-runtime::model_pack::write_model_orx_from_sources` conecta el constructor ORMF con el writer por fuentes. Puede insertar el MANIFEST automáticamente y escribir el tokenizer, la configuración y los tensores desde slices o rangos `Read + Seek`; no exige copiar cada tensor entero a un `Vec`. El directorio y sus SHA-256 se calculan antes de serializar ORMF, y se verifican otra vez durante la escritura. La prueba integrada empaqueta un tokenizer real del trainer interno y un tensor de fixture en un archivo externo, y luego vuelve a cargar el ORX/ORMF/tokenizer.
 
 En 0.0.1.23, `orx-format` añade `BlockData::Reader`, `plan_orx_source_directory` y `write_orx_from_sources`. Los payloads pueden residir en archivos y se leen por rangos con un buffer fijo de 64 KiB; SHA-256 se calcula en streaming y se vuelve a verificar durante la escritura para detectar cambios del origen. En esa revisión el empaquetador de alto nivel aún usaba slices; la conexión con ORMF y rangos externos se añadió en 0.0.1.24.
 
@@ -122,7 +122,7 @@ La revisión 0.0.1.13 conecta las primitivas en decoder_layer_forward: RMSNorm, 
 
 En 0.0.1.16, MatrixWeights permite F32 o TERNARY5 packed por fila, cargado desde ORX sin expansión permanente a F32. En 0.0.1.17, el comparador mostró 14,87× menos bytes, pero el kernel original era 3,37×–5,32× más lento que F32 en runners virtualizados. En 0.0.1.18 se eliminó la comprobación de límites por cada peso y se separaron explícitamente los grupos de borde e interiores. En tres CI independientes (#182, #183 y #184, Intel Xeon 6975P-C, 4 vCPU), TERNARY5 alcanzó 12.771, 12.883 y 12.981 tokens/s frente a 9.592, 9.679 y 9.604 de F32 (ratios 1,331×, 1,331× y 1,352×), conservando 14,87× menos bytes y el mismo error de logits. La repetición confirma el resultado en esa clase de runner virtualizado; faltan ARM físico, RSS real y checkpoint entrenado.
 
-Consulta el [escritor ORX](docs/ORX-WRITER.md), [importador Safetensors](docs/SAFETENSORS-IMPORT.md), [empaquetador ORX](docs/MODEL-ORX-PACK.md), [constructor ORMF](docs/ORMF-BUILDER.md), [escritor incremental ORX](docs/ORX-WRITER.md), la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [pila decoder](docs/DECODER-MODEL.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), [forward de capa](docs/DECODER-LAYER.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [loader ORX](docs/ORX-MODEL-LOADER.md) y el [roadmap](ROADMAP.md).
+Consulta el [escritor ORX](docs/ORX-WRITER.md), [mapeo de tensores](docs/TENSOR-MAPPING.md), [importador Safetensors](docs/SAFETENSORS-IMPORT.md), [empaquetador ORX](docs/MODEL-ORX-PACK.md), [constructor ORMF](docs/ORMF-BUILDER.md), [escritor incremental ORX](docs/ORX-WRITER.md), la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [pila decoder](docs/DECODER-MODEL.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), [forward de capa](docs/DECODER-LAYER.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [loader ORX](docs/ORX-MODEL-LOADER.md) y el [roadmap](ROADMAP.md).
 
 ## Rendimiento
 

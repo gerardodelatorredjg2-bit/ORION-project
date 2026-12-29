@@ -10,6 +10,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod mapping;
+
+pub use mapping::{
+    validate_tensor_mappings, MappingCopyError, MappingError, TargetDType, TensorMapping,
+    TensorTransform, ValidatedTensorMapping,
+};
+
 use core::fmt;
 use serde::Deserialize;
 use std::collections::BTreeMap;

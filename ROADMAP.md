@@ -382,6 +382,20 @@ El writer físico ya soporta fuentes seekable, pero el empaquetador de modelos s
 
 Con esta revisión el empaquetador puede crear un ORX completo sin tener los bloques tensoriales completos en RAM. La procedencia y semántica de cada tensor sigue siendo responsabilidad de un importador específico: un nombre de tensor externo no se puede mapear automáticamente a ORMF sin una especificación de arquitectura explícita.
 
+## 0.0.1.25 — Mapeo explícito y conversión acotada de tensores
+
+- [x] Definir un esquema neutral para asociar nombres fuente con IDs semánticos ORMF e índices de bloque ORX.
+- [x] Rechazar nombres fuente inexistentes/duplicados, tensor IDs nulos/duplicados e índices de bloque repetidos/fuera de rango.
+- [x] Validar rank 1..4, dimensiones u32, producto y longitud de elementos.
+- [x] Exigir transformaciones declaradas y dtype destino compatible.
+- [x] Copiar F32/F16/I8 sin alterar bytes.
+- [x] Normalizar BF16→F32 y F16→F32 con buffers fijos de 32 KiB/64 KiB.
+- [x] Revalidar los mapas antes de copiar y probar subnormales, ceros con signo, infinitos y chunks.
+- [ ] Añadir reglas de mapeo y transformaciones de layout por arquitectura, solo después de aprobar su especificación.
+- [ ] Completar importación de tokenizers externos con equivalencia exacta de IDs.
+
+Esta revisión aporta un formato de mapeo explícito, no un mapa de una arquitectura concreta. El llamador continúa siendo responsable de asignar IDs y posiciones finales de bloque. No se infiere semántica por dimensiones ni nombres parecidos.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
