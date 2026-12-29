@@ -74,8 +74,6 @@ struct PackedModelStorage {
 }
 
 struct SessionBuffers {
-    keys: Vec<f32>,
-    values: Vec<f32>,
     hidden: Vec<f32>,
     final_normalized: Vec<f32>,
     residual: Vec<f32>,
@@ -91,10 +89,7 @@ struct SessionBuffers {
 
 impl SessionBuffers {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        let kv_elements = kv_cache_required_elements(LAYERS, CONTEXT, KV_HEADS, HEAD_DIM)?;
         Ok(Self {
-            keys: vec![0.0; kv_elements],
-            values: vec![0.0; kv_elements],
             hidden: vec![0.0; HIDDEN],
             final_normalized: vec![0.0; HIDDEN],
             residual: vec![0.0; HIDDEN],
@@ -171,7 +166,7 @@ fn quantize_rows(values: &[f32], rows: usize, columns: usize) -> PackedMatrix {
     let mut ternary = vec![0_i8; values.len()];
     let mut scales = vec![1.0_f32; rows];
 
-    for row in 0..rows {
+    for (row, row_scale) in scales.iter_mut().enumerate() {
         let start = row * columns;
         let slice = &values[start..start + columns];
         let mean_absolute = slice.iter().map(|value| value.abs()).sum::<f32>() / columns as f32;
@@ -187,7 +182,7 @@ fn quantize_rows(values: &[f32], rows: usize, columns: usize) -> PackedMatrix {
             }
         }
         if selected_count != 0 {
-            scales[row] = selected_sum / selected_count as f32;
+            *row_scale = selected_sum / selected_count as f32;
         }
     }
 
