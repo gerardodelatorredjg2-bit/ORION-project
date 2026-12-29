@@ -6,8 +6,8 @@ use core::fmt;
 use std::io::{Seek, Write};
 
 use orx_format::{
-    writer::{write_orx, BlockInput, WriteError},
-    DirectoryEntry, BLOCK_MANIFEST, CODEC_RAW,
+    writer::{plan_orx_directory, write_orx, BlockInput, WriteError},
+    BLOCK_MANIFEST, CODEC_RAW,
 };
 
 use crate::manifest::{
@@ -37,8 +37,6 @@ pub enum ModelPackError {
     InvalidManifestIndex,
     /// Los bloques de entrada ya incluyen MANIFEST.
     ManifestBlockAlreadyProvided,
-    /// El diseño de offsets/alineaciones no puede representarse.
-    InvalidBlockLayout,
     /// El cálculo de tamaños desbordó.
     SizeOverflow,
     /// No se pudo reservar memoria para metadatos o bloques.
@@ -121,45 +119,10 @@ pub fn write_model_orx<W: Write + Seek>(
     blocks.push(manifest_block);
     blocks.extend_from_slice(&spec.blocks[spec.manifest_block_index..]);
 
-    // ModelManifest::parse necesita metadatos del directorio; offsets y hashes
-    // finales se calculan después por write_orx. Aquí se construye una vista de
-    // directorio internamente coherente con el mismo orden, tamaños y alineación.
-    let mut directory = Vec::new();
-    directory
-        .try_reserve_exact(total_blocks)
-        .map_err(|_| ModelPackError::AllocationFailed)?;
-    let mut cursor = 64_u64;
-    for block in &blocks {
-        if block.data.is_empty()
-            || block.unpacked_length == 0
-            || block.alignment == 0
-            || !block.alignment.is_power_of_two()
-        {
-            return Err(ModelPackError::InvalidBlockLayout);
-        }
-        let mask = u64::from(block.alignment - 1);
-        cursor = cursor
-            .checked_add(mask)
-            .map(|value| value & !mask)
-            .ok_or(ModelPackError::SizeOverflow)?;
-        let stored_length =
-            u64::try_from(block.data.len()).map_err(|_| ModelPackError::SizeOverflow)?;
-        directory.push(DirectoryEntry {
-            block_kind: block.block_kind,
-            codec: block.codec,
-            quantization: block.quantization,
-            flags: 0,
-            offset: cursor,
-            stored_length,
-            unpacked_length: block.unpacked_length,
-            alignment: block.alignment,
-            checksum_kind: 0,
-            checksum: [0; 32],
-        });
-        cursor = cursor
-            .checked_add(stored_length)
-            .ok_or(ModelPackError::SizeOverflow)?;
-    }
+    // El planner comparte el preflight exacto del escritor físico y devuelve
+    // las mismas entradas que terminarán en el directorio del archivo.
+    let directory =
+        plan_orx_directory(&blocks).map_err(ModelPackError::Writer)?;
 
     let manifest_bytes = serialize_manifest(spec.manifest, &directory)
         .map_err(ModelPackError::Manifest)?;
