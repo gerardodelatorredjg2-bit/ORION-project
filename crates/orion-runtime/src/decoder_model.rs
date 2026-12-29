@@ -793,8 +793,10 @@ mod tests {
         let elements = kv_cache_required_elements(LAYERS, CONTEXT, 1, 2).expect("KV elements");
         let mut keys = vec![0.0_f32; elements];
         let mut values = vec![0.0_f32; elements];
-        let mut scratch_buffers = TinyScratch::default();
-        scratch_buffers.scores = vec![0.0_f64; 2];
+        let mut scratch_buffers = TinyScratch {
+            scores: vec![0.0_f64; 2],
+            ..TinyScratch::default()
+        };
         let scratch = scratch_buffers.as_scratch();
 
         assert_eq!(
