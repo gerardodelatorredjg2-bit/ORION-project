@@ -353,6 +353,20 @@ La prueba end-to-end demuestra el pipeline de empaquetado con un fixture sintét
 
 El importador actual es neutral y no selecciona un modelo. Inspecciona el encabezado de Safetensors en memoria acotada y copia cada tensor de manera individual. El empaquetador ORX aún recibe slices, por lo que la ruta de checkpoint completo realmente mayor que la RAM depende del siguiente escritor streaming.
 
+## 0.0.1.23 — Escritura ORX desde fuentes streaming
+
+- [x] Añadir SHA-256 incremental con estado fijo y sin asignaciones.
+- [x] Añadir descriptor de bloques que referencia slices prestados o rangos `Read + Seek`.
+- [x] Calcular directorio, offsets, alineación y checksums sin cargar rangos completos.
+- [x] Validar TERNARY5 por grupos y comprobar padding al final del tensor.
+- [x] Escribir rangos con un buffer fijo de 64 KiB.
+- [x] Recalcular SHA-256 durante la escritura y rechazar cambios del origen.
+- [x] Probar payloads que cruzan el límite de buffer, corrupción, padding y checksum.
+- [ ] Conectar el writer por fuentes con el constructor ORMF de alto nivel.
+- [ ] Exponer un flujo directo de tensor Safetensors a bloque ORX sin materializar cada tensor completo en RAM.
+
+El writer físico ya soporta fuentes seekable, pero el empaquetador de modelos sigue usando slices para formar ORMF. La revisión no afirma todavía una conversión completa de Safetensors a ORX; falta integrar los índices y rangos del importador con el constructor de modelos.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
