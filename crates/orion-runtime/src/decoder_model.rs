@@ -640,7 +640,7 @@ mod tests {
         let square = [0.0_f32; 16];
         let kv = [0.0_f32; 8];
         let ffn = [0.0_f32; 16];
-        let layers = tiny_weights(&embeddings, &norm, &attention_norm, &square, &kv, &ffn);
+        let layers = tiny_weights(&attention_norm, &square, &kv, &ffn);
         let model = make_model(&embeddings, &norm, &layers);
         let elements = kv_cache_required_elements(LAYERS, CONTEXT, 1, 2).expect("KV elements");
         let mut keys = vec![0.0_f32; elements];
@@ -683,7 +683,7 @@ mod tests {
         let square = [0.0_f32; 16];
         let kv = [0.0_f32; 8];
         let ffn = [0.0_f32; 16];
-        let mut layers = tiny_weights(&embeddings, &norm, &attention_norm, &square, &kv, &ffn);
+        let mut layers = tiny_weights(&attention_norm, &square, &kv, &ffn);
 
         let invalid_layer = DecoderLayerWeights {
             query_projection: &[0.0_f32; 4],
@@ -705,7 +705,7 @@ mod tests {
 
         let mut non_finite_norm = norm;
         non_finite_norm[2] = f32::NAN;
-        let layers = tiny_weights(&embeddings, &norm, &attention_norm, &square, &kv, &ffn);
+        let layers = tiny_weights(&attention_norm, &square, &kv, &ffn);
         assert_eq!(
             OrionDecoder::new(
                 tiny_config(),
@@ -728,7 +728,7 @@ mod tests {
         let square = [0.0_f32; 16];
         let kv = [0.0_f32; 8];
         let ffn = [0.0_f32; 16];
-        let layers = tiny_weights(&embeddings, &norm, &attention_norm, &square, &kv, &ffn);
+        let layers = tiny_weights(&attention_norm, &square, &kv, &ffn);
         let model = make_model(&embeddings, &norm, &layers);
         let elements = kv_cache_required_elements(LAYERS, CONTEXT, 1, 2).expect("KV elements");
         let mut keys = vec![0.0_f32; elements];
@@ -757,7 +757,7 @@ mod tests {
         let square = [0.0_f32; 16];
         let kv = [0.0_f32; 8];
         let ffn = [0.0_f32; 16];
-        let layers = tiny_weights(&embeddings, &norm, &attention_norm, &square, &kv, &ffn);
+        let layers = tiny_weights(&attention_norm, &square, &kv, &ffn);
         let model = make_model(&embeddings, &norm, &layers);
         let elements = kv_cache_required_elements(LAYERS, CONTEXT, 1, 2).expect("KV elements");
         let mut keys = vec![0.0_f32; elements];
