@@ -113,6 +113,8 @@ pub enum MappingError {
     BlockIndexOutOfRange,
     /// La forma no se puede representar con los rangos de ORMF v1.
     UnsupportedRank,
+    /// Una dimensión es cero, incompatible con un descriptor ORMF v1.
+    InvalidDimension,
     /// Una dimensión no cabe en u32.
     DimensionOutOfRange,
     /// El producto de dimensiones no coincide con el origen.
@@ -251,6 +253,9 @@ pub fn validate_tensor_mappings<'i, 'm>(
         let mut dimensions = [0_u32; 4];
         let mut product = 1_u64;
         for (position, dimension) in source.shape.iter().copied().enumerate() {
+            if dimension == 0 {
+                return Err(MappingError::InvalidDimension);
+            }
             dimensions[position] =
                 u32::try_from(dimension).map_err(|_| MappingError::DimensionOutOfRange)?;
             product = product
@@ -599,6 +604,39 @@ mod tests {
             validate_tensor_mappings(&bf16, &[mapping]),
             Err(MappingError::TargetTypeMismatch)
         );
+
+        let empty_dimension = index_for("F32", &[0], &[]);
+        assert_eq!(
+            validate_tensor_mappings(&empty_dimension, &[mapping]),
+            Err(MappingError::InvalidDimension)
+        );
+    }
+
+    #[test]
+    fn refuses_a_modified_validated_mapping_before_writing() {
+        let index = index_for("F32", &[1], &[0, 0, 0, 0]);
+        let mut mapping = validate_tensor_mappings(
+            &index,
+            &[TensorMapping {
+                source_name: "tensor",
+                target_tensor_id: 1,
+                target_block_index: 1,
+                target_dtype: TargetDType::F32,
+                transform: TensorTransform::Copy,
+            }],
+        )
+        .expect("valid map")
+        .remove(0);
+        mapping.dimensions[0] = 99;
+
+        let archive = make_test_archive("F32", &[1], &[0, 0, 0, 0]);
+        let mut source = Cursor::new(archive);
+        let mut destination = Vec::new();
+        assert!(matches!(
+            index.copy_mapped_tensor_to(&mut source, &mapping, &mut destination),
+            Err(MappingCopyError::InvalidMapping)
+        ));
+        assert!(destination.is_empty());
     }
 
     #[test]
