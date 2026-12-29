@@ -206,6 +206,16 @@ pub fn inspect_decoder_load_requirements<R: Read + Seek>(
     let config_index = manifest
         .model_config_block_index
         .ok_or(ModelLoadError::UnsupportedManifestRevision)?;
+    if find_unique_block(reader.entries(), BLOCK_MODEL_CONFIG)? != config_index as usize {
+        return Err(ModelLoadError::InvalidBlock);
+    }
+    if find_unique_block(reader.entries(), BLOCK_TOKENIZER)?
+        != manifest.tokenizer_block_index as usize
+        || find_unique_block(reader.entries(), BLOCK_TOKEN_VOCAB)?
+            != manifest.vocabulary_block_index as usize
+    {
+        return Err(ModelLoadError::InvalidBlock);
+    }
     let config_len =
         read_raw_checked_block(reader, config_index as usize, BLOCK_MODEL_CONFIG, config_buffer)?;
 
@@ -1014,16 +1024,6 @@ mod tests {
             file[start + 40..start + 72].copy_from_slice(checksum);
         }
         file
-    }
-
-    fn load_fixture(
-        file: Vec<u8>,
-    ) -> Result<
-        LoadedDecoderArtifact<'static, 'static, 'static>,
-        ModelLoadError,
-    > {
-        let _ = file;
-        unreachable!("lifetime-owning fixture helper is intentionally unused")
     }
 
     #[test]
