@@ -2,7 +2,7 @@
 
 Estado: **arquitectura candidata de referencia**, no arquitectura final seleccionada ni modelo entrenado.\n\nLa revisión V1 fija RoPE intercalado y proyecciones Q/K/V sin bias. Las primitivas `SplitHalf` y bias opcional introducidas en 0.0.1.30 amplían el runtime para futuras arquitecturas, pero no cambian el significado ni la configuración de los artefactos `ORION_DECODER_V1`.
 
-Identificador ORMF: `ORION_DECODER_V1` (16 bytes ASCII, sin terminador NUL).
+Identificador ORMF: `ORION_DECODER_V1` (16 bytes ASCII, sin terminador NUL).\n\nEl perfil separado `QWEN2_DECODER_V1` y su bloque QDC1 se especifican en [QWEN2-DECODER-1](QWEN2-DECODER-1.md). No deben interpretarse como una revisión de ODC1 ni cambiar los pesos/configuraciones de ORION_DECODER_V1.
 
 ## Propósito
 
