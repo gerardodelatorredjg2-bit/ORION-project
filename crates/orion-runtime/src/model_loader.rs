@@ -19,7 +19,9 @@ use crate::decoder_layer::DecoderLayerWeights;
 use crate::decoder_model::{DecoderModelConfig, DecoderModelWeights};
 use crate::kv_cache::{kv_cache_required_bytes, kv_cache_required_elements, KvCacheError};
 use crate::linear::MatrixWeights;
-use crate::manifest::{ManifestError, ModelManifest, TensorDescriptor, TensorDType, NO_SCALE_TENSOR};
+use crate::manifest::{
+    ManifestError, ModelManifest, TensorDType, TensorDescriptor, NO_SCALE_TENSOR,
+};
 
 pub const ORION_DECODER_ARCHITECTURE_ID: &str = "ORION_DECODER_V1";
 pub const DECODER_CONFIG_MAGIC: [u8; 4] = *b"ODC\\0";
@@ -160,8 +162,10 @@ pub fn inspect_decoder_load_requirements<R: Read + Seek>(
         .model_config_block_index
         .ok_or(ModelLoadError::UnsupportedManifestRevision)?;
     if find_unique_block(reader.entries(), BLOCK_MODEL_CONFIG)? != config_index as usize
-        || find_unique_block(reader.entries(), BLOCK_TOKENIZER)? != manifest.tokenizer_block_index as usize
-        || find_unique_block(reader.entries(), BLOCK_TOKEN_VOCAB)? != manifest.vocabulary_block_index as usize
+        || find_unique_block(reader.entries(), BLOCK_TOKENIZER)?
+            != manifest.tokenizer_block_index as usize
+        || find_unique_block(reader.entries(), BLOCK_TOKEN_VOCAB)?
+            != manifest.vocabulary_block_index as usize
     {
         return Err(ModelLoadError::InvalidBlock);
     }
@@ -189,13 +193,16 @@ pub fn inspect_decoder_load_requirements<R: Read + Seek>(
     let mut weight_buffer_elements = 0_usize;
     let mut packed_weight_buffer_bytes = 0_usize;
     for index in 0..manifest.tensor_count as usize {
-        let tensor = manifest.tensor(index).ok_or(ModelLoadError::MissingTensor)?;
+        let tensor = manifest
+            .tensor(index)
+            .ok_or(ModelLoadError::MissingTensor)?;
         let entry = reader
             .entries()
             .get(tensor.block_index as usize)
             .ok_or(ModelLoadError::InvalidBlock)?;
         validate_tensor_block(tensor, entry)?;
-        let stored = usize::try_from(entry.stored_length).map_err(|_| ModelLoadError::SizeOverflow)?;
+        let stored =
+            usize::try_from(entry.stored_length).map_err(|_| ModelLoadError::SizeOverflow)?;
         tensor_buffer_bytes = tensor_buffer_bytes.max(stored);
         match tensor.dtype {
             TensorDType::F32 => {
@@ -333,15 +340,17 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
     let mut float_cursor = 0_usize;
     let mut packed_cursor = 0_usize;
     for index in 0..manifest.tensor_count as usize {
-        let tensor = manifest.tensor(index).ok_or(ModelLoadError::MissingTensor)?;
+        let tensor = manifest
+            .tensor(index)
+            .ok_or(ModelLoadError::MissingTensor)?;
         let entry = reader
             .entries()
             .get(tensor.block_index as usize)
             .copied()
             .ok_or(ModelLoadError::InvalidBlock)?;
         validate_tensor_block(tensor, &entry)?;
-        let block_len = usize::try_from(entry.stored_length)
-            .map_err(|_| ModelLoadError::SizeOverflow)?;
+        let block_len =
+            usize::try_from(entry.stored_length).map_err(|_| ModelLoadError::SizeOverflow)?;
         if block_len > tensor_buffer.len() {
             return Err(ModelLoadError::BufferTooSmall);
         }
@@ -356,10 +365,17 @@ pub fn load_decoder_artifact<'weights, 'manifest, 'tokenizer, R: Read + Seek>(
                 let target = weight_storage
                     .get_mut(float_cursor..end)
                     .ok_or(ModelLoadError::WeightBufferLengthMismatch)?;
-                if block_len != elements.checked_mul(4).ok_or(ModelLoadError::SizeOverflow)? {
+                if block_len
+                    != elements
+                        .checked_mul(4)
+                        .ok_or(ModelLoadError::SizeOverflow)?
+                {
                     return Err(ModelLoadError::UnsupportedTensorEncoding);
                 }
-                for (value, bytes) in target.iter_mut().zip(tensor_buffer[..block_len].chunks_exact(4)) {
+                for (value, bytes) in target
+                    .iter_mut()
+                    .zip(tensor_buffer[..block_len].chunks_exact(4))
+                {
                     *value = f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
                     if !value.is_finite() {
                         return Err(ModelLoadError::NonFiniteWeight);
@@ -422,25 +438,47 @@ fn build_loaded_weights<'a>(
     config: DecoderModelConfig,
 ) -> Result<LoadedDecoderWeights<'a>, ModelLoadError> {
     let hidden = config.layer.hidden_size;
-    let token_embeddings = matrix_from_storage(1, 3, ranges, float_storage, packed_storage, manifest)?;
+    let token_embeddings =
+        matrix_from_storage(1, 3, ranges, float_storage, packed_storage, manifest)?;
     let final_norm = f32_from_storage(2, ranges, float_storage)?;
-    let layer_count = usize::try_from(manifest.layer_count).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let layer_count =
+        usize::try_from(manifest.layer_count).map_err(|_| ModelLoadError::SizeOverflow)?;
     let mut layers = Vec::new();
-    layers.try_reserve_exact(layer_count).map_err(|_| ModelLoadError::AllocationFailed)?;
+    layers
+        .try_reserve_exact(layer_count)
+        .map_err(|_| ModelLoadError::AllocationFailed)?;
     for layer_index in 0..layer_count {
         let base = 16_u32
-            .checked_add(u32::try_from(layer_index).map_err(|_| ModelLoadError::SizeOverflow)?
-                .checked_mul(16).ok_or(ModelLoadError::SizeOverflow)?)
+            .checked_add(
+                u32::try_from(layer_index)
+                    .map_err(|_| ModelLoadError::SizeOverflow)?
+                    .checked_mul(16)
+                    .ok_or(ModelLoadError::SizeOverflow)?,
+            )
             .ok_or(ModelLoadError::SizeOverflow)?;
         let attention_norm = f32_from_storage(base, ranges, float_storage)?;
         let ffn_norm = f32_from_storage(base + 5, ranges, float_storage)?;
-        let query_projection = matrix_from_storage(base + 1, base + 9, ranges, float_storage, packed_storage, manifest)?;
-        let key_projection = matrix_from_storage(base + 2, base + 10, ranges, float_storage, packed_storage, manifest)?;
-        let value_projection = matrix_from_storage(base + 3, base + 11, ranges, float_storage, packed_storage, manifest)?;
-        let attention_output = matrix_from_storage(base + 4, base + 12, ranges, float_storage, packed_storage, manifest)?;
-        let gate_projection = matrix_from_storage(base + 6, base + 13, ranges, float_storage, packed_storage, manifest)?;
-        let up_projection = matrix_from_storage(base + 7, base + 14, ranges, float_storage, packed_storage, manifest)?;
-        let down_projection = matrix_from_storage(base + 8, base + 15, ranges, float_storage, packed_storage, manifest)?;
+        let query_projection = matrix_from_storage(
+            base + 1, base + 9, ranges, float_storage, packed_storage, manifest,
+        )?;
+        let key_projection = matrix_from_storage(
+            base + 2, base + 10, ranges, float_storage, packed_storage, manifest,
+        )?;
+        let value_projection = matrix_from_storage(
+            base + 3, base + 11, ranges, float_storage, packed_storage, manifest,
+        )?;
+        let attention_output = matrix_from_storage(
+            base + 4, base + 12, ranges, float_storage, packed_storage, manifest,
+        )?;
+        let gate_projection = matrix_from_storage(
+            base + 6, base + 13, ranges, float_storage, packed_storage, manifest,
+        )?;
+        let up_projection = matrix_from_storage(
+            base + 7, base + 14, ranges, float_storage, packed_storage, manifest,
+        )?;
+        let down_projection = matrix_from_storage(
+            base + 8, base + 15, ranges, float_storage, packed_storage, manifest,
+        )?;
         layers.push(DecoderLayerWeights {
             attention_norm,
             query_projection,
@@ -468,24 +506,38 @@ fn matrix_from_storage<'a>(
     packed_storage: &'a [u8],
     manifest: &ModelManifest<'_>,
 ) -> Result<MatrixWeights<'a>, ModelLoadError> {
-    let tensor = manifest.find_tensor(tensor_id).ok_or(ModelLoadError::MissingTensor)?;
-    let range = ranges.iter().find(|range| range.tensor_id == tensor_id)
+    let tensor = manifest
+        .find_tensor(tensor_id)
+        .ok_or(ModelLoadError::MissingTensor)?;
+    let range = ranges
+        .iter()
+        .find(|range| range.tensor_id == tensor_id)
         .ok_or(ModelLoadError::MissingTensor)?;
     match (tensor.dtype, range.kind) {
         (TensorDType::F32, StorageKind::F32) => {
             if tensor.scale_tensor_id != NO_SCALE_TENSOR {
                 return Err(ModelLoadError::UnsupportedTensorEncoding);
             }
-            let end = range.offset.checked_add(range.length).ok_or(ModelLoadError::SizeOverflow)?;
-            Ok(MatrixWeights::F32(float_storage.get(range.offset..end)
-                .ok_or(ModelLoadError::WeightBufferLengthMismatch)?))
+            let end = range
+                .offset
+                .checked_add(range.length)
+                .ok_or(ModelLoadError::SizeOverflow)?;
+            Ok(MatrixWeights::F32(
+                float_storage
+                    .get(range.offset..end)
+                    .ok_or(ModelLoadError::WeightBufferLengthMismatch)?,
+            ))
         }
         (TensorDType::Ternary, StorageKind::Ternary5) => {
             if tensor.scale_tensor_id != expected_scale_id {
                 return Err(ModelLoadError::UnsupportedTensorEncoding);
             }
-            let packed_end = range.offset.checked_add(range.length).ok_or(ModelLoadError::SizeOverflow)?;
-            let packed = packed_storage.get(range.offset..packed_end)
+            let packed_end = range
+                .offset
+                .checked_add(range.length)
+                .ok_or(ModelLoadError::SizeOverflow)?;
+            let packed = packed_storage
+                .get(range.offset..packed_end)
                 .ok_or(ModelLoadError::PackedWeightBufferLengthMismatch)?;
             let row_scales = f32_from_storage(expected_scale_id, ranges, float_storage)?;
             Ok(MatrixWeights::Ternary5 { packed, row_scales })
@@ -505,7 +557,9 @@ fn f32_from_storage<'a>(
         return Err(ModelLoadError::UnsupportedTensorEncoding);
     }
     let end = range.offset.checked_add(range.length).ok_or(ModelLoadError::SizeOverflow)?;
-    float_storage.get(range.offset..end).ok_or(ModelLoadError::WeightBufferLengthMismatch)
+    float_storage
+        .get(range.offset..end)
+        .ok_or(ModelLoadError::WeightBufferLengthMismatch)
 }
 
 fn validate_decoder_tensor_map(
@@ -516,11 +570,20 @@ fn validate_decoder_tensor_map(
     if manifest.architecture_id != ORION_DECODER_ARCHITECTURE_ID {
         return Err(ModelLoadError::UnsupportedArchitecture);
     }
-    let hidden = u32::try_from(config.layer.hidden_size).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let kv_width = u32::try_from(config.layer.kv_heads.checked_mul(config.layer.head_dim)
-        .ok_or(ModelLoadError::SizeOverflow)?).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let intermediate = u32::try_from(config.layer.intermediate_size).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let vocabulary = u32::try_from(config.vocabulary_size).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let hidden =
+        u32::try_from(config.layer.hidden_size).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let kv_width = u32::try_from(
+        config
+            .layer
+            .kv_heads
+            .checked_mul(config.layer.head_dim)
+            .ok_or(ModelLoadError::SizeOverflow)?,
+    )
+    .map_err(|_| ModelLoadError::SizeOverflow)?;
+    let intermediate =
+        u32::try_from(config.layer.intermediate_size).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let vocabulary =
+        u32::try_from(config.vocabulary_size).map_err(|_| ModelLoadError::SizeOverflow)?;
 
     let mut expected_count = 2_u32
         .checked_add(manifest.layer_count.checked_mul(9).ok_or(ModelLoadError::SizeOverflow)?)
@@ -555,7 +618,9 @@ fn validate_decoder_tensor_map(
     }
     let mut expected_parameter_count = 0_u64;
     for index in 0..manifest.tensor_count as usize {
-        let tensor = manifest.tensor(index).ok_or(ModelLoadError::MissingTensor)?;
+        let tensor = manifest
+            .tensor(index)
+            .ok_or(ModelLoadError::MissingTensor)?;
         if !is_expected_tensor_id(tensor.tensor_id, manifest)? {
             return Err(ModelLoadError::MissingTensor);
         }
@@ -614,9 +679,13 @@ fn validate_norm_tensor(
     {
         return Err(ModelLoadError::TensorShapeMismatch);
     }
-    let entry = directory.get(tensor.block_index as usize).ok_or(ModelLoadError::InvalidBlock)?;
+    let entry = directory
+        .get(tensor.block_index as usize)
+        .ok_or(ModelLoadError::InvalidBlock)?;
     validate_tensor_block(tensor, entry)?;
-    *parameter_sum = parameter_sum.checked_add(tensor.element_count).ok_or(ModelLoadError::SizeOverflow)?;
+    *parameter_sum = parameter_sum
+        .checked_add(tensor.element_count)
+        .ok_or(ModelLoadError::SizeOverflow)?;
     Ok(())
 }
 
@@ -653,26 +722,40 @@ fn validate_matrix_tensor(
         }
         _ => return Err(ModelLoadError::UnsupportedTensorEncoding),
     }
-    let entry = directory.get(tensor.block_index as usize).ok_or(ModelLoadError::InvalidBlock)?;
+    let entry = directory
+        .get(tensor.block_index as usize)
+        .ok_or(ModelLoadError::InvalidBlock)?;
     validate_tensor_block(tensor, entry)?;
-    *parameter_sum = parameter_sum.checked_add(tensor.element_count).ok_or(ModelLoadError::SizeOverflow)?;
+    *parameter_sum = parameter_sum
+        .checked_add(tensor.element_count)
+        .ok_or(ModelLoadError::SizeOverflow)?;
     *max_block = (*max_block).max(entry.stored_length);
     Ok(())
 }
 
-fn validate_tensor_block(tensor: TensorDescriptor, entry: &DirectoryEntry) -> Result<(), ModelLoadError> {
+fn validate_tensor_block(
+    tensor: TensorDescriptor,
+    entry: &DirectoryEntry,
+) -> Result<(), ModelLoadError> {
     if entry.block_kind != BLOCK_TENSOR_DATA || entry.flags != 0 || entry.checksum_kind != 1 {
         return Err(ModelLoadError::InvalidBlock);
     }
     match tensor.dtype {
         TensorDType::F32 if tensor.quantization == 0 && entry.codec == CODEC_RAW => {
-            let bytes = tensor.element_count.checked_mul(4).ok_or(ModelLoadError::SizeOverflow)?;
+            let bytes = tensor
+                .element_count
+                .checked_mul(4)
+                .ok_or(ModelLoadError::SizeOverflow)?;
             if entry.stored_length != bytes || entry.unpacked_length != bytes {
                 return Err(ModelLoadError::UnsupportedTensorEncoding);
             }
         }
         TensorDType::Ternary if tensor.quantization == 1 && entry.codec == CODEC_TERNARY5 => {
-            let packed_len = tensor.element_count.checked_add(4).ok_or(ModelLoadError::SizeOverflow)? / 5;
+            let packed_len = tensor
+                .element_count
+                .checked_add(4)
+                .ok_or(ModelLoadError::SizeOverflow)?
+                / 5;
             if entry.stored_length != packed_len || entry.unpacked_length != tensor.element_count {
                 return Err(ModelLoadError::UnsupportedTensorEncoding);
             }
@@ -695,19 +778,31 @@ fn parse_decoder_config(
     {
         return Err(ModelLoadError::InvalidModelConfig);
     }
-    let query_heads = usize::try_from(read_u32(bytes, 12)).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let kv_heads = usize::try_from(read_u32(bytes, 16)).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let intermediate_size = usize::try_from(read_u32(bytes, 20)).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let query_heads =
+        usize::try_from(read_u32(bytes, 12)).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let kv_heads =
+        usize::try_from(read_u32(bytes, 16)).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let intermediate_size =
+        usize::try_from(read_u32(bytes, 20)).map_err(|_| ModelLoadError::SizeOverflow)?;
     let rope_theta = f32::from_bits(read_u32(bytes, 24));
     let rms_epsilon = f32::from_bits(read_u32(bytes, 28));
-    let hidden_size = usize::try_from(manifest.hidden_size).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let vocabulary_size = usize::try_from(manifest.vocabulary_size).map_err(|_| ModelLoadError::SizeOverflow)?;
-    let max_context = usize::try_from(manifest.max_context).map_err(|_| ModelLoadError::SizeOverflow)?;
-    if query_heads == 0 || kv_heads == 0 || intermediate_size == 0
-        || kv_heads > query_heads || query_heads % kv_heads != 0
-        || hidden_size % query_heads != 0 || (hidden_size / query_heads) % 2 != 0
-        || !rope_theta.is_finite() || rope_theta <= 0.0
-        || !rms_epsilon.is_finite() || rms_epsilon <= 0.0
+    let hidden_size =
+        usize::try_from(manifest.hidden_size).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let vocabulary_size =
+        usize::try_from(manifest.vocabulary_size).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let max_context =
+        usize::try_from(manifest.max_context).map_err(|_| ModelLoadError::SizeOverflow)?;
+    if query_heads == 0
+        || kv_heads == 0
+        || intermediate_size == 0
+        || kv_heads > query_heads
+        || query_heads % kv_heads != 0
+        || hidden_size % query_heads != 0
+        || (hidden_size / query_heads) % 2 != 0
+        || !rope_theta.is_finite()
+        || rope_theta <= 0.0
+        || !rms_epsilon.is_finite()
+        || rms_epsilon <= 0.0
     {
         return Err(ModelLoadError::InvalidModelDimensions);
     }
@@ -732,8 +827,11 @@ fn checked_metadata_entry(
     expected_kind: u16,
 ) -> Result<&DirectoryEntry, ModelLoadError> {
     let entry = directory.get(index).ok_or(ModelLoadError::InvalidBlock)?;
-    if entry.block_kind != expected_kind || entry.codec != CODEC_RAW
-        || entry.quantization != 0 || entry.flags != 0 || entry.checksum_kind != 1
+    if entry.block_kind != expected_kind
+        || entry.codec != CODEC_RAW
+        || entry.quantization != 0
+        || entry.flags != 0
+        || entry.checksum_kind != 1
         || entry.stored_length != entry.unpacked_length
     {
         return Err(ModelLoadError::InvalidBlock);
@@ -741,7 +839,10 @@ fn checked_metadata_entry(
     Ok(entry)
 }
 
-fn find_unique_block(directory: &[DirectoryEntry], expected_kind: u16) -> Result<usize, ModelLoadError> {
+fn find_unique_block(
+    directory: &[DirectoryEntry],
+    expected_kind: u16,
+) -> Result<usize, ModelLoadError> {
     let mut found = None;
     for (index, entry) in directory.iter().enumerate() {
         if entry.block_kind == expected_kind && found.replace(index).is_some() {
@@ -757,9 +858,15 @@ fn read_raw_checked_block<R: Read + Seek>(
     expected_kind: u16,
     buffer: &mut [u8],
 ) -> Result<usize, ModelLoadError> {
-    let entry = *reader.entries().get(index).ok_or(ModelLoadError::InvalidBlock)?;
-    if entry.block_kind != expected_kind || entry.codec != CODEC_RAW
-        || entry.quantization != 0 || entry.flags != 0 || entry.checksum_kind != 1
+    let entry = *reader
+        .entries()
+        .get(index)
+        .ok_or(ModelLoadError::InvalidBlock)?;
+    if entry.block_kind != expected_kind
+        || entry.codec != CODEC_RAW
+        || entry.quantization != 0
+        || entry.flags != 0
+        || entry.checksum_kind != 1
         || entry.stored_length != entry.unpacked_length
     {
         return Err(ModelLoadError::InvalidBlock);
@@ -777,7 +884,10 @@ fn read_u16(bytes: &[u8], offset: usize) -> u16 {
 }
 fn read_u32(bytes: &[u8], offset: usize) -> u32 {
     u32::from_le_bytes([
-        bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3],
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
     ])
 }
 
@@ -789,9 +899,7 @@ mod tests {
         generate_into, GenerationConfig, SamplerScratch, Sampling, StopReason,
     };
     use crate::linear::MatrixWeights;
-    use orx_format::{
-        codec::encode_ternary5, sha256, DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC,
-    };
+    use orx_format::{codec::encode_ternary5, sha256, DIRECTORY_ENTRY_LEN, HEADER_LEN, MAGIC};
     use std::io::Cursor;
     use std::sync::atomic::AtomicBool;
 
@@ -865,12 +973,7 @@ mod tests {
         (tokenizer, vocabulary)
     }
 
-    fn make_f32_tensor(
-        id: u32,
-        rank: u8,
-        dimensions: [u32; 4],
-        values: Vec<f32>,
-    ) -> TestTensor {
+    fn make_f32_tensor(id: u32, rank: u8, dimensions: [u32; 4], values: Vec<f32>) -> TestTensor {
         let element_count = values.len() as u64;
         let data = values
             .into_iter()
@@ -921,12 +1024,7 @@ mod tests {
         embedding_scales[256] = 2.0;
 
         let mut tensors = vec![
-            make_ternary_tensor(
-                1,
-                [VOCABULARY as u32, HIDDEN as u32, 0, 0],
-                3,
-                &embedding,
-            ),
+            make_ternary_tensor(1, [VOCABULARY as u32, HIDDEN as u32, 0, 0], 3, &embedding),
             make_f32_tensor(2, 1, [HIDDEN as u32, 0, 0, 0], vec![1.0; HIDDEN]),
             make_f32_tensor(3, 1, [VOCABULARY as u32, 0, 0, 0], embedding_scales),
             make_f32_tensor(16, 1, [HIDDEN as u32, 0, 0, 0], vec![1.0; HIDDEN]),
@@ -1050,7 +1148,13 @@ mod tests {
         config[28..32].copy_from_slice(&1.0e-5_f32.to_le_bytes());
 
         let mut blocks: Vec<(u16, u8, u8, u64, Vec<u8>)> = vec![
-            (BLOCK_MANIFEST, CODEC_RAW, 0, manifest.len() as u64, manifest),
+            (
+                BLOCK_MANIFEST,
+                CODEC_RAW,
+                0,
+                manifest.len() as u64,
+                manifest,
+            ),
             (
                 BLOCK_MODEL_CONFIG,
                 CODEC_RAW,
@@ -1161,8 +1265,13 @@ mod tests {
         assert_eq!(requirements.kv_buffer_elements_each, LAYERS * CONTEXT * 2);
         assert_eq!(requirements.scratch_f64_elements, CONTEXT);
 
-        let (mut tokenizer_buffer, mut vocabulary_buffer, mut tensor_buffer, mut weight_storage, mut packed_storage) =
-            allocate_loader_buffers(requirements);
+        let (
+            mut tokenizer_buffer,
+            mut vocabulary_buffer,
+            mut tensor_buffer,
+            mut weight_storage,
+            mut packed_storage,
+        ) = allocate_loader_buffers(requirements);
         let artifact = load_decoder_artifact(
             &mut reader,
             &mut manifest_buffer,
@@ -1176,7 +1285,10 @@ mod tests {
         .expect("load ORX model");
 
         assert_eq!(artifact.config.vocabulary_size, VOCABULARY);
-        assert_eq!(artifact.manifest.architecture_id, ORION_DECODER_ARCHITECTURE_ID);
+        assert_eq!(
+            artifact.manifest.architecture_id,
+            ORION_DECODER_ARCHITECTURE_ID
+        );
         assert_eq!(artifact.bos_token_id, None);
         assert_eq!(artifact.eos_token_id, 256);
         assert_eq!(artifact.tokenizer.vocab_size(), VOCABULARY as u32);
@@ -1279,8 +1391,13 @@ mod tests {
             &mut config_buffer,
         )
         .expect("metadata is valid");
-        let (mut tokenizer_buffer, mut vocabulary_buffer, mut tensor_buffer, mut weight_storage, mut packed_storage) =
-            allocate_loader_buffers(requirements);
+        let (
+            mut tokenizer_buffer,
+            mut vocabulary_buffer,
+            mut tensor_buffer,
+            mut weight_storage,
+            mut packed_storage,
+        ) = allocate_loader_buffers(requirements);
 
         assert_eq!(
             load_decoder_artifact(
