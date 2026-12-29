@@ -585,6 +585,85 @@ mod tests {
         assert_eq!(&output[..count], &[256, 257]);
     }
 
+    fn tiny_tokenizer_json_with_space_merge() -> Vec<u8> {
+        let mut root: Value =
+            serde_json::from_slice(&tiny_tokenizer_json()).expect("parse tiny tokenizer fixture");
+        let space = gpt2_byte_decoder()
+            .expect("byte alphabet")
+            .into_iter()
+            .find_map(|(character, byte)| (byte == b' ').then_some(character))
+            .expect("GPT-2 visible space");
+        let space_piece = space.to_string();
+        let double_space_piece = format!("{space}{space}");
+
+        let model = root
+            .get_mut("model")
+            .and_then(Value::as_object_mut)
+            .expect("model object");
+        model
+            .get_mut("vocab")
+            .and_then(Value::as_object_mut)
+            .expect("vocabulary object")
+            .insert(double_space_piece, Value::from(257_u32));
+        model
+            .get_mut("merges")
+            .and_then(Value::as_array_mut)
+            .expect("merges array")
+            .push(Value::String(format!("{space_piece} {space_piece}")));
+        root.get_mut("added_tokens")
+            .and_then(Value::as_array_mut)
+            .and_then(|tokens| tokens.first_mut())
+            .and_then(Value::as_object_mut)
+            .expect("added token object")
+            .insert("id".to_owned(), Value::from(258_u32));
+        serde_json::to_vec(&root).expect("serialize reference fixture")
+    }
+
+    #[test]
+    fn matches_huggingface_tokenizers_reference_on_bytelevel_unicode_and_whitespace() {
+        let json = tiny_tokenizer_json_with_space_merge();
+        let reference =
+            tokenizers::Tokenizer::from_bytes(&json).expect("load Hugging Face Tokenizers 0.22.1");
+        let (otk, otv) = import_huggingface_tokenizer_json(
+            &json,
+            HfTokenizerImportOptions {
+                model_vocab_size: 260,
+                bos_token_id: None,
+                eos_token_id: Some(258),
+                pad_token_id: None,
+            },
+        )
+        .expect("import tokenizer fixture");
+        let tokenizer = HfByteBpeTokenizer::parse(&otk, &otv).expect("parse OTK/OTV");
+        let mut scratch = HfBpeScratch::new(256).expect("scratch");
+        let mut actual = [0_u32; 256];
+
+        for input in [
+            " 1",
+            "   1",
+            "  1  2",
+            "hi<|im_end|>",
+            "¡Hola, mundo!",
+            "cafe\u{301}",
+            "नमस्ते 世界 😀",
+            "tabs\tand\nnewlines  ",
+        ] {
+            let expected = reference
+                .encode(input, false)
+                .expect("reference encode")
+                .get_ids()
+                .to_vec();
+            let count = tokenizer
+                .encode_into(input, &mut scratch, &mut actual)
+                .expect("ORION encode");
+            assert_eq!(
+                &actual[..count],
+                expected.as_slice(),
+                "Hugging Face Tokenizers ID mismatch for {input:?}"
+            );
+        }
+    }
+
     #[test]
     fn preserves_reserved_vocabulary_ids_and_rejects_duplicates_or_unsupported_pipeline() {
         let json = tiny_tokenizer_json();
