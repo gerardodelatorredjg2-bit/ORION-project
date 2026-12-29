@@ -10,6 +10,7 @@ use orion_runtime::decoder_layer::{
     decoder_layer_forward, DecoderLayerConfig, DecoderLayerScratch, DecoderLayerWeights,
 };
 use orion_runtime::kv_cache::{kv_cache_required_elements, KvCache};
+use orion_runtime::linear::MatrixWeights;
 
 fn diagonal(rows: usize, columns: usize, scale: f32) -> Vec<f32> {
     let mut values = vec![0.0_f32; rows * columns];
@@ -39,14 +40,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let down_projection = diagonal(HIDDEN, INTERMEDIATE, 0.01);
     let weights = DecoderLayerWeights {
         attention_norm: &norm,
-        query_projection: &q_projection,
-        key_projection: &k_projection,
-        value_projection: &v_projection,
+        query_projection: MatrixWeights::F32(&q_projection),
+        key_projection: MatrixWeights::F32(&k_projection),
+        value_projection: MatrixWeights::F32(&v_projection),
         ffn_norm: &norm,
-        attention_output: &o_projection,
-        gate_projection: &gate_projection,
-        up_projection: &up_projection,
-        down_projection: &down_projection,
+        attention_output: MatrixWeights::F32(&o_projection),
+        gate_projection: MatrixWeights::F32(&gate_projection),
+        up_projection: MatrixWeights::F32(&up_projection),
+        down_projection: MatrixWeights::F32(&down_projection),
     };
     let config = DecoderLayerConfig {
         hidden_size: HIDDEN,
