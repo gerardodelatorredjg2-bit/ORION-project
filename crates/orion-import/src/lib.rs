@@ -11,6 +11,12 @@
 #![forbid(unsafe_code)]
 
 pub mod mapping;
+pub mod shards;
+
+pub use shards::{
+    inspect_safetensors_shard_set, ShardFileInfo, ShardImportError, ShardIndexError,
+    ShardSetIndex, ShardTensorInfo,
+};
 
 pub use mapping::{
     validate_tensor_mappings, MappingCopyError, MappingError, TargetDType, TensorMapping,
