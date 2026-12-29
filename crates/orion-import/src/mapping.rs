@@ -123,6 +123,8 @@ pub enum MappingError {
     TargetTypeMismatch,
     /// El cálculo de longitud desbordó.
     SizeOverflow,
+    /// No se pudo reservar memoria para construir el mapa.
+    AllocationFailed,
 }
 
 impl fmt::Display for MappingError {
@@ -192,7 +194,7 @@ pub fn validate_tensor_mappings<'i, 'm>(
     let mut source_by_name = HashMap::new();
     source_by_name
         .try_reserve(index.tensors.len())
-        .map_err(|_| MappingError::SizeOverflow)?;
+        .map_err(|_| MappingError::AllocationFailed)?;
     for source in &index.tensors {
         source_by_name.insert(source.name.as_str(), source);
     }
@@ -202,18 +204,18 @@ pub fn validate_tensor_mappings<'i, 'm>(
     let mut seen_blocks = HashSet::new();
     seen_sources
         .try_reserve(mappings.len())
-        .map_err(|_| MappingError::SizeOverflow)?;
+        .map_err(|_| MappingError::AllocationFailed)?;
     seen_ids
         .try_reserve(mappings.len())
-        .map_err(|_| MappingError::SizeOverflow)?;
+        .map_err(|_| MappingError::AllocationFailed)?;
     seen_blocks
         .try_reserve(mappings.len())
-        .map_err(|_| MappingError::SizeOverflow)?;
+        .map_err(|_| MappingError::AllocationFailed)?;
 
     let mut output = Vec::new();
     output
         .try_reserve_exact(mappings.len())
-        .map_err(|_| MappingError::SizeOverflow)?;
+        .map_err(|_| MappingError::AllocationFailed)?;
 
     for mapping in mappings {
         if mapping.source_name.is_empty() {
@@ -333,6 +335,7 @@ impl SafeTensorIndex {
         if self.tensor(&mapping.source.name) != Some(mapping.source) {
             return Err(MappingCopyError::MappingSourceMismatch);
         }
+        validate_mapping_record(mapping)?;
         let actual_size = source_file.seek(SeekFrom::End(0))?;
         if actual_size != self.file_size {
             return Err(MappingCopyError::SourceFileChanged);
@@ -385,20 +388,44 @@ impl SafeTensorIndex {
             }
         }
 
-        if mapping.output_byte_length
-            != match mapping.transform {
-                TensorTransform::Copy => mapping.source.byte_length,
-                TensorTransform::BFloat16ToF32 | TensorTransform::F16ToF32 => mapping
-                    .source
-                    .byte_length
-                    .checked_mul(2)
-                    .ok_or(MappingCopyError::SizeOverflow)?,
-            }
-        {
-            return Err(MappingCopyError::OutputLengthMismatch);
-        }
         Ok(mapping.output_byte_length)
     }
+}
+
+fn validate_mapping_record(
+    mapping: &ValidatedTensorMapping<'_>,
+) -> Result<(), MappingCopyError> {
+    if mapping.target_tensor_id == 0
+        || mapping.target_block_index >= MAX_ORX_BLOCKS
+        || !(1..=4).contains(&mapping.rank)
+        || mapping.source.shape.len() != usize::from(mapping.rank)
+    {
+        return Err(MappingCopyError::InvalidMapping);
+    }
+
+    let mut product = 1_u64;
+    let mut dimensions = [0_u32; 4];
+    for (position, dimension) in mapping.source.shape.iter().copied().enumerate() {
+        dimensions[position] =
+            u32::try_from(dimension).map_err(|_| MappingCopyError::InvalidMapping)?;
+        product = product
+            .checked_mul(dimension)
+            .ok_or(MappingCopyError::SizeOverflow)?;
+    }
+    if product != mapping.element_count
+        || dimensions != mapping.dimensions
+        || validate_transform(mapping.source, mapping.target_dtype, mapping.transform).is_err()
+    {
+        return Err(MappingCopyError::InvalidMapping);
+    }
+
+    let expected_bytes = product
+        .checked_mul(mapping.target_dtype.element_bytes())
+        .ok_or(MappingCopyError::SizeOverflow)?;
+    if mapping.output_byte_length != expected_bytes {
+        return Err(MappingCopyError::InvalidMapping);
+    }
+    Ok(())
 }
 
 /// Convierte los bits de binary16 a la representación IEEE-754 binary32.
@@ -643,7 +670,10 @@ mod tests {
     #[test]
     fn streams_converted_tensors_across_fixed_buffer_boundaries() {
         let element_count = 40_000_u64;
-        let payload = vec![0x80_u8; usize::try_from(element_count * 2).expect("payload size")];
+        let mut payload = vec![0_u8; usize::try_from(element_count * 2).expect("payload size")];
+        for chunk in payload.chunks_exact_mut(2) {
+            chunk.copy_from_slice(&[0x00, 0x3f]);
+        }
         let index = index_for("BF16", &[element_count], &payload);
         let mappings = validate_tensor_mappings(
             &index,
@@ -663,6 +693,6 @@ mod tests {
             .expect("stream BF16 conversion");
         assert_eq!(written, element_count * 4);
         assert_eq!(output.len() as u64, element_count * 4);
-        assert_eq!(&output[..4], &0x8000_0000_u32.to_le_bytes());
+        assert_eq!(&output[..4], &0x3f80_0000_u32.to_le_bytes());
     }
 }
