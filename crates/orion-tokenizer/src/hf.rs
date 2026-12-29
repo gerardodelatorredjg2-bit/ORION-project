@@ -67,12 +67,6 @@ impl fmt::Display for HfTokenizerError {
 impl std::error::Error for HfTokenizerError {}
 
 #[derive(Debug, Clone, Copy)]
-struct MergeRule {
-    left_id: u32,
-    right_id: u32,
-    result_id: u32,
-}
-
 #[derive(Debug, Clone, Copy)]
 struct MergeCandidate {
     rank: u32,
@@ -124,13 +118,6 @@ struct Node {
     previous: u32,
     next: u32,
     generation: u32,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct AddedToken {
-    token_id: u32,
-    kind: u16,
-    flags: u16,
 }
 
 /// Added-token metadata accepted by the offline converter.
@@ -373,10 +360,7 @@ impl<'a> HfVocab<'a> {
             return Err(HfTokenizerError::InvalidRecordSize);
         }
         let token_count = read_u32(bytes, 12);
-        if token_count != expected_count
-            || token_count < BASE_BYTE_COUNT
-            || token_count > MAX_VOCAB_SIZE
-        {
+        if token_count != expected_count || !(BASE_BYTE_COUNT..=MAX_VOCAB_SIZE).contains(&token_count) {
             return Err(HfTokenizerError::InvalidTokenCount);
         }
         let record_bytes = usize::try_from(token_count)
