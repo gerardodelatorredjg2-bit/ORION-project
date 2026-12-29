@@ -2,18 +2,16 @@
 
 ## ORION 0.0.1.18 — optimización por segmentos del kernel TERNARY5
 
-CI #182, commit `a80f3ac8702150c4d7afae9d0ef79593204d7b11`, runner Intel Xeon 6975P-C, 4 vCPU, KVM:
+Dos ejecuciones independientes en runners Intel Xeon 6975P-C, 4 vCPU, KVM:
 
-| Representación | Prefill decoder |
-|---|---:|
-| F32 | 9.592 tokens/s |
-| TERNARY5 (kernel por segmentos) | 12.771 tokens/s |
+| CI run | F32 prefill | TERNARY5 prefill | Ratio TERNARY5/F32 |
+|---|---:|---:|---:|
+| #182, commit `a80f3ac8702150c4d7afae9d0ef79593204d7b11` | 9.592 tokens/s | 12.771 tokens/s | 1,331× |
+| #183, commit `ec11a68b2c66b286a1648f6a37ae3b360069aac6` | 9.679 tokens/s | 12.883 tokens/s | 1,331× |
 
-- Ratio TERNARY5/F32: 1,331×.
-- Payload de pesos/escalas: 28.732 bytes frente a 427.264 bytes (14,87× menos).
-- Error de logits TERNARY5 frente a F32: MAE 0,082155; máximo 0,349648.
+En ambos runs, F32 ocupó 427.264 bytes y TERNARY5 + escalas + normas 28.732 bytes (14,87× menos). Error de logits TERNARY5 frente a F32: MAE 0,082155; máximo 0,349648. La repetición es consistente en dos VMs de la misma clase de CPU; no prueba aún otras microarquitecturas, ARM físico ni RSS total.
 
-El cambio quitó el test de pertenencia a fila por cada peso y separó el primer/último grupo de los grupos interiores. Los valores coinciden con el baseline numérico del benchmark; el error no aumentó. Es una ejecución de CI en VM, no un dispositivo físico. Se necesita otra ejecución independiente, pruebas ARM reales y medición RSS total.
+El cambio quitó el test de pertenencia a fila por cada peso y separó primer grupo, grupos interiores y último grupo. El prefill TERNARY5 superó F32 por 33,1% en ambas ejecuciones. Esta comparación usa pesos sintéticos y solo mide prefill; no equivale a calidad o velocidad de generación de un LLM entrenado.
 
 
 ## ORION 0.0.1.17 — comparación completa de prefill F32 y TERNARY5
