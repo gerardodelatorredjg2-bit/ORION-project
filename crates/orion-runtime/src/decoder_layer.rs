@@ -577,6 +577,41 @@ mod tests {
     }
 
     #[test]
+    fn rejects_qkv_bias_with_incorrect_shape_before_writing_cache() {
+        let identity = [1.0_f32, 0.0, 0.0, 1.0];
+        let norm = [1.0_f32, 1.0];
+        let base = make_weights(&identity, &norm, &identity);
+        let short_bias = [0.5_f32];
+        let weights = DecoderLayerWeights {
+            query_bias: Some(&short_bias),
+            ..base
+        };
+        let original = [1.0_f32, 0.0];
+        let mut hidden = original;
+        let mut buffers = TinyScratch::default();
+        let mut scratch = buffers.as_scratch();
+        let mut keys = [0.0_f32; 4];
+        let mut values = [0.0_f32; 4];
+        let mut cache = KvCache::new(&mut keys, &mut values, 1, 2, 1, 2).expect("KV cache");
+
+        assert_eq!(
+            decoder_layer_forward(
+                tiny_config(),
+                0,
+                0,
+                weights,
+                &mut hidden,
+                &mut scratch,
+                &mut cache,
+            ),
+            Err(DecoderLayerError::BufferLengthMismatch)
+        );
+        assert_eq!(hidden, original);
+        assert_eq!(cache.context_len(), 0);
+        assert!(!cache.has_pending_token());
+    }
+
+    #[test]
     fn non_final_layer_leaves_cache_pending_until_last_layer() {
         let identity = [1.0_f32, 0.0, 0.0, 1.0];
         let norm = [1.0_f32, 1.0];
