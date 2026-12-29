@@ -296,13 +296,9 @@ fn validate_transform(
     let valid = match transform {
         TensorTransform::Copy => matches!(
             (source.dtype.as_str(), target),
-            ("F32", TargetDType::F32)
-                | ("F16", TargetDType::F16)
-                | ("I8", TargetDType::I8)
+            ("F32", TargetDType::F32) | ("F16", TargetDType::F16) | ("I8", TargetDType::I8)
         ),
-        TensorTransform::BFloat16ToF32 => {
-            source.dtype == "BF16" && target == TargetDType::F32
-        }
+        TensorTransform::BFloat16ToF32 => source.dtype == "BF16" && target == TargetDType::F32,
         TensorTransform::F16ToF32 => source.dtype == "F16" && target == TargetDType::F32,
     };
     if !valid {
@@ -358,7 +354,8 @@ impl SafeTensorIndex {
                         .map_err(|_| MappingCopyError::SizeOverflow)?;
                     source_file.read_exact(&mut buffer[..count])?;
                     destination.write_all(&buffer[..count])?;
-                    remaining -= u64::try_from(count).map_err(|_| MappingCopyError::SizeOverflow)?;
+                    remaining -=
+                        u64::try_from(count).map_err(|_| MappingCopyError::SizeOverflow)?;
                 }
             }
             TensorTransform::BFloat16ToF32 | TensorTransform::F16ToF32 => {
@@ -390,7 +387,8 @@ impl SafeTensorIndex {
                         .checked_mul(4)
                         .ok_or(MappingCopyError::SizeOverflow)?;
                     destination.write_all(&output[..output_bytes])?;
-                    remaining -= u64::try_from(count).map_err(|_| MappingCopyError::SizeOverflow)?;
+                    remaining -=
+                        u64::try_from(count).map_err(|_| MappingCopyError::SizeOverflow)?;
                 }
             }
         }
@@ -399,9 +397,7 @@ impl SafeTensorIndex {
     }
 }
 
-fn validate_mapping_record(
-    mapping: &ValidatedTensorMapping<'_>,
-) -> Result<(), MappingCopyError> {
+fn validate_mapping_record(mapping: &ValidatedTensorMapping<'_>) -> Result<(), MappingCopyError> {
     if mapping.target_tensor_id == 0
         || mapping.target_block_index >= MAX_ORX_BLOCKS
         || !(1..=4).contains(&mapping.rank)
