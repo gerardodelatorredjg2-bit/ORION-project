@@ -117,7 +117,7 @@ Implementado en 0.0.1.31:
 - flags explícitos para RoPE split-half, QKV bias y embeddings atados;
 - mapa ORMF de 12 tensores por capa, formas y tipos;
 - rechazo de IDs reservados, dimensiones incorrectas, dtypes equivocados, bloques no RAW y configuración desconectada del manifiesto;
-- tipo BF16 en ORMF v1 para validar tensores RAW de 16 bits.
+- tipo BF16 en ORMF v1.2 para validar tensores RAW de 16 bits.
 
 Pendiente antes de cargar pesos:
 - inspección y fijación del header Safetensors real para confirmar nombres, formas, alias y tied weights;
