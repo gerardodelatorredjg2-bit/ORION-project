@@ -161,13 +161,16 @@ fn nullable_id(value: &Value) -> Result<Option<u32>, HfTokenizerImportError> {
     }
 }
 
-fn check_bytelevel_node(value: &Value) -> Result<(), HfTokenizerImportError> {
+fn check_bytelevel_node(
+    value: &Value,
+    unsupported: HfTokenizerImportError,
+) -> Result<(), HfTokenizerImportError> {
     if string(required(value, "type")?)? != "ByteLevel"
         || bool_value(required(value, "add_prefix_space")?)?
         || bool_value(required(value, "trim_offsets")?)?
         || bool_value(required(value, "use_regex")?)?
     {
-        return Err(HfTokenizerImportError::UnsupportedPreTokenizer);
+        return Err(unsupported);
     }
     Ok(())
 }
@@ -199,6 +202,9 @@ pub fn import_huggingface_tokenizer_json(
     if string(required(&root, "version")?)? != "1.0" {
         return Err(HfTokenizerImportError::UnsupportedJsonVersion);
     }
+    if !required(&root, "truncation")?.is_null() || !required(&root, "padding")?.is_null() {
+        return Err(HfTokenizerImportError::UnsupportedModel);
+    }
 
     let normalizer = required(&root, "normalizer")?;
     if string(required(normalizer, "type")?)? != "NFC" {
@@ -223,9 +229,18 @@ pub fn import_huggingface_tokenizer_json(
     {
         return Err(HfTokenizerImportError::UnsupportedPreTokenizer);
     }
-    check_bytelevel_node(&pretokenizers[1])?;
-    check_bytelevel_node(required(&root, "post_processor")?)?;
-    check_bytelevel_node(required(&root, "decoder")?)?;
+    check_bytelevel_node(
+        &pretokenizers[1],
+        HfTokenizerImportError::UnsupportedPreTokenizer,
+    )?;
+    check_bytelevel_node(
+        required(&root, "post_processor")?,
+        HfTokenizerImportError::UnsupportedPostProcessor,
+    )?;
+    check_bytelevel_node(
+        required(&root, "decoder")?,
+        HfTokenizerImportError::UnsupportedDecoder,
+    )?;
 
     let model = required(&root, "model")?;
     if string(required(model, "type")?)? != "BPE"
@@ -360,7 +375,11 @@ pub fn import_huggingface_tokenizer_json(
             return Err(HfTokenizerImportError::InvalidAddedToken);
         }
         let special = bool_value(required(value, "special")?)?;
-        let kind = canonical_special_kind(content);
+        let kind = if special {
+            canonical_special_kind(content)
+        } else {
+            None
+        };
         vocab[id as usize] = Some(content.as_bytes().to_vec());
         added_tokens.push(HfAddedTokenData { token_id: id, kind, special });
     }
