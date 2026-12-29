@@ -63,49 +63,7 @@ impl fmt::Display for Qwen2ProfileError {
         write!(f, "{self:?}")
     }
 
-    #[test]
-    fn qwen2_tensor_map_rejects_a_f32_projection_instead_of_bf16() {
-        let (bytes, directory, config) = valid_fixture();
-        let manifest = ModelManifest::parse(&bytes, &directory).expect("manifest");
-        let block = config.serialize_config_block().expect("QDC1");
-        let parsed_config = Qwen2ModelConfig::parse(&block, &manifest).expect("config");
-        let query = manifest.find_tensor(17).expect("query projection");
-        let mut changed_directory = directory.clone();
-        let expected_f32_bytes = query.element_count * 4;
-        changed_directory[query.block_index as usize].stored_length = expected_f32_bytes;
-        changed_directory[query.block_index as usize].unpacked_length = expected_f32_bytes;
 
-        let mut descriptors = Vec::new();
-        for index in 0..manifest.tensor_count as usize {
-            let mut descriptor = manifest.tensor(index).expect("descriptor");
-            if descriptor.tensor_id == 17 {
-                descriptor.dtype = TensorDType::F32;
-            }
-            descriptors.push(descriptor);
-        }
-        let changed_bytes = serialize_manifest(
-            ManifestSpec {
-                schema_minor: 2,
-                architecture_id: QWEN2_DECODER_ARCHITECTURE_ID,
-                vocabulary_size: VOCABULARY,
-                hidden_size: HIDDEN,
-                layer_count: LAYERS,
-                max_context: CONTEXT,
-                tokenizer_block_index: 2,
-                vocabulary_block_index: 3,
-                model_config_block_index: Some(1),
-                tensors: &descriptors,
-            },
-            &changed_directory,
-        )
-        .expect("serialize internally consistent but incompatible map");
-        let changed_manifest =
-            ModelManifest::parse(&changed_bytes, &changed_directory).expect("manifest parses");
-        assert_eq!(
-            validate_qwen2_tensor_map(&changed_manifest, &changed_directory, parsed_config),
-            Err(Qwen2ProfileError::InvalidTensorMap)
-        );
-    }
 }
 
 impl std::error::Error for Qwen2ProfileError {}
@@ -841,6 +799,50 @@ mod tests {
             ModelManifest::parse(&malformed_bytes, &directory).expect("manifest parses");
         assert_eq!(
             validate_qwen2_tensor_map(&malformed, &directory, parsed_config),
+            Err(Qwen2ProfileError::InvalidTensorMap)
+        );
+    }
+
+    #[test]
+    fn qwen2_tensor_map_rejects_a_f32_projection_instead_of_bf16() {
+        let (bytes, directory, config) = valid_fixture();
+        let manifest = ModelManifest::parse(&bytes, &directory).expect("manifest");
+        let block = config.serialize_config_block().expect("QDC1");
+        let parsed_config = Qwen2ModelConfig::parse(&block, &manifest).expect("config");
+        let query = manifest.find_tensor(17).expect("query projection");
+        let mut changed_directory = directory.clone();
+        let expected_f32_bytes = query.element_count * 4;
+        changed_directory[query.block_index as usize].stored_length = expected_f32_bytes;
+        changed_directory[query.block_index as usize].unpacked_length = expected_f32_bytes;
+
+        let mut descriptors = Vec::new();
+        for index in 0..manifest.tensor_count as usize {
+            let mut descriptor = manifest.tensor(index).expect("descriptor");
+            if descriptor.tensor_id == 17 {
+                descriptor.dtype = TensorDType::F32;
+            }
+            descriptors.push(descriptor);
+        }
+        let changed_bytes = serialize_manifest(
+            ManifestSpec {
+                schema_minor: 2,
+                architecture_id: QWEN2_DECODER_ARCHITECTURE_ID,
+                vocabulary_size: VOCABULARY,
+                hidden_size: HIDDEN,
+                layer_count: LAYERS,
+                max_context: CONTEXT,
+                tokenizer_block_index: 2,
+                vocabulary_block_index: 3,
+                model_config_block_index: Some(1),
+                tensors: &descriptors,
+            },
+            &changed_directory,
+        )
+        .expect("serialize internally consistent but incompatible map");
+        let changed_manifest =
+            ModelManifest::parse(&changed_bytes, &changed_directory).expect("manifest parses");
+        assert_eq!(
+            validate_qwen2_tensor_map(&changed_manifest, &changed_directory, parsed_config),
             Err(Qwen2ProfileError::InvalidTensorMap)
         );
     }
