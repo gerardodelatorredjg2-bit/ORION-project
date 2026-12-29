@@ -1,6 +1,6 @@
 # Importación acotada de Safetensors
 
-Estado: implementado en ORION 0.0.1.22–0.0.1.26 como lector neutral, mapeador explícito y copiador de tensores por bloques; para checkpoints fragmentados, véase [SAFETENSORS-SHARDS.md](SAFETENSORS-SHARDS.md).
+Estado: implementado en ORION 0.0.1.22–0.0.1.27 como lector neutral, mapeador explícito, conversor de dtype y empaquetador de tokenizers; para tokenizers externos, véase [TOKENIZER-COMPAT.md](TOKENIZER-COMPAT.md), y para checkpoints fragmentados, [SAFETENSORS-SHARDS.md](SAFETENSORS-SHARDS.md).
 
 ## API
 
@@ -34,4 +34,4 @@ El llamador debe mantener el archivo fuente sin modificaciones durante la copia.
 
 Este hito no asigna IDs semánticos ORION ni mapea nombres como `model.layers.*`. Tampoco convierte BF16/FP8 a F32/F16, cuantiza, transpone, fusiona QKV, cambia RoPE o selecciona arquitectura. El índice es una capa de transporte y validación de bytes.
 
-El escritor ORX y el empaquetador ORMF ya aceptan rangos `Read + Seek` por streaming (ORION 0.0.1.23–0.0.1.24). Los mapas explícitos y la normalización de dtypes permiten preparar bloques de salida por separado. Los nombres y transformaciones específicos de una arquitectura, así como tokenizers externos, siguen pendientes.
+El escritor ORX y el empaquetador ORMF ya aceptan rangos `Read + Seek` por streaming (ORION 0.0.1.23–0.0.1.24). Los mapas explícitos y la normalización de dtypes permiten preparar bloques de salida por separado. Los nombres y transformaciones específicos de una arquitectura siguen pendientes. El conversor externo `tokenizer.json` se encuentra en una API independiente y con un perfil ByteLevel BPE limitado.

@@ -185,4 +185,4 @@ La decisión de investigar BPE y Unigram se apoya en implementaciones públicas 
 - Pipeline de Tokenizers: https://huggingface.co/docs/tokenizers/main/guides/pipeline
 - Opciones y byte fallback de SentencePiece: https://github.com/google/sentencepiece/blob/master/doc/options.md
 
-Los bloques OTK/OTV v1 solo admiten major=1, minor=0. Las futuras revisiones deben introducir versiones explícitas. No se debe asumir compatibilidad con vocabularios externos ni con futuros formatos ORION.
+Los bloques OTK/OTV v1 solo admiten major=1, minor=0. OTK/OTV v2 se especifica por separado en [ORION-TOKENIZER-2.md](ORION-TOKENIZER-2.md) y añade un perfil externo ByteLevel BPE. No se debe asumir compatibilidad entre versiones ni con cualquier vocabulario externo.

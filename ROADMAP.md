@@ -413,6 +413,22 @@ Esta revisión aporta un formato de mapeo explícito, no un mapa de una arquitec
 
 El índice sigue siendo neutral. No se interpreta semántica desde el nombre de un tensor ni se escoge un modelo. La función que abre cada shard la proporciona el llamador; debe restringir el acceso al directorio del checkpoint y evitar que enlaces simbólicos salgan de esa raíz.
 
+## 0.0.1.27 — OTK/OTV v2 e importación de tokenizers externos
+
+- [x] Definir OTK/OTV v2 separado de la versión nativa, sin alterar OTK v1.
+- [x] Añadir ByteLevel BPE runtime con mapa inverso de 256 bytes, NFC y AddedTokens.
+- [x] Conservar IDs de vocabulario, merges y AddedTokens; mantener huecos reservados del tamaño de vocabulario del modelo.
+- [x] Añadir parser/serializador OTK/OTV v2 que valida el resultado con el parser de producción.
+- [x] Añadir un importador estricto offline de tokenizer.json para el perfil documentado, con rechazo de claves repetidas y opciones de modelo explícitas.
+- [x] Unificar la API de runtime y hacer que el loader ORX admita v1 y v2.
+- [x] Añadir pruebas de merges, NFC, byte alphabet, AddedTokens, huecos reservados, espacios y carga de artefacto ORX v2.
+- [x] Documentar el formato y el perfil de importación admitido.
+- [ ] Comparar IDs de salida contra la implementación Hugging Face de referencia en un corpus golden multilingüe y publicar discrepancias.
+- [ ] Importar/serializar chat templates de forma explícita, sin mezclarlos con tokenización.
+- [ ] Ampliar normalizadores, pretokenizadores y flags de AddedTokens solo con especificaciones y pruebas equivalentes.
+
+El hito añade interoperabilidad del perfil especificado; no declara compatibilidad universal con cualquier tokenizer.json. No selecciona un modelo ni contiene pesos entrenados. Los parámetros BOS/EOS/PAD y el tamaño final se suministran desde la configuración del modelo para evitar inferencias por spelling.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.

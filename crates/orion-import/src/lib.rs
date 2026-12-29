@@ -10,8 +10,13 @@
 
 #![forbid(unsafe_code)]
 
+pub mod hf_tokenizer;
 pub mod mapping;
 pub mod shards;
+
+pub use hf_tokenizer::{
+    import_huggingface_tokenizer_json, HfTokenizerImportError, HfTokenizerImportOptions,
+};
 
 pub use shards::{
     inspect_safetensors_shard_set, ShardFileInfo, ShardImportError, ShardIndexError, ShardSetIndex,
