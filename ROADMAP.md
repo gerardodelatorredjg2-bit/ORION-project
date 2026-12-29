@@ -326,6 +326,18 @@ Este hito permite escribir el contenedor, pero todavía no sabe convertir un che
 
 El constructor asegura coherencia estructural entre los metadatos y el directorio aportado. No garantiza que un importador haya mapeado los tensores de origen correctamente; esa responsabilidad requiere validadores y pruebas específicas de cada formato y arquitectura.
 
+## 0.0.1.21 — Empaquetado completo ORMF + ORX
+
+- [x] Exponer `plan_orx_directory` usando el mismo preflight que el escritor.
+- [x] Generar offsets, longitudes, alineaciones y checksums coherentes con el archivo final.
+- [x] Añadir `ModelOrxSpec` y `write_model_orx` para insertar y serializar MANIFEST automáticamente.
+- [x] Mantener los buffers de pesos prestados sin concatenar una segunda copia del payload.
+- [x] Añadir prueba end-to-end con tokenizer OTK/OTV, manifiesto, tensor RAW y checksums.
+- [x] Verificar lectura posterior de ORX, ORMF y tokenizer.
+- [ ] Añadir importadores verificables de pesos y tokenizers externos; la selección del modelo permanece abierta.
+
+La prueba end-to-end demuestra el pipeline de empaquetado con un fixture sintético. No es un checkpoint entrenado ni demuestra calidad conversacional. La escritura y el planner hacen dos pasadas por los slices para calcular y volver a validar checksums; no aumentan el almacenamiento del payload en RAM.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
