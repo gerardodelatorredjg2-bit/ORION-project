@@ -79,8 +79,16 @@ fn run() -> Result<(), String> {
     println!("Conversión correcta: OTK/OTV v2 (ByteLevel BPE)");
     println!("Vocabulario: {} IDs", tokenizer.vocab_size());
     println!("Merges: {}", tokenizer.merge_count());
-    println!("OTK: {} bytes -> {}", otk.len(), options.output_otk.display());
-    println!("OTV: {} bytes -> {}", otv.len(), options.output_otv.display());
+    println!(
+        "OTK: {} bytes -> {}",
+        otk.len(),
+        options.output_otk.display()
+    );
+    println!(
+        "OTV: {} bytes -> {}",
+        otv.len(),
+        options.output_otv.display()
+    );
     println!("Los IDs originales se conservaron; BOS/EOS/PAD proceden de los argumentos.");
     Ok(())
 }
@@ -263,7 +271,9 @@ mod tests {
         ]
         .into_iter()
         .map(OsString::from);
-        let options = parse_arguments(values).expect("valid args").expect("options");
+        let options = parse_arguments(values)
+            .expect("valid args")
+            .expect("options");
         assert_eq!(options.input, PathBuf::from("tokenizer.json"));
         assert_eq!(options.model_vocab_size, 151_936);
         assert_eq!(options.eos_token_id, Some(151_645));
@@ -325,14 +335,19 @@ mod tests {
         let otk_path = directory.join("tokenizer.otk");
         let otv_path = directory.join("token_vocab.otv");
 
-        write_output_pair(&otk_path, b"otk-block", &otv_path, b"otv-block")
-            .expect("write outputs");
+        write_output_pair(&otk_path, b"otk-block", &otv_path, b"otv-block").expect("write outputs");
         assert_eq!(fs::read(&otk_path).expect("read OTK"), b"otk-block");
         assert_eq!(fs::read(&otv_path).expect("read OTV"), b"otv-block");
 
         assert!(write_output_pair(&otk_path, b"replacement", &otv_path, b"replacement").is_err());
-        assert_eq!(fs::read(&otk_path).expect("read original OTK"), b"otk-block");
-        assert_eq!(fs::read(&otv_path).expect("read original OTV"), b"otv-block");
+        assert_eq!(
+            fs::read(&otk_path).expect("read original OTK"),
+            b"otk-block"
+        );
+        assert_eq!(
+            fs::read(&otv_path).expect("read original OTV"),
+            b"otv-block"
+        );
 
         fs::remove_dir_all(directory).expect("remove temp test directory");
     }
