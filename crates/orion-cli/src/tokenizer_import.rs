@@ -5,7 +5,7 @@ use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use orion_import::{import_huggingface_tokenizer_json, HfTokenizerImportOptions};
@@ -161,7 +161,7 @@ fn parse_u32(value: &OsString, flag: &str) -> Result<u32, String> {
         .map_err(|_| format!("valor numérico inválido para {flag}"))
 }
 
-fn read_tokenizer_json(path: &PathBuf) -> Result<Vec<u8>, String> {
+fn read_tokenizer_json(path: &Path) -> Result<Vec<u8>, String> {
     let metadata = fs::metadata(path)
         .map_err(|error| format!("no se pudo inspeccionar {}: {error}", path.display()))?;
     if metadata.len() > MAX_INPUT_BYTES {
@@ -190,9 +190,9 @@ fn read_tokenizer_json(path: &PathBuf) -> Result<Vec<u8>, String> {
 /// Si la segunda escritura falla, elimina la primera salida creada por esta
 /// operación para no dejar un par aparentemente completo.
 fn write_output_pair(
-    output_otk: &PathBuf,
+    output_otk: &Path,
     otk: &[u8],
-    output_otv: &PathBuf,
+    output_otv: &Path,
     otv: &[u8],
 ) -> Result<(), String> {
     if output_otk == output_otv {
@@ -206,7 +206,7 @@ fn write_output_pair(
     Ok(())
 }
 
-fn write_exclusive(path: &PathBuf, bytes: &[u8]) -> Result<(), String> {
+fn write_exclusive(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
