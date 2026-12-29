@@ -161,10 +161,7 @@ pub(crate) fn matrix_matvec_f32_validated(
     }
     match weights {
         MatrixWeights::F32(values) => dense_matvec_f32(values, rows, columns, activations, output),
-        MatrixWeights::Ternary5 {
-            packed,
-            row_scales,
-        } => {
+        MatrixWeights::Ternary5 { packed, row_scales } => {
             if row_scales.len() != rows || row_scales.iter().any(|value| !value.is_finite()) {
                 return Err(LinearError::NonFiniteInput);
             }
