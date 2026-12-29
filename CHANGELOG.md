@@ -1,5 +1,20 @@
 # Changelog
 
+## ORION 0.0.1.26
+
+- Añade lectura de checkpoints Safetensors fragmentados mediante el índice global `model.safetensors.index.json`.
+- Valida `weight_map`, `metadata.total_size`, claves JSON únicas y correspondencia exacta entre índice y headers de cada shard.
+- Restringe nombres de shard a nombres de archivo simples `.safetensors`, rechazando rutas, traversal y separadores.
+- Aplica límites globales de número de shards, tensores, bytes del índice y payload agregado.
+- Añade búsqueda global de tensores y mapeo semántico explícito entre múltiples shards.
+- Permite copiar o convertir BF16/F16 a F32 desde el shard correcto con buffers acotados.
+- Revalida la asociación y el mapa antes de abrir el archivo; evita reconstruir índices por tensor.
+- Añade pruebas de múltiples shards, copias y conversiones, asignaciones erróneas, duplicados JSON, límites y mapas alterados.
+
+La importación es todavía neutral: no se añaden nombres de capas de un modelo concreto, transformaciones QKV/RoPE, cuantización ni importación de tokenizers. No hay un checkpoint entrenado integrado en ORION.
+
+
+
 ## ORION 0.0.1.25
 
 - Añade mapeo explícito entre nombres Safetensors, IDs semánticos ORMF, índices de bloque ORX y dtypes objetivo.

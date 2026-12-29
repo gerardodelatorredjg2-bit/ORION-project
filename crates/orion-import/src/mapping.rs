@@ -245,47 +245,68 @@ pub fn validate_tensor_mappings<'i, 'm>(
             .get(mapping.source_name)
             .copied()
             .ok_or(MappingError::SourceTensorNotFound)?;
-        let rank = source.shape.len();
-        if !(1..=4).contains(&rank) {
-            return Err(MappingError::UnsupportedRank);
-        }
-
-        let mut dimensions = [0_u32; 4];
-        let mut product = 1_u64;
-        for (position, dimension) in source.shape.iter().copied().enumerate() {
-            if dimension == 0 {
-                return Err(MappingError::InvalidDimension);
-            }
-            dimensions[position] =
-                u32::try_from(dimension).map_err(|_| MappingError::DimensionOutOfRange)?;
-            product = product
-                .checked_mul(dimension)
-                .ok_or(MappingError::SizeOverflow)?;
-        }
-        if product != source.element_count {
-            return Err(MappingError::ElementCountMismatch);
-        }
-
-        validate_transform(source, mapping.target_dtype, mapping.transform)?;
-        let output_byte_length = product
-            .checked_mul(mapping.target_dtype.element_bytes())
-            .ok_or(MappingError::SizeOverflow)?;
-
-        output.push(ValidatedTensorMapping {
-            source,
-            target_tensor_id: mapping.target_tensor_id,
-            target_block_index: mapping.target_block_index,
-            target_dtype: mapping.target_dtype,
-            transform: mapping.transform,
-            rank: u8::try_from(rank).map_err(|_| MappingError::UnsupportedRank)?,
-            dimensions,
-            element_count: product,
-            output_byte_length,
-        });
+        output.push(validate_one_tensor_mapping(source, mapping)?);
     }
 
     output.sort_by_key(|mapping| mapping.target_tensor_id);
     Ok(output)
+}
+
+/// Valida un solo tensor contra su descriptor fuente sin construir tablas auxiliares.
+///
+/// Es compartida por la validación de archivos individuales y la de conjuntos
+/// sharded, donde ya existe un índice global de nombres.
+pub(crate) fn validate_one_tensor_mapping<'i>(
+    source: &'i SourceTensorInfo,
+    mapping: &TensorMapping<'_>,
+) -> Result<ValidatedTensorMapping<'i>, MappingError> {
+    if mapping.source_name.is_empty() || source.name != mapping.source_name {
+        return Err(MappingError::SourceTensorNotFound);
+    }
+    if mapping.target_tensor_id == 0 {
+        return Err(MappingError::InvalidTensorId);
+    }
+    if mapping.target_block_index >= MAX_ORX_BLOCKS {
+        return Err(MappingError::BlockIndexOutOfRange);
+    }
+
+    let rank = source.shape.len();
+    if !(1..=4).contains(&rank) {
+        return Err(MappingError::UnsupportedRank);
+    }
+
+    let mut dimensions = [0_u32; 4];
+    let mut product = 1_u64;
+    for (position, dimension) in source.shape.iter().copied().enumerate() {
+        if dimension == 0 {
+            return Err(MappingError::InvalidDimension);
+        }
+        dimensions[position] =
+            u32::try_from(dimension).map_err(|_| MappingError::DimensionOutOfRange)?;
+        product = product
+            .checked_mul(dimension)
+            .ok_or(MappingError::SizeOverflow)?;
+    }
+    if product != source.element_count {
+        return Err(MappingError::ElementCountMismatch);
+    }
+
+    validate_transform(source, mapping.target_dtype, mapping.transform)?;
+    let output_byte_length = product
+        .checked_mul(mapping.target_dtype.element_bytes())
+        .ok_or(MappingError::SizeOverflow)?;
+
+    Ok(ValidatedTensorMapping {
+        source,
+        target_tensor_id: mapping.target_tensor_id,
+        target_block_index: mapping.target_block_index,
+        target_dtype: mapping.target_dtype,
+        transform: mapping.transform,
+        rank: u8::try_from(rank).map_err(|_| MappingError::UnsupportedRank)?,
+        dimensions,
+        element_count: product,
+        output_byte_length,
+    })
 }
 
 fn validate_transform(
