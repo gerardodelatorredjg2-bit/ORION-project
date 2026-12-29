@@ -418,10 +418,7 @@ fn validate_model_matrix(
     })
 }
 
-fn validate_model_bias(
-    bias: Option<&[f32]>,
-    expected_len: usize,
-) -> Result<(), DecoderModelError> {
+fn validate_model_bias(bias: Option<&[f32]>, expected_len: usize) -> Result<(), DecoderModelError> {
     if let Some(values) = bias {
         if values.len() != expected_len {
             return Err(DecoderModelError::BufferLengthMismatch);
