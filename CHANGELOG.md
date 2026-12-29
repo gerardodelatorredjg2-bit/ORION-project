@@ -1,5 +1,19 @@
 # Changelog
 
+## ORION 0.0.1.22
+
+- Añade el crate independiente `orion-import` para inspección neutral de Safetensors.
+- Lee solo el prefijo y el encabezado JSON; no carga el payload de pesos en RAM.
+- Valida límites, nombres, dtypes, formas, overflow, offsets contiguos y cobertura exacta del payload.
+- Añade `SafeTensorIndex` con offsets absolutos y metadatos originales.
+- Añade copia por tensor con buffer fijo de 64 KiB y verificación de tamaño del archivo origen.
+- Añade pruebas de lectura, copia, corrupción, límites, tipos empaquetados, escalares, tensores vacíos y overflow.
+- Documenta que la importación no mapea arquitectura, no convierte dtypes y no selecciona modelos.
+
+Este hito valida y transporta bytes. Todavía no importa tokenizer.json, no hace transformaciones de pesos, ni empaqueta archivos completos mayores que la RAM: el escritor ORX actual aún recibe slices.
+
+
+
 ## ORION 0.0.1.21
 
 - Añade `plan_orx_directory`, que comparte el preflight de `write_orx` y devuelve offsets, codecs, alineaciones, longitudes y SHA-256.
