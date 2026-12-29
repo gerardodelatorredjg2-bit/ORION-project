@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.14 — pila decoder completa y sesión autoregresiva**. Todavía no existe un modelo ORION entrenado; el runtime ya ejecuta la pila de referencia cuando recibe pesos F32 válidos.
+> Estado: **0.0.1.15 — loader ORX completo para Decoder Baseline v1**. ORION ya puede cargar un artefacto ORX diminuto, abrir su tokenizer y generar EOS en una prueba end-to-end; todavía no existe un checkpoint entrenado de calidad conversacional.
 
 ## Objetivo
 
@@ -45,13 +45,14 @@ Construir un asistente conversacional que:
 │   │   ├── src/kernels.rs   # kernel TERNARY5 matrix-vector
 │   │   ├── src/ops.rs       # operaciones vectoriales
 │   │   ├── src/memory.rs    # arena scratch de capacidad fija
-│   │   ├── src/manifest.rs  # parser ORMF v1
+│   │   ├── src/manifest.rs  # parser ORMF v1.0/v1.1
 │   │   ├── src/generation.rs # loop de generación, muestreo y EOS
 │   │   ├── src/linear.rs     # proyección densa f32 de referencia
 │   │   ├── src/attention.rs  # RoPE y atención incremental GQA
 │   │   ├── src/kv_cache.rs   # KV cache fija por capas
 │   │   ├── src/decoder_layer.rs # forward incremental de un bloque decoder
 │   │   ├── src/decoder_model.rs # pila completa y sesión AutoregressiveModel
+│   │   ├── src/model_loader.rs # preflight, ORMF/ODC1, ORX + tokenizer por bloques
 │   │   └── src/simd.rs      # dispatch AVX2 / NEON
 │   ├── orion-cli/
 │   │   └── src/main.rs     # orion-inspect
@@ -89,7 +90,7 @@ rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
-## Alcance real de 0.0.1.14
+## Alcance real de 0.0.1.15
 
 La base incluye el contenedor ORX, el parser de manifiestos ORMF, el tokenizador byte-BPE OTK/OTV, operaciones matemáticas, TERNARY5, buffers de memoria acotados y dispatch residual AVX2/NEON.
 
@@ -99,9 +100,9 @@ La revisión 0.0.1.10 añadió una proyección densa F32 row-major de referencia
 
 La revisión 0.0.1.13 conecta las primitivas en decoder_layer_forward: RMSNorm, proyecciones Q/K/V, RoPE, KV cache, GQA, proyección O, residual, RMSNorm y MLP SwiGLU. En 0.0.1.14, OrionDecoder une embedding, todas las capas, RMSNorm final y una cabeza LM que comparte la tabla de embeddings. OrionDecoderSession implementa AutoregressiveModel, mantiene una KV cache fija sobre buffers externos y procesa prompt/avance token a token. Las formas y valores finitos de los pesos se validan al crear el modelo; los buffers de scratch se validan al crear la sesión.
 
-El modelo de referencia todavía recibe los pesos como slices F32 del llamador: falta el loader ORX por bloques, integrar OTK/OTV y el protocolo de chat, crear un fixture ORX reproducible y disponer de un checkpoint entrenado. Las pruebas actuales usan pesos sintéticos y verifican la ruta de ejecución, no calidad conversacional ni velocidad de un modelo entrenado.
+En 0.0.1.15, ORMF v1.1 referencia un bloque ODC1 con los parámetros que faltaban para construir el decoder. El nuevo loader inspecciona requisitos de buffers, valida el mapa exacto de tensores, abre OTK/OTV y carga F32 bloque a bloque con SHA-256. Una prueba construye un ORX completo y llega hasta generar EOS mediante el decoder real. La ruta de carga es F32 RAW; el soporte cuantizado conectado al grafo, el protocolo de chat y un checkpoint entrenado siguen pendientes. El fixture y sus pesos son sintéticos, por lo que la prueba no demuestra calidad conversacional ni utilidad del modelo.
 
-Consulta la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [pila decoder](docs/DECODER-MODEL.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), [forward de capa](docs/DECODER-LAYER.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [roadmap](ROADMAP.md).
+Consulta la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [pila decoder](docs/DECODER-MODEL.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), [forward de capa](docs/DECODER-LAYER.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [loader ORX](docs/ORX-MODEL-LOADER.md) y el [roadmap](ROADMAP.md).
 
 ## Rendimiento
 
