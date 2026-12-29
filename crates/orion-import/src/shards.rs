@@ -7,11 +7,16 @@
 #![forbid(unsafe_code)]
 
 use core::fmt;
-use serde::Deserialize;
+use serde::de::{MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::{self, Read, Seek, Write};
 
+use crate::mapping::{
+    validate_tensor_mappings, MappingCopyError, MappingError, TensorMapping,
+    ValidatedTensorMapping,
+};
 use crate::{inspect_safetensors, ImportError, ImportLimits, SafeTensorIndex, SourceTensorInfo};
 
 const MAX_SHARDS: usize = 4096;
@@ -19,11 +24,52 @@ const MAX_SHARDS: usize = 4096;
 /// Límite del índice global: no se trata como payload del modelo.
 const INDEX_BYTES_LIMIT: u64 = 100 * 1024 * 1024;
 
+#[derive(Debug, Default)]
+struct UniqueStringMap<V>(BTreeMap<String, V>);
+
+impl<'de, V> Deserialize<'de> for UniqueStringMap<V>
+where
+    V: Deserialize<'de>,
+{
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct UniqueMapVisitor<V>(std::marker::PhantomData<V>);
+
+        impl<'de, V> Visitor<'de> for UniqueMapVisitor<V>
+        where
+            V: Deserialize<'de>,
+        {
+            type Value = UniqueStringMap<V>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a JSON object with unique string keys")
+            }
+
+            fn visit_map<A>(self, mut access: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let mut values = BTreeMap::new();
+                while let Some((key, value)) = access.next_entry::<String, V>()? {
+                    if values.insert(key, value).is_some() {
+                        return Err(serde::de::Error::custom("duplicate object key"));
+                    }
+                }
+                Ok(UniqueStringMap(values))
+            }
+        }
+
+        deserializer.deserialize_map(UniqueMapVisitor(std::marker::PhantomData))
+    }
+}
+
 #[derive(Debug, Deserialize)]
 struct ShardIndexDocument {
     #[serde(default)]
-    metadata: BTreeMap<String, Value>,
-    weight_map: BTreeMap<String, String>,
+    metadata: UniqueStringMap<Value>,
+    weight_map: UniqueStringMap<String>,
 }
 
 /// Información validada de un archivo shard. El índice no contiene sus pesos.
@@ -46,6 +92,15 @@ pub struct ShardTensorInfo {
     pub source: SourceTensorInfo,
 }
 
+/// Tensor validado para empaquetado, conservando qué shard contiene su origen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidatedShardTensorMapping<'a> {
+    /// Mapeo numérico y semántico validado.
+    pub mapping: ValidatedTensorMapping<'a>,
+    /// Índice del shard dentro de `ShardSetIndex::shards`.
+    pub shard_index: usize,
+}
+
 /// Índice validado de un conjunto completo de shards.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShardSetIndex {
@@ -63,6 +118,120 @@ impl ShardSetIndex {
     /// Busca un tensor por su nombre global.
     pub fn tensor(&self, name: &str) -> Option<&ShardTensorInfo> {
         self.tensors.iter().find(|tensor| tensor.name == name)
+    }
+
+    /// Valida asignaciones semánticas a través de todos los shards.
+    ///
+    /// Comprueba duplicados globales y delega la validación de forma/dtype al
+    /// validador común. El resultado se ordena por `target_tensor_id`.
+    pub fn validate_tensor_mappings<'a>(
+        &'a self,
+        mappings: &[TensorMapping<'_>],
+    ) -> Result<Vec<ValidatedShardTensorMapping<'a>>, MappingError> {
+        const MAX_MAPPINGS: usize = 16_384;
+        if mappings.is_empty() {
+            return Err(MappingError::EmptyPlan);
+        }
+        if mappings.len() > MAX_MAPPINGS {
+            return Err(MappingError::TooManyMappings);
+        }
+
+        let mut seen_sources = HashSet::new();
+        let mut seen_ids = HashSet::new();
+        let mut seen_blocks = HashSet::new();
+        seen_sources
+            .try_reserve(mappings.len())
+            .map_err(|_| MappingError::AllocationFailed)?;
+        seen_ids
+            .try_reserve(mappings.len())
+            .map_err(|_| MappingError::AllocationFailed)?;
+        seen_blocks
+            .try_reserve(mappings.len())
+            .map_err(|_| MappingError::AllocationFailed)?;
+
+        let mut validated = Vec::new();
+        validated
+            .try_reserve_exact(mappings.len())
+            .map_err(|_| MappingError::AllocationFailed)?;
+
+        for mapping in mappings {
+            if !seen_sources.insert(mapping.source_name) {
+                return Err(MappingError::DuplicateSourceTensor);
+            }
+            if !seen_ids.insert(mapping.target_tensor_id) {
+                return Err(MappingError::DuplicateTensorId);
+            }
+            if !seen_blocks.insert(mapping.target_block_index) {
+                return Err(MappingError::DuplicateBlockIndex);
+            }
+
+            let source = self
+                .tensor(mapping.source_name)
+                .ok_or(MappingError::SourceTensorNotFound)?;
+            let shard_index = self
+                .shards
+                .iter()
+                .position(|shard| shard.file_name == source.shard_name)
+                .ok_or(MappingError::SourceTensorNotFound)?;
+            let shard = &self.shards[shard_index];
+            if shard.index.tensor(mapping.source_name) != Some(&source.source) {
+                return Err(MappingError::SourceTensorNotFound);
+            }
+
+            let mut single = validate_tensor_mappings(&shard.index, std::slice::from_ref(mapping))?;
+            let item = single.pop().ok_or(MappingError::SourceTensorNotFound)?;
+            validated.push(ValidatedShardTensorMapping {
+                mapping: item,
+                shard_index,
+            });
+        }
+
+        validated.sort_by_key(|item| item.mapping.target_tensor_id);
+        Ok(validated)
+    }
+
+    /// Copia o convierte un tensor mapeado desde el shard que lo contiene.
+    ///
+    /// Cada llamada abre el archivo nombrado por el índice validado; el
+    /// descriptor y la asociación de shard se vuelven a comprobar antes de
+    /// abrir el archivo. El destino se escribe por bloques de memoria acotada.
+    pub fn copy_mapped_tensor_to<F, R, W>(
+        &self,
+        open_shard: &mut F,
+        mapping: &ValidatedShardTensorMapping<'_>,
+        destination: &mut W,
+    ) -> Result<u64, ShardImportError>
+    where
+        F: FnMut(&str) -> io::Result<R>,
+        R: Read + Seek,
+        W: Write,
+    {
+        let shard = self
+            .shards
+            .get(mapping.shard_index)
+            .ok_or(ShardIndexError::InvalidShardIndex)?;
+        validate_shard_file_name(&shard.file_name)?;
+        let global = self
+            .tensor(&mapping.mapping.source.name)
+            .ok_or(ShardIndexError::MissingIndexedTensor)?;
+        if global.shard_name != shard.file_name || global.source != *mapping.mapping.source {
+            return Err(ShardIndexError::InvalidShardIndex.into());
+        }
+        if shard.index.tensor(&mapping.mapping.source.name) != Some(mapping.mapping.source) {
+            return Err(ShardIndexError::InvalidShardIndex.into());
+        }
+
+        let mut source = open_shard(&shard.file_name).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                ShardImportError::Index(ShardIndexError::MissingShard)
+            } else {
+                ShardImportError::Io(error)
+            }
+        })?;
+        shard
+            .index
+            .copy_mapped_tensor_to(&mut source, &mapping.mapping, destination)
+            .map_err(ShardImportError::MappingCopy)
     }
 
     /// Copia un tensor desde el shard correspondiente usando memoria acotada.
@@ -169,6 +338,7 @@ impl fmt::Display for ShardImportError {
             Self::Io(error) => write!(f, "I/O error: {error}"),
             Self::Shard(error) => write!(f, "invalid shard: {error}"),
             Self::Index(error) => write!(f, "invalid shard index: {error}"),
+            Self::MappingCopy(error) => write!(f, "invalid mapped tensor: {error}"),
         }
     }
 }
@@ -179,6 +349,7 @@ impl std::error::Error for ShardImportError {
             Self::Io(error) => Some(error),
             Self::Shard(error) => Some(error),
             Self::Index(error) => Some(error),
+            Self::MappingCopy(error) => Some(error),
         }
     }
 }
@@ -186,6 +357,12 @@ impl std::error::Error for ShardImportError {
 impl From<ShardIndexError> for ShardImportError {
     fn from(error: ShardIndexError) -> Self {
         Self::Index(error)
+    }
+}
+
+impl From<MappingCopyError> for ShardImportError {
+    fn from(error: MappingCopyError) -> Self {
+        Self::MappingCopy(error)
     }
 }
 
@@ -248,15 +425,15 @@ where
 
     let document: ShardIndexDocument =
         serde_json::from_slice(&index_bytes).map_err(|_| ShardIndexError::InvalidShardIndex)?;
-    if document.weight_map.is_empty() {
+    if document.weight_map.0.is_empty() {
         return Err(ShardIndexError::InvalidShardIndex.into());
     }
-    if document.weight_map.len() > limits.max_tensors {
+    if document.weight_map.0.len() > limits.max_tensors {
         return Err(ShardIndexError::TooManyTensors.into());
     }
 
     let mut shard_names = BTreeSet::new();
-    for (tensor_name, shard_name) in &document.weight_map {
+    for (tensor_name, shard_name) in &document.weight_map.0 {
         if tensor_name.is_empty() {
             return Err(ShardIndexError::InvalidShardIndex.into());
         }
@@ -273,11 +450,11 @@ where
         .map_err(|_| ShardIndexError::AllocationFailed)?;
     let mut tensors = Vec::new();
     tensors
-        .try_reserve_exact(document.weight_map.len())
+        .try_reserve_exact(document.weight_map.0.len())
         .map_err(|_| ShardIndexError::AllocationFailed)?;
     let mut seen_names = HashSet::new();
     seen_names
-        .try_reserve(document.weight_map.len())
+        .try_reserve(document.weight_map.0.len())
         .map_err(|_| ShardIndexError::AllocationFailed)?;
 
     let mut total_tensor_bytes = 0_u64;
@@ -305,6 +482,7 @@ where
             }
             let declared_shard = document
                 .weight_map
+                .0
                 .get(&source.name)
                 .ok_or(ShardIndexError::UnindexedTensor)?;
             if declared_shard != &shard_name {
@@ -323,7 +501,7 @@ where
         });
     }
 
-    if seen_names.len() != document.weight_map.len() {
+    if seen_names.len() != document.weight_map.0.len() {
         return Err(ShardIndexError::MissingIndexedTensor.into());
     }
 
@@ -340,7 +518,7 @@ where
     shards.sort_by(|left, right| left.file_name.cmp(&right.file_name));
 
     Ok(ShardSetIndex {
-        metadata: document.metadata,
+        metadata: document.metadata.0,
         shards,
         tensors,
         total_tensor_bytes,
