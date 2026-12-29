@@ -9,7 +9,7 @@
 - Amplía la prueba de referencia a 12 filas y 17 columnas para cubrir offsets y cruces de grupo.
 - CI #182: formato, Clippy, tests, AArch64 y diez smoke benchmarks pasaron.
 
-Dos ejecuciones independientes en Intel Xeon 6975P-C, 4 vCPU: CI #182 F32 9.592 / TERNARY5 12.771 tokens/s; CI #183 F32 9.679 / TERNARY5 12.883 tokens/s. Ratio 1,331× en ambos. Payload de pesos/escalas 14,87× menor y error de logits igual al baseline: MAE 0,082155, máximo 0,349648. La mejora se repitió en dos VMs de la misma clase de CPU; hacen falta pruebas ARM físicas y RSS real.
+Tres ejecuciones independientes en Intel Xeon 6975P-C, 4 vCPU: CI #182 F32 9.592 / TERNARY5 12.771 tokens/s; CI #183 F32 9.679 / TERNARY5 12.883 tokens/s; CI #184 F32 9.604 / TERNARY5 12.981 tokens/s. Ratios 1,331×, 1,331× y 1,352×. Payload de pesos/escalas 14,87× menor y error de logits igual al baseline: MAE 0,082155, máximo 0,349648. La mejora se repitió en dos VMs de la misma clase de CPU; hacen falta pruebas ARM físicas y RSS real.
 
 
 ## ORION 0.0.1.17
