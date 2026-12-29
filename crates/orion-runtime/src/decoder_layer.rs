@@ -165,7 +165,9 @@ pub fn decoder_layer_forward(
     scratch: &mut DecoderLayerScratch<'_>,
     cache: &mut KvCache<'_>,
 ) -> Result<(), DecoderLayerError> {
-    decoder_layer_forward_impl(config, layer_index, position, weights, hidden, scratch, cache, true)
+    decoder_layer_forward_impl(
+        config, layer_index, position, weights, hidden, scratch, cache, true,
+    )
 }
 
 /// Ejecuta una capa cuyos pesos ya fueron validados al crear el modelo.
@@ -181,7 +183,9 @@ pub(crate) fn decoder_layer_forward_validated(
     scratch: &mut DecoderLayerScratch<'_>,
     cache: &mut KvCache<'_>,
 ) -> Result<(), DecoderLayerError> {
-    decoder_layer_forward_impl(config, layer_index, position, weights, hidden, scratch, cache, false)
+    decoder_layer_forward_impl(
+        config, layer_index, position, weights, hidden, scratch, cache, false,
+    )
 }
 
 fn decoder_layer_forward_impl(
