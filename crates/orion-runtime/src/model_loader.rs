@@ -1081,10 +1081,7 @@ mod tests {
         )
         .expect("inspect model");
         assert_eq!(requirements.weight_buffer_elements, WEIGHT_ELEMENTS);
-        assert_eq!(
-            requirements.kv_buffer_elements_each,
-            LAYERS * CONTEXT * 2
-        );
+        assert_eq!(requirements.kv_buffer_elements_each, LAYERS * CONTEXT * 2);
         assert_eq!(requirements.scratch_f64_elements, CONTEXT);
 
         let mut tokenizer_buffer = vec![0_u8; requirements.tokenizer_buffer_bytes];
