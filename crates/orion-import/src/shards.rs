@@ -91,8 +91,7 @@ impl ShardSetIndex {
             .shards
             .iter()
             .find(|shard| shard.file_name == tensor.shard_name)
-            .ok_or(ShardIndexError::InvalidShardIndex)
-            .map_err(ShardImportError::Index)?;
+            .ok_or(ShardIndexError::InvalidShardIndex)?;
         validate_shard_file_name(&shard.file_name).map_err(ShardImportError::Index)?;
         let source_tensor = shard
             .index
@@ -486,14 +485,14 @@ mod tests {
         let wrong = make_index(&[("actual", "model-00002-of-00002.safetensors")], None);
         assert!(matches!(
             inspect_fixture(&wrong, &[(file, shard.clone())], ImportLimits::default()),
-            Err(ShardImportError::Io(_))
+            Err(ShardImportError::Index(ShardIndexError::MissingShard))
                 | Err(ShardImportError::Index(ShardIndexError::TensorShardMismatch))
         ));
 
         let no_file = make_index(&[("actual", file)], None);
         assert!(matches!(
             inspect_fixture(&no_file, &[], ImportLimits::default()),
-            Err(ShardImportError::Io(_))
+            Err(ShardImportError::Index(ShardIndexError::MissingShard))
         ));
     }
 
