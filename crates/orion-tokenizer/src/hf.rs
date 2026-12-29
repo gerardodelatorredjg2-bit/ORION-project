@@ -82,8 +82,17 @@ struct MergeCandidate {
 }
 impl PartialEq for MergeCandidate {
     fn eq(&self, other: &Self) -> bool {
-        (self.rank, self.left, self.left_generation, self.right_generation)
-            == (other.rank, other.left, other.left_generation, other.right_generation)
+        (
+            self.rank,
+            self.left,
+            self.left_generation,
+            self.right_generation,
+        ) == (
+            other.rank,
+            other.left,
+            other.left_generation,
+            other.right_generation,
+        )
     }
 }
 impl Eq for MergeCandidate {}
@@ -94,8 +103,18 @@ impl PartialOrd for MergeCandidate {
 }
 impl Ord for MergeCandidate {
     fn cmp(&self, other: &Self) -> core::cmp::Ordering {
-        (self.rank, self.left, self.left_generation, self.right_generation)
-            .cmp(&(other.rank, other.left, other.left_generation, other.right_generation))
+        (
+            self.rank,
+            self.left,
+            self.left_generation,
+            self.right_generation,
+        )
+            .cmp(&(
+                other.rank,
+                other.left,
+                other.left_generation,
+                other.right_generation,
+            ))
     }
 }
 
@@ -138,10 +157,10 @@ pub struct HfBpeData {
 impl HfBpeData {
     /// Serialize to OTK/OTV v2 and validate the result with the production parser.
     pub fn serialize(&self) -> Result<(Vec<u8>, Vec<u8>), HfTokenizerError> {
-        let vocab_count = u32::try_from(self.vocab.len())
-            .map_err(|_| HfTokenizerError::InvalidTokenCount)?;
-        let merge_count = u32::try_from(self.merges.len())
-            .map_err(|_| HfTokenizerError::InvalidTokenCount)?;
+        let vocab_count =
+            u32::try_from(self.vocab.len()).map_err(|_| HfTokenizerError::InvalidTokenCount)?;
+        let merge_count =
+            u32::try_from(self.merges.len()).map_err(|_| HfTokenizerError::InvalidTokenCount)?;
         let added_count = u32::try_from(self.added_tokens.len())
             .map_err(|_| HfTokenizerError::InvalidTokenCount)?;
         if !(BASE_BYTE_COUNT..=MAX_VOCAB_SIZE).contains(&vocab_count)
@@ -155,7 +174,11 @@ impl HfBpeData {
             .into_iter()
             .flatten()
         {
-            if id >= vocab_count || self.vocab[id as usize].as_ref().map_or(true, |bytes| bytes.is_empty()) {
+            if id >= vocab_count
+                || self.vocab[id as usize]
+                    .as_ref()
+                    .map_or(true, |bytes| bytes.is_empty())
+            {
                 return Err(HfTokenizerError::InvalidSpecialToken);
             }
         }
@@ -164,14 +187,21 @@ impl HfBpeData {
             .checked_add(merge_count)
             .ok_or(HfTokenizerError::SizeOverflow)?;
         let mut pairs = Vec::new();
-        pairs.try_reserve_exact(self.merges.len())
+        pairs
+            .try_reserve_exact(self.merges.len())
             .map_err(|_| HfTokenizerError::AllocationFailed)?;
         for (rank, &(left, right, result)) in self.merges.iter().enumerate() {
             let expected = BASE_BYTE_COUNT
                 .checked_add(u32::try_from(rank).map_err(|_| HfTokenizerError::SizeOverflow)?)
                 .ok_or(HfTokenizerError::SizeOverflow)?;
-            if result != expected || left >= result || right >= result
-                || self.vocab.get(result as usize).and_then(Option::as_ref).is_none()
+            if result != expected
+                || left >= result
+                || right >= result
+                || self
+                    .vocab
+                    .get(result as usize)
+                    .and_then(Option::as_ref)
+                    .is_none()
             {
                 return Err(HfTokenizerError::InvalidMergeResultId);
             }
@@ -184,7 +214,10 @@ impl HfBpeData {
 
         let mut added = self.added_tokens.clone();
         added.sort_by_key(|token| token.token_id);
-        if added.windows(2).any(|pair| pair[0].token_id == pair[1].token_id) {
+        if added
+            .windows(2)
+            .any(|pair| pair[0].token_id == pair[1].token_id)
+        {
             return Err(HfTokenizerError::InvalidAddedToken);
         }
         let mut seen_spellings: Vec<Vec<u8>> = Vec::new();
@@ -205,9 +238,14 @@ impl HfBpeData {
             seen_spellings.push(spelling.clone());
         }
 
-        let merge_bytes = self.merges.len().checked_mul(MERGE_RECORD_LEN)
+        let merge_bytes = self
+            .merges
+            .len()
+            .checked_mul(MERGE_RECORD_LEN)
             .ok_or(HfTokenizerError::SizeOverflow)?;
-        let added_bytes = added.len().checked_mul(ADDED_RECORD_LEN)
+        let added_bytes = added
+            .len()
+            .checked_mul(ADDED_RECORD_LEN)
             .ok_or(HfTokenizerError::SizeOverflow)?;
         let expected_tokenizer_len = TOKENIZER_HEADER_LEN
             .checked_add(merge_bytes)
@@ -215,7 +253,8 @@ impl HfBpeData {
             .ok_or(HfTokenizerError::SizeOverflow)?;
 
         let mut tokenizer_block = Vec::new();
-        tokenizer_block.try_reserve_exact(expected_tokenizer_len)
+        tokenizer_block
+            .try_reserve_exact(expected_tokenizer_len)
             .map_err(|_| HfTokenizerError::AllocationFailed)?;
         tokenizer_block.extend_from_slice(&TOKENIZER_MAGIC);
         push_u16(&mut tokenizer_block, 2);
@@ -247,16 +286,29 @@ impl HfBpeData {
         }
         for token in added {
             push_u32(&mut tokenizer_block, token.token_id);
-            push_u16(&mut tokenizer_block, token.kind.map_or(0, |kind| kind as u16));
-            push_u16(&mut tokenizer_block, if token.special { FLAG_ADDED_SPECIAL } else { 0 });
+            push_u16(
+                &mut tokenizer_block,
+                token.kind.map_or(0, |kind| kind as u16),
+            );
+            push_u16(
+                &mut tokenizer_block,
+                if token.special { FLAG_ADDED_SPECIAL } else { 0 },
+            );
             tokenizer_block.extend_from_slice(&[0; 8]);
         }
 
-        let record_bytes = self.vocab.len().checked_mul(VOCAB_RECORD_LEN)
+        let record_bytes = self
+            .vocab
+            .len()
+            .checked_mul(VOCAB_RECORD_LEN)
             .ok_or(HfTokenizerError::SizeOverflow)?;
         let mut vocabulary_block = Vec::new();
-        vocabulary_block.try_reserve(VOCAB_HEADER_LEN.checked_add(record_bytes)
-            .ok_or(HfTokenizerError::SizeOverflow)?)
+        vocabulary_block
+            .try_reserve(
+                VOCAB_HEADER_LEN
+                    .checked_add(record_bytes)
+                    .ok_or(HfTokenizerError::SizeOverflow)?,
+            )
             .map_err(|_| HfTokenizerError::AllocationFailed)?;
         vocabulary_block.extend_from_slice(&VOCAB_MAGIC);
         push_u16(&mut vocabulary_block, 2);
@@ -267,13 +319,17 @@ impl HfBpeData {
 
         let mut payload = Vec::new();
         for token in &self.vocab {
-            let offset = u32::try_from(payload.len()).map_err(|_| HfTokenizerError::SizeOverflow)?;
+            let offset =
+                u32::try_from(payload.len()).map_err(|_| HfTokenizerError::SizeOverflow)?;
             match token {
                 Some(bytes) if !bytes.is_empty() => {
-                    let length = u32::try_from(bytes.len()).map_err(|_| HfTokenizerError::SizeOverflow)?;
+                    let length =
+                        u32::try_from(bytes.len()).map_err(|_| HfTokenizerError::SizeOverflow)?;
                     push_u32(&mut vocabulary_block, offset);
                     push_u32(&mut vocabulary_block, length);
-                    payload.try_reserve(bytes.len()).map_err(|_| HfTokenizerError::AllocationFailed)?;
+                    payload
+                        .try_reserve(bytes.len())
+                        .map_err(|_| HfTokenizerError::AllocationFailed)?;
                     payload.extend_from_slice(bytes);
                 }
                 None => {
@@ -283,7 +339,8 @@ impl HfBpeData {
                 Some(_) => return Err(HfTokenizerError::InvalidAddedToken),
             }
         }
-        vocabulary_block.try_reserve(payload.len())
+        vocabulary_block
+            .try_reserve(payload.len())
             .map_err(|_| HfTokenizerError::AllocationFailed)?;
         vocabulary_block.extend_from_slice(&payload);
 
@@ -316,13 +373,18 @@ impl<'a> HfVocab<'a> {
             return Err(HfTokenizerError::InvalidRecordSize);
         }
         let token_count = read_u32(bytes, 12);
-        if token_count != expected_count || token_count < BASE_BYTE_COUNT || token_count > MAX_VOCAB_SIZE {
+        if token_count != expected_count
+            || token_count < BASE_BYTE_COUNT
+            || token_count > MAX_VOCAB_SIZE
+        {
             return Err(HfTokenizerError::InvalidTokenCount);
         }
         let record_bytes = usize::try_from(token_count)
-            .ok().and_then(|count| count.checked_mul(VOCAB_RECORD_LEN))
+            .ok()
+            .and_then(|count| count.checked_mul(VOCAB_RECORD_LEN))
             .ok_or(HfTokenizerError::SizeOverflow)?;
-        let payload_offset = VOCAB_HEADER_LEN.checked_add(record_bytes)
+        let payload_offset = VOCAB_HEADER_LEN
+            .checked_add(record_bytes)
             .ok_or(HfTokenizerError::SizeOverflow)?;
         if payload_offset > bytes.len() {
             return Err(HfTokenizerError::InvalidBlockLength);
@@ -342,7 +404,11 @@ impl<'a> HfVocab<'a> {
         if expected_offset != payload.len() as u64 {
             return Err(HfTokenizerError::InvalidVocabularyOffsets);
         }
-        Ok(Self { records, payload, token_count })
+        Ok(Self {
+            records,
+            payload,
+            token_count,
+        })
     }
 
     fn token_bytes(&self, id: u32) -> Option<&'a [u8]> {
@@ -375,7 +441,10 @@ pub struct HfByteBpeTokenizer<'a> {
 
 impl<'a> HfByteBpeTokenizer<'a> {
     /// Parse v2 tokenizer/vocabulary blocks; token bytes remain borrowed.
-    pub fn parse(tokenizer_block: &'a [u8], vocabulary_block: &'a [u8]) -> Result<Self, HfTokenizerError> {
+    pub fn parse(
+        tokenizer_block: &'a [u8],
+        vocabulary_block: &'a [u8],
+    ) -> Result<Self, HfTokenizerError> {
         if tokenizer_block.len() < TOKENIZER_HEADER_LEN {
             return Err(HfTokenizerError::Truncated);
         }
@@ -420,12 +489,15 @@ impl<'a> HfByteBpeTokenizer<'a> {
             return Err(HfTokenizerError::InvalidTokenCount);
         }
         let merge_bytes = usize::try_from(merge_count)
-            .ok().and_then(|count| count.checked_mul(MERGE_RECORD_LEN))
+            .ok()
+            .and_then(|count| count.checked_mul(MERGE_RECORD_LEN))
             .ok_or(HfTokenizerError::SizeOverflow)?;
         let added_bytes = usize::try_from(added_count)
-            .ok().and_then(|count| count.checked_mul(ADDED_RECORD_LEN))
+            .ok()
+            .and_then(|count| count.checked_mul(ADDED_RECORD_LEN))
             .ok_or(HfTokenizerError::SizeOverflow)?;
-        let expected_len = TOKENIZER_HEADER_LEN.checked_add(merge_bytes)
+        let expected_len = TOKENIZER_HEADER_LEN
+            .checked_add(merge_bytes)
             .and_then(|length| length.checked_add(added_bytes))
             .ok_or(HfTokenizerError::SizeOverflow)?;
         if tokenizer_block.len() != expected_len {
@@ -445,7 +517,9 @@ impl<'a> HfByteBpeTokenizer<'a> {
         let mut base_ids = [u32::MAX; 256];
         let mut seen_bytes = [false; 256];
         for id in 0..BASE_BYTE_COUNT {
-            let token = vocab.token_bytes(id).ok_or(HfTokenizerError::InvalidBaseByteMap)?;
+            let token = vocab
+                .token_bytes(id)
+                .ok_or(HfTokenizerError::InvalidBaseByteMap)?;
             if token.len() != 1 {
                 return Err(HfTokenizerError::InvalidBaseByteMap);
             }
@@ -466,7 +540,8 @@ impl<'a> HfByteBpeTokenizer<'a> {
         let added_records = &tokenizer_block[added_start..];
 
         let mut result_ids = Vec::new();
-        result_ids.try_reserve_exact(merge_count as usize)
+        result_ids
+            .try_reserve_exact(merge_count as usize)
             .map_err(|_| HfTokenizerError::AllocationFailed)?;
         result_ids.resize(merge_count as usize, false);
         let mut previous_pair = None;
@@ -496,10 +571,18 @@ impl<'a> HfByteBpeTokenizer<'a> {
                 return Err(HfTokenizerError::InvalidMergeResultId);
             }
             result_ids[rank] = true;
-            let left_bytes = vocab.token_bytes(left).ok_or(HfTokenizerError::InvalidMergeResultId)?;
-            let right_bytes = vocab.token_bytes(right).ok_or(HfTokenizerError::InvalidMergeResultId)?;
-            let merged = vocab.token_bytes(result).ok_or(HfTokenizerError::InvalidMergeResultId)?;
-            let expected_len = left_bytes.len().checked_add(right_bytes.len())
+            let left_bytes = vocab
+                .token_bytes(left)
+                .ok_or(HfTokenizerError::InvalidMergeResultId)?;
+            let right_bytes = vocab
+                .token_bytes(right)
+                .ok_or(HfTokenizerError::InvalidMergeResultId)?;
+            let merged = vocab
+                .token_bytes(result)
+                .ok_or(HfTokenizerError::InvalidMergeResultId)?;
+            let expected_len = left_bytes
+                .len()
+                .checked_add(right_bytes.len())
                 .ok_or(HfTokenizerError::SizeOverflow)?;
             if merged.len() != expected_len
                 || merged.get(..left_bytes.len()) != Some(left_bytes)
@@ -600,16 +683,20 @@ impl<'a> HfByteBpeTokenizer<'a> {
         let mut written = 0_usize;
         while cursor < bytes.len() {
             if let Some((id, matched_len)) = self.find_added_at(bytes, cursor) {
-                written += self.encode_plain(&bytes[plain_start..cursor], scratch, output, written)?;
+                written +=
+                    self.encode_plain(&bytes[plain_start..cursor], scratch, output, written)?;
                 if written >= output.len() {
                     return Err(HfTokenizerError::OutputTooSmall);
                 }
                 output[written] = id;
                 written += 1;
-                cursor = cursor.checked_add(matched_len).ok_or(HfTokenizerError::SizeOverflow)?;
+                cursor = cursor
+                    .checked_add(matched_len)
+                    .ok_or(HfTokenizerError::SizeOverflow)?;
                 plain_start = cursor;
             } else {
-                cursor = cursor.checked_add(utf8_width(bytes[cursor]))
+                cursor = cursor
+                    .checked_add(utf8_width(bytes[cursor]))
                     .ok_or(HfTokenizerError::SizeOverflow)?;
             }
         }
@@ -647,13 +734,15 @@ impl<'a> HfByteBpeTokenizer<'a> {
         for ch in original.nfc() {
             let mut buffer = [0_u8; 4];
             let encoded = ch.encode_utf8(&mut buffer).as_bytes();
-            if scratch.normalized.len().saturating_add(encoded.len()) > scratch.normalized.capacity() {
+            if scratch.normalized.len().saturating_add(encoded.len())
+                > scratch.normalized.capacity()
+            {
                 return Err(HfTokenizerError::ScratchTooSmall);
             }
             scratch.normalized.extend_from_slice(encoded);
         }
-        let normalized = std::str::from_utf8(&scratch.normalized)
-            .map_err(|_| HfTokenizerError::InvalidUtf8)?;
+        let normalized =
+            std::str::from_utf8(&scratch.normalized).map_err(|_| HfTokenizerError::InvalidUtf8)?;
 
         let mut previous_end = 0_usize;
         let mut written = output_offset;
@@ -681,7 +770,9 @@ impl<'a> HfByteBpeTokenizer<'a> {
                     output,
                     written,
                 )?;
-                written = written.checked_add(first).ok_or(HfTokenizerError::SizeOverflow)?;
+                written = written
+                    .checked_add(first)
+                    .ok_or(HfTokenizerError::SizeOverflow)?;
                 let last = self.encode_bpe_bytes(
                     &piece[split_at..],
                     &mut scratch.nodes,
@@ -689,7 +780,9 @@ impl<'a> HfByteBpeTokenizer<'a> {
                     output,
                     written,
                 )?;
-                written = written.checked_add(last).ok_or(HfTokenizerError::SizeOverflow)?;
+                written = written
+                    .checked_add(last)
+                    .ok_or(HfTokenizerError::SizeOverflow)?;
             } else {
                 let count = self.encode_bpe_bytes(
                     piece,
@@ -698,7 +791,9 @@ impl<'a> HfByteBpeTokenizer<'a> {
                     output,
                     written,
                 )?;
-                written = written.checked_add(count).ok_or(HfTokenizerError::SizeOverflow)?;
+                written = written
+                    .checked_add(count)
+                    .ok_or(HfTokenizerError::SizeOverflow)?;
             }
             previous_end = matched.end();
         }
@@ -725,8 +820,16 @@ impl<'a> HfByteBpeTokenizer<'a> {
             let node_index = u32::try_from(index).map_err(|_| HfTokenizerError::SizeOverflow)?;
             nodes.push(Node {
                 token_id: self.base_ids[usize::from(byte)],
-                previous: if index == 0 { INVALID_NODE } else { node_index - 1 },
-                next: if index + 1 == input.len() { INVALID_NODE } else { node_index + 1 },
+                previous: if index == 0 {
+                    INVALID_NODE
+                } else {
+                    node_index - 1
+                },
+                next: if index + 1 == input.len() {
+                    INVALID_NODE
+                } else {
+                    node_index + 1
+                },
                 generation: 0,
             });
         }
@@ -786,8 +889,12 @@ impl<'a> HfByteBpeTokenizer<'a> {
         let mut count = 0_usize;
         let mut current = if input.is_empty() { INVALID_NODE } else { 0 };
         while current != INVALID_NODE {
-            let node = nodes.get(current as usize).ok_or(HfTokenizerError::ScratchTooSmall)?;
-            let target = output_offset.checked_add(count).ok_or(HfTokenizerError::SizeOverflow)?;
+            let node = nodes
+                .get(current as usize)
+                .ok_or(HfTokenizerError::ScratchTooSmall)?;
+            let target = output_offset
+                .checked_add(count)
+                .ok_or(HfTokenizerError::SizeOverflow)?;
             if target >= output.len() {
                 return Err(HfTokenizerError::OutputTooSmall);
             }
@@ -805,8 +912,12 @@ impl<'a> HfByteBpeTokenizer<'a> {
         left_index: u32,
         right_index: u32,
     ) -> Result<(), HfTokenizerError> {
-        let left = *nodes.get(left_index as usize).ok_or(HfTokenizerError::ScratchTooSmall)?;
-        let right = *nodes.get(right_index as usize).ok_or(HfTokenizerError::ScratchTooSmall)?;
+        let left = *nodes
+            .get(left_index as usize)
+            .ok_or(HfTokenizerError::ScratchTooSmall)?;
+        let right = *nodes
+            .get(right_index as usize)
+            .ok_or(HfTokenizerError::ScratchTooSmall)?;
         if left.token_id == INVALID_NODE
             || right.token_id == INVALID_NODE
             || left.next != right_index
@@ -836,33 +947,50 @@ impl<'a> HfByteBpeTokenizer<'a> {
         while low < high {
             let middle = low + (high - low) / 2;
             let offset = middle * MERGE_RECORD_LEN;
-            let pair = (read_u32(self.merge_records, offset), read_u32(self.merge_records, offset + 4));
+            let pair = (
+                read_u32(self.merge_records, offset),
+                read_u32(self.merge_records, offset + 4),
+            );
             match pair.cmp(&target) {
                 core::cmp::Ordering::Less => low = middle + 1,
                 core::cmp::Ordering::Greater => high = middle,
-                core::cmp::Ordering::Equal => return Some(MergeRule {
-                    left_id,
-                    right_id,
-                    result_id: read_u32(self.merge_records, offset + 8),
-                }),
+                core::cmp::Ordering::Equal => {
+                    return Some(MergeRule {
+                        left_id,
+                        right_id,
+                        result_id: read_u32(self.merge_records, offset + 8),
+                    })
+                }
             }
         }
         None
     }
 
     /// Decode token IDs to the raw UTF-8 byte stream.
-    pub fn decode_into(&self, token_ids: &[u32], output: &mut [u8]) -> Result<usize, HfTokenizerError> {
+    pub fn decode_into(
+        &self,
+        token_ids: &[u32],
+        output: &mut [u8],
+    ) -> Result<usize, HfTokenizerError> {
         let mut required = 0_usize;
         for id in token_ids {
-            let bytes = self.vocab.token_bytes(*id).ok_or(HfTokenizerError::UnknownTokenId)?;
-            required = required.checked_add(bytes.len()).ok_or(HfTokenizerError::SizeOverflow)?;
+            let bytes = self
+                .vocab
+                .token_bytes(*id)
+                .ok_or(HfTokenizerError::UnknownTokenId)?;
+            required = required
+                .checked_add(bytes.len())
+                .ok_or(HfTokenizerError::SizeOverflow)?;
         }
         if output.len() < required {
             return Err(HfTokenizerError::OutputTooSmall);
         }
         let mut offset = 0_usize;
         for id in token_ids {
-            let bytes = self.vocab.token_bytes(*id).ok_or(HfTokenizerError::UnknownTokenId)?;
+            let bytes = self
+                .vocab
+                .token_bytes(*id)
+                .ok_or(HfTokenizerError::UnknownTokenId)?;
             let end = offset + bytes.len();
             output[offset..end].copy_from_slice(bytes);
             offset = end;
@@ -885,15 +1013,29 @@ impl HfBpeScratch {
         if maximum_input_bytes >= u32::MAX as usize {
             return Err(HfTokenizerError::SizeOverflow);
         }
-        let node_capacity = maximum_input_bytes.checked_mul(4).ok_or(HfTokenizerError::SizeOverflow)?;
-        let heap_capacity = node_capacity.checked_mul(2).ok_or(HfTokenizerError::SizeOverflow)?;
+        let node_capacity = maximum_input_bytes
+            .checked_mul(4)
+            .ok_or(HfTokenizerError::SizeOverflow)?;
+        let heap_capacity = node_capacity
+            .checked_mul(2)
+            .ok_or(HfTokenizerError::SizeOverflow)?;
         let mut nodes = Vec::new();
-        nodes.try_reserve_exact(node_capacity).map_err(|_| HfTokenizerError::AllocationFailed)?;
+        nodes
+            .try_reserve_exact(node_capacity)
+            .map_err(|_| HfTokenizerError::AllocationFailed)?;
         let mut heap = BinaryHeap::new();
-        heap.try_reserve_exact(heap_capacity).map_err(|_| HfTokenizerError::AllocationFailed)?;
+        heap.try_reserve_exact(heap_capacity)
+            .map_err(|_| HfTokenizerError::AllocationFailed)?;
         let mut normalized = Vec::new();
-        normalized.try_reserve_exact(node_capacity).map_err(|_| HfTokenizerError::AllocationFailed)?;
-        Ok(Self { nodes, heap, normalized, maximum_input_bytes })
+        normalized
+            .try_reserve_exact(node_capacity)
+            .map_err(|_| HfTokenizerError::AllocationFailed)?;
+        Ok(Self {
+            nodes,
+            heap,
+            normalized,
+            maximum_input_bytes,
+        })
     }
 
     pub fn capacity(&self) -> usize {
@@ -921,12 +1063,23 @@ fn read_u16(bytes: &[u8], offset: usize) -> u16 {
     u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
 }
 fn read_u32(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes([bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3]])
+    u32::from_le_bytes([
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+    ])
 }
 fn read_u64(bytes: &[u8], offset: usize) -> u64 {
     u64::from_le_bytes([
-        bytes[offset], bytes[offset + 1], bytes[offset + 2], bytes[offset + 3],
-        bytes[offset + 4], bytes[offset + 5], bytes[offset + 6], bytes[offset + 7],
+        bytes[offset],
+        bytes[offset + 1],
+        bytes[offset + 2],
+        bytes[offset + 3],
+        bytes[offset + 4],
+        bytes[offset + 5],
+        bytes[offset + 6],
+        bytes[offset + 7],
     ])
 }
 fn push_u16(bytes: &mut Vec<u8>, value: u16) {
@@ -966,18 +1119,24 @@ mod tests {
         let tokenizer = HfByteBpeTokenizer::parse(&otk, &otv).expect("parse v2");
         assert_eq!(tokenizer.vocab_size(), 259);
         assert_eq!(tokenizer.special_token_id(SpecialTokenKind::Eos), Some(257));
-        assert_eq!(tokenizer.special_token_id(SpecialTokenKind::ImEnd), Some(257));
+        assert_eq!(
+            tokenizer.special_token_id(SpecialTokenKind::ImEnd),
+            Some(257)
+        );
         assert_eq!(tokenizer.special_token_id(SpecialTokenKind::Pad), Some(0));
         assert_eq!(tokenizer.token_bytes(258), None);
 
         let mut scratch = HfBpeScratch::new(64).expect("scratch");
         let mut ids = [0_u32; 256];
-        let count = tokenizer.encode_into("hi<|im_end|>", &mut scratch, &mut ids)
+        let count = tokenizer
+            .encode_into("hi<|im_end|>", &mut scratch, &mut ids)
             .expect("encode");
         assert_eq!(&ids[..count], &[256, 257]);
 
         let mut decoded = [0_u8; 64];
-        let length = tokenizer.decode_into(&ids[..count], &mut decoded).expect("decode");
+        let length = tokenizer
+            .decode_into(&ids[..count], &mut decoded)
+            .expect("decode");
         assert_eq!(&decoded[..length], b"hi<|im_end|>");
         assert_eq!(
             tokenizer.decode_into(&[258], &mut decoded),
@@ -1005,16 +1164,22 @@ mod tests {
         let tokenizer = HfByteBpeTokenizer::parse(&otk, &otv).expect("parse");
         let mut scratch = HfBpeScratch::new(64).expect("scratch");
         let mut ids = [0_u32; 256];
-        let count = tokenizer.encode_into("ab ab", &mut scratch, &mut ids).expect("encode");
+        let count = tokenizer
+            .encode_into("ab ab", &mut scratch, &mut ids)
+            .expect("encode");
         // The pretokenizer splits the word pieces and whitespace; the merge cannot cross them.
         assert_eq!(&ids[..count], &[256, u32::from(b' '), 256]);
 
         let decomposed = "e\u{301}";
-        let count = tokenizer.encode_into(decomposed, &mut scratch, &mut ids).expect("NFC encode");
+        let count = tokenizer
+            .encode_into(decomposed, &mut scratch, &mut ids)
+            .expect("NFC encode");
         assert_eq!(count, 2);
         assert_eq!(&ids[..count], &[u32::from(0xc3_u8), u32::from(0xa9_u8)]);
         let mut decoded = [0_u8; 16];
-        let length = tokenizer.decode_into(&ids[..count], &mut decoded).expect("decode");
+        let length = tokenizer
+            .decode_into(&ids[..count], &mut decoded)
+            .expect("decode");
         assert_eq!(std::str::from_utf8(&decoded[..length]), Ok("é"));
     }
 
