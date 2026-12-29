@@ -437,7 +437,6 @@ fn build_loaded_weights<'a>(
     manifest: &ModelManifest<'_>,
     config: DecoderModelConfig,
 ) -> Result<LoadedDecoderWeights<'a>, ModelLoadError> {
-    let hidden = config.layer.hidden_size;
     let token_embeddings =
         matrix_from_storage(1, 3, ranges, float_storage, packed_storage, manifest)?;
     let final_norm = f32_from_storage(2, ranges, float_storage)?;
@@ -634,7 +633,6 @@ fn validate_decoder_tensor_map(
         )
         .ok_or(ModelLoadError::SizeOverflow)?;
     let mut parameter_sum = 0_u64;
-    let mut max_block = 0_u64;
     validate_norm_tensor(
         manifest,
         directory,
@@ -645,13 +643,14 @@ fn validate_decoder_tensor_map(
     validate_matrix_tensor(
         manifest,
         directory,
-        1,
-        [vocabulary, hidden, 0, 0],
-        2,
-        3,
+        MatrixTensorSpec {
+            tensor_id: 1,
+            dimensions: [vocabulary, hidden, 0, 0],
+            rank: 2,
+            scale_tensor_id: 3,
+        },
         &mut expected_count,
         &mut parameter_sum,
-        &mut max_block,
     )?;
 
     for layer_index in 0..manifest.layer_count {
@@ -688,13 +687,14 @@ fn validate_decoder_tensor_map(
             validate_matrix_tensor(
                 manifest,
                 directory,
-                base + offset,
-                dimensions,
-                2,
-                base + scale_offset,
+                MatrixTensorSpec {
+                    tensor_id: base + offset,
+                    dimensions,
+                    rank: 2,
+                    scale_tensor_id: base + scale_offset,
+                },
                 &mut expected_count,
                 &mut parameter_sum,
-                &mut max_block,
             )?;
         }
     }
@@ -717,7 +717,6 @@ fn validate_decoder_tensor_map(
     if parameter_sum != expected_parameter_count || parameter_sum != manifest.parameter_count {
         return Err(ModelLoadError::ParameterCountMismatch);
     }
-    let _ = max_block;
     Ok(())
 }
 
@@ -789,24 +788,28 @@ fn validate_norm_tensor(
     Ok(())
 }
 
-fn validate_matrix_tensor(
-    manifest: &ModelManifest<'_>,
-    directory: &[DirectoryEntry],
+#[derive(Debug, Clone, Copy)]
+struct MatrixTensorSpec {
     tensor_id: u32,
     dimensions: [u32; 4],
     rank: u8,
     scale_tensor_id: u32,
+}
+
+fn validate_matrix_tensor(
+    manifest: &ModelManifest<'_>,
+    directory: &[DirectoryEntry],
+    spec: MatrixTensorSpec,
     expected_count: &mut u32,
     parameter_sum: &mut u64,
-    max_block: &mut u64,
 ) -> Result<(), ModelLoadError> {
     let tensor = manifest
-        .find_tensor(tensor_id)
+        .find_tensor(spec.tensor_id)
         .ok_or(ModelLoadError::MissingTensor)?;
-    if tensor.rank != rank || tensor.dimensions != dimensions {
+    if tensor.rank != spec.rank || tensor.dimensions != spec.dimensions {
         return Err(ModelLoadError::TensorShapeMismatch);
     }
-    let rows = usize::try_from(dimensions[0]).map_err(|_| ModelLoadError::SizeOverflow)?;
+    let rows = usize::try_from(spec.dimensions[0]).map_err(|_| ModelLoadError::SizeOverflow)?;
     match tensor.dtype {
         TensorDType::F32 => {
             if tensor.quantization != 0 || tensor.scale_tensor_id != NO_SCALE_TENSOR {
@@ -814,13 +817,13 @@ fn validate_matrix_tensor(
             }
         }
         TensorDType::Ternary => {
-            if tensor.quantization != 1 || tensor.scale_tensor_id != scale_tensor_id {
+            if tensor.quantization != 1 || tensor.scale_tensor_id != spec.scale_tensor_id {
                 return Err(ModelLoadError::UnsupportedTensorEncoding);
             }
             validate_norm_tensor(
                 manifest,
                 directory,
-                scale_tensor_id,
+                spec.scale_tensor_id,
                 [
                     u32::try_from(rows).map_err(|_| ModelLoadError::SizeOverflow)?,
                     0,
@@ -842,7 +845,6 @@ fn validate_matrix_tensor(
     *parameter_sum = parameter_sum
         .checked_add(tensor.element_count)
         .ok_or(ModelLoadError::SizeOverflow)?;
-    *max_block = (*max_block).max(entry.stored_length);
     Ok(())
 }
 
