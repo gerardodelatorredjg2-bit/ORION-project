@@ -9,7 +9,10 @@
 
 pub mod hf;
 
-pub use hf::{HfAddedTokenData, HfBpeData, HfBpeScratch, HfByteBpeTokenizer, HfTokenizerError};
+pub use hf::{
+    HfAddedTokenData, HfBpeData, HfBpeScratch, HfByteBpeTokenizer, HfTokenizerError,
+    HF_BYTELEVEL_PRETOKENIZER_REGEX,
+};
 
 use core::cmp::Reverse;
 use core::fmt;
