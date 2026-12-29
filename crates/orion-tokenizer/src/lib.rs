@@ -684,7 +684,7 @@ pub enum Tokenizer<'a> {
     /// Native ORION byte-BPE v1.
     Native(ByteBpeTokenizer<'a>),
     /// External ByteLevel BPE v2 with NFC, Unicode pretokenization and AddedTokens.
-    HuggingFace(HfByteBpeTokenizer<'a>),
+    HuggingFace(Box<HfByteBpeTokenizer<'a>>),
 }
 
 /// Scratch selected for the tokenizer format loaded from ORX.
@@ -707,7 +707,7 @@ impl<'a> Tokenizer<'a> {
                 tokenizer_block,
                 vocabulary_block,
             )?)),
-            2 => Ok(Self::HuggingFace(
+            2 => Ok(Self::HuggingFace(Box::new(
                 HfByteBpeTokenizer::parse(tokenizer_block, vocabulary_block)
                     .map_err(TokenizerError::HuggingFace)?,
             )),
