@@ -250,6 +250,28 @@ Esta revisión completa el recorrido de inferencia de la arquitectura de referen
 
 La prueba end-to-end usa pesos sintéticos de 1 136 parámetros. Confirma que el contenedor, el tokenizer, los pesos y el runtime están conectados; no representa un checkpoint entrenado, una IA útil ni rendimiento en hardware real. El lector exige checksums, pero SHA-256 no autentica al autor del archivo.
 
+## 0.0.1.16 — Inferencia directa de matrices TERNARY5
+
+- [x] Introducir MatrixWeights para matrices F32 y TERNARY5 con escala F32 por fila.
+- [x] Conectar proyecciones Q/K/V/O, Gate/Up/Down y embeddings/LM head tied a la abstracción de matriz.
+- [x] Ejecutar matvec TERNARY5 directamente desde bytes packed, sin materializar una matriz F32.
+- [x] Separar la validación completa de códigos/padding del hot path por token.
+- [x] Cargar tensores TERNARY5 a un buffer packed caller-owned y conservar normas/escalas en storage F32.
+- [x] Informar requisitos de memoria F32 y packed por separado.
+- [x] Validar dtype, quantization, codec, longitudes, referencias a escalas y consistencia entre directorio ORX y ORMF.
+- [x] Añadir fixture ORX de 1 397 parámetros lógicos con embedding y proyección Q ternarias; ejecutar la sesión y generar EOS.
+- [x] Probar padding, códigos reservados, escalas no finitas, corrupción de checksum y discrepancia de cuantización.
+- [x] Adaptar el benchmark de una capa al nuevo tipo MatrixWeights.
+- [x] Pasar formato, Clippy, 95 tests, cross-check AArch64 y nueve smoke benchmarks de CI.
+- [ ] Medir TERNARY5 frente a F32 en throughput, latencia y RSS sobre la misma CPU física.
+- [ ] Optimizar decodificación TERNARY5 con tabla/LUT y kernels SIMD cuando la medición demuestre beneficio.
+- [ ] Probar memoria y rendimiento en dispositivos ARM reales; la compilación cruzada no equivale a una prueba física.
+- [ ] Añadir protocolo de chat y publicar un checkpoint entrenado con datos/licencias verificables.
+
+Para una matriz de R filas y C columnas, la carga de pesos TERNARY5 usa `ceil(R × C / 5)` bytes más `4 × R` bytes de escalas F32; F32 usa `4 × R × C` bytes. La reducción asintótica del payload de matriz se aproxima a 20×, pero las escalas, normas, embeddings no cuantizados, KV cache y activaciones reducen el ahorro total. No se afirma una mejora de velocidad: la ruta actual es escalar y los smoke benchmarks no comparan un decoder entrenado ni miden RSS.
+
+El fixture de integración es sintético. Demuestra que ORX, TERNARY5, escalas, tokenizer y decoder se conectan; no demuestra que ORION sea una IA conversacional útil ni que cumpla el presupuesto físico de 2 GiB.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
