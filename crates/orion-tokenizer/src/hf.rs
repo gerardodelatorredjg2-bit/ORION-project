@@ -151,7 +151,7 @@ impl HfBpeData {
             .into_iter()
             .flatten()
         {
-            if id >= vocab_count || self.vocab[id as usize].as_ref().is_none_or(Vec::is_empty) {
+            if id >= vocab_count || self.vocab[id as usize].as_ref().map_or(true, |bytes| bytes.is_empty()) {
                 return Err(HfTokenizerError::InvalidSpecialToken);
             }
         }
@@ -350,13 +350,6 @@ impl<'a> HfVocab<'a> {
         }
         self.payload.get(start..start.checked_add(length)?)
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-struct AddedTokenInfo {
-    token_id: u32,
-    kind: u16,
-    flags: u16,
 }
 
 /// OTK/OTV v2 parser and offline-independent runtime for GPT2/Qwen ByteLevel BPE.
@@ -622,7 +615,7 @@ impl<'a> HfByteBpeTokenizer<'a> {
             let id = read_u32(self.added_records, offset);
             let spelling = self.vocab.token_bytes(id)?;
             if input.get(start..start.checked_add(spelling.len())?) == Some(spelling)
-                && best.is_none_or(|(_, length)| spelling.len() > length)
+                && best.map_or(true, |(_, length)| spelling.len() > length)
             {
                 best = Some((id, spelling.len()));
             }
