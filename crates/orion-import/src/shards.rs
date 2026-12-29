@@ -75,22 +75,44 @@ impl ShardSetIndex {
         open_shard: &mut F,
         tensor_name: &str,
         destination: &mut W,
-    ) -> Result<u64, ImportError>
+    ) -> Result<u64, ShardImportError>
     where
         F: FnMut(&str) -> io::Result<R>,
         R: Read + Seek,
         W: Write,
     {
-        let tensor = self.tensor(tensor_name).ok_or(ImportError::TensorNotFound)?;
+        let tensor = self
+            .tensor(tensor_name)
+            .ok_or(ImportError::TensorNotFound)
+            .map_err(ShardImportError::Shard)?;
+        validate_shard_file_name(&tensor.shard_name)
+            .map_err(ShardImportError::Index)?;
         let shard = self
             .shards
             .iter()
             .find(|shard| shard.file_name == tensor.shard_name)
-            .ok_or(ImportError::InvalidShardIndex)?;
-        let mut source = open_shard(&shard.file_name)?;
+            .ok_or(ShardIndexError::InvalidShardIndex)
+            .map_err(ShardImportError::Index)?;
+        validate_shard_file_name(&shard.file_name).map_err(ShardImportError::Index)?;
+        let source_tensor = shard
+            .index
+            .tensor(tensor_name)
+            .ok_or(ShardIndexError::MissingIndexedTensor)
+            .map_err(ShardImportError::Index)?;
+        if source_tensor != &tensor.source {
+            return Err(ShardIndexError::InvalidShardIndex.into());
+        }
+        let mut source = open_shard(&shard.file_name).map_err(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                ShardImportError::Index(ShardIndexError::MissingShard)
+            } else {
+                ShardImportError::Io(error)
+            }
+        })?;
         shard
             .index
             .copy_tensor_to(&mut source, tensor_name, destination)
+            .map_err(ShardImportError::Shard)
     }
 }
 
