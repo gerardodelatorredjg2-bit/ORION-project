@@ -664,10 +664,36 @@ mod tests {
         );
 
         let (mut bytes, directory) = valid_fixture();
-        bytes[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        bytes[4..6].copy_from_slice(&2_u16.to_le_bytes());
         assert_eq!(
             ModelManifest::parse(&bytes, &directory),
             Err(ManifestError::UnsupportedVersion)
+        );
+    }
+
+    #[test]
+    fn parses_ormf_v1_1_model_config_reference_and_rejects_wrong_block() {
+        let (mut bytes, mut directory) = valid_fixture();
+        bytes[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        bytes[68..72].copy_from_slice(&4_u32.to_le_bytes());
+        directory.push(directory_entry(BLOCK_MODEL_CONFIG, CODEC_RAW, 0, 32, 32));
+
+        let parsed = ModelManifest::parse(&bytes, &directory).expect("valid ORMF 1.1");
+        assert_eq!(parsed.schema_minor, 1);
+        assert_eq!(parsed.model_config_block_index, Some(4));
+
+        let mut wrong = directory.clone();
+        wrong[4].block_kind = BLOCK_TENSOR_DATA;
+        assert_eq!(
+            ModelManifest::parse(&bytes, &wrong),
+            Err(ManifestError::InvalidModelConfigBlock)
+        );
+
+        let mut nonzero_reserved = bytes;
+        nonzero_reserved[79] = 1;
+        assert_eq!(
+            ModelManifest::parse(&nonzero_reserved, &directory),
+            Err(ManifestError::NonZeroReserved)
         );
     }
 
