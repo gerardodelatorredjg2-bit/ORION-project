@@ -1,5 +1,17 @@
 # Changelog
 
+## ORION 0.0.1.18
+
+- Reestructura el matvec TERNARY5 para procesar primer grupo, grupos interiores y último grupo de cada fila por segmentos.
+- Elimina la condición de pertenencia a fila por peso.
+- Sustituye el `match` ternario dentro del bucle por acumulación `activation × weight`.
+- Conserva decodificación mediante la LUT existente y validación previa de códigos/padding.
+- Amplía la prueba de referencia a 12 filas y 17 columnas para cubrir offsets y cruces de grupo.
+- CI #182: formato, Clippy, tests, AArch64 y diez smoke benchmarks pasaron.
+
+Primer resultado en CI #182 (Intel Xeon 6975P-C, 4 vCPU): F32 9.592 tokens/s, TERNARY5 12.771 tokens/s (1,33×). Payload de pesos/escalas 14,87× menor y error de logits igual al baseline: MAE 0,082155, máximo 0,349648. Es una sola ejecución en runner virtualizado; hace falta confirmación independiente y pruebas ARM físicas antes de considerarlo estable.
+
+
 ## ORION 0.0.1.17
 
 - Añade `decoder_matrix_compare`, benchmark end-to-end de prefill para dos instancias del decoder de dos capas con las mismas formas y pesos sintéticos de origen.
