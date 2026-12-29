@@ -1,5 +1,20 @@
 # Changelog
 
+## ORION 0.0.1.15
+
+- Extiende ORMF a v1.1 con una referencia al bloque ODC1; mantiene lectura de ORMF v1.0.
+- Añade el tipo de bloque ORX MODEL_CONFIG (0x0006) para los parámetros específicos del decoder.
+- Añade ODC1 de 32 bytes: query_heads, kv_heads, intermediate_size, rope_theta y rms_epsilon.
+- Añade preflight de carga con tamaños de buffers F32, KV cache y scratch calculados mediante operaciones checked.
+- Añade loader ORX por bloques para ORION_DECODER_V1; valida IDs, formas, conteo, F32 RAW, escalas y SHA-256.
+- Conecta los bloques OTK/OTV con orion-runtime y exige un token EOS válido.
+- Decodifica los tensores F32 bloque a bloque en almacenamiento del llamador; no carga el archivo ORX completo.
+- Añade fixture ORX diminuto de extremo a extremo: inspección, carga, round-trip UTF-8 y generación EOS con el decoder.
+- Añade una prueba que corrompe el bloque de pesos y verifica que la carga falla por checksum.
+
+La ruta actual es F32 RAW y sirve como baseline funcional, no como formato de pesos eficiente para 2 GiB. El fixture usa parámetros sintéticos, no es un modelo conversacional entrenado.
+
+
 ## ORION 0.0.1.14
 
 - Añade OrionDecoder, wrapper que valida y mantiene embeddings, normas y pesos F32 de toda la pila.
