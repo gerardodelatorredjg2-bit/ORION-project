@@ -396,6 +396,23 @@ Con esta revisión el empaquetador puede crear un ORX completo sin tener los blo
 
 Esta revisión aporta un formato de mapeo explícito, no un mapa de una arquitectura concreta. El llamador continúa siendo responsable de asignar IDs y posiciones finales de bloque. No se infiere semántica por dimensiones ni nombres parecidos.
 
+## 0.0.1.26 — Importación de checkpoints Safetensors multi-shard
+
+- [x] Parsear el índice global `model.safetensors.index.json` con límite de tamaño.
+- [x] Rechazar claves JSON duplicadas en `metadata` y `weight_map`.
+- [x] Validar nombres de shard simples, extensión Safetensors y rechazo de traversal/rutas.
+- [x] Abrir e inspeccionar todos los shards declarados y validar cada encabezado/payload.
+- [x] Exigir correspondencia exacta entre `weight_map` y los tensores físicos.
+- [x] Rechazar tensores duplicados, ausentes, no indexados o asignados al shard incorrecto.
+- [x] Comprobar `metadata.total_size` y aplicar límites agregados de bytes/shards/tensores.
+- [x] Integrar mapas explícitos de IDs ORMF y tipos objetivo a través de todos los shards.
+- [x] Copiar/convertir BF16/F16→F32 desde el shard correcto por streaming.
+- [x] Revalidar el mapa antes de abrir el archivo y probar índices/tensores alterados.
+- [ ] Añadir reglas de transformación específicas de arquitectura (biases, layouts, fusiones QKV y RoPE) tras definir una especificación.
+- [ ] Importar tokenizer.json y demostrar equivalencia exacta de IDs y tokens especiales.
+
+El índice sigue siendo neutral. No se interpreta semántica desde el nombre de un tensor ni se escoge un modelo. La función que abre cada shard la proporciona el llamador; debe restringir el acceso al directorio del checkpoint y evitar que enlaces simbólicos salgan de esa raíz.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.
