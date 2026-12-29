@@ -1085,6 +1085,26 @@ mod tests {
         (tokenizer, vocabulary)
     }
 
+    fn tokenizer_blocks_v2() -> (Vec<u8>, Vec<u8>) {
+        let mut vocab: Vec<Option<Vec<u8>>> = (0_u16..=255)
+            .map(|byte| Some(vec![byte as u8]))
+            .collect();
+        vocab.push(Some(b"<|eos|>".to_vec()));
+        let data = orion_tokenizer::HfBpeData {
+            vocab,
+            merges: Vec::new(),
+            added_tokens: vec![orion_tokenizer::HfAddedTokenData {
+                token_id: 256,
+                kind: Some(SpecialTokenKind::Eos),
+                special: true,
+            }],
+            bos_token_id: None,
+            eos_token_id: Some(256),
+            pad_token_id: None,
+        };
+        data.serialize().expect("serialize HF-compatible tokenizer")
+    }
+
     fn make_f32_tensor(id: u32, rank: u8, dimensions: [u32; 4], values: Vec<f32>) -> TestTensor {
         let element_count = values.len() as u64;
         let data = values
@@ -1224,6 +1244,13 @@ mod tests {
 
     fn make_orx_file() -> Vec<u8> {
         let (tokenizer, vocabulary) = tokenizer_blocks();
+        make_orx_file_with_tokenizer_blocks(tokenizer, vocabulary)
+    }
+
+    fn make_orx_file_with_tokenizer_blocks(
+        tokenizer: Vec<u8>,
+        vocabulary: Vec<u8>,
+    ) -> Vec<u8> {
         let tensors = make_tensors();
         assert_eq!(tensors.len(), TENSOR_COUNT);
 
@@ -1482,6 +1509,55 @@ mod tests {
         assert_eq!(output[0], 256);
         assert_eq!(result.stop_reason, StopReason::Eos);
         assert_eq!(result.generated_tokens, 1);
+    }
+
+    #[test]
+    fn loads_hugging_face_otk_v2_from_complete_orx_artifact() {
+        let (tokenizer, vocabulary) = tokenizer_blocks_v2();
+        let file = make_orx_file_with_tokenizer_blocks(tokenizer, vocabulary);
+        let mut reader = OrxReader::open(Cursor::new(file)).expect("valid ORX");
+        let mut manifest_buffer = vec![0_u8; 80 + TENSOR_COUNT * 48];
+        let mut config_buffer = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
+        let requirements = inspect_decoder_load_requirements(
+            &mut reader,
+            &mut manifest_buffer,
+            &mut config_buffer,
+        )
+        .expect("inspect OTK v2 model");
+        let mut buffers = allocate_loader_buffers(requirements);
+        let artifact = load_decoder_artifact(
+            &mut reader,
+            &mut manifest_buffer,
+            &mut config_buffer,
+            &mut buffers.tokenizer,
+            &mut buffers.vocabulary,
+            &mut buffers.tensor,
+            &mut buffers.weights_f32,
+            &mut buffers.weights_packed,
+        )
+        .expect("load OTK v2 model");
+
+        assert!(matches!(
+            &artifact.tokenizer,
+            orion_tokenizer::Tokenizer::HuggingFace(_)
+        ));
+        assert_eq!(artifact.eos_token_id, 256);
+        assert_eq!(artifact.tokenizer.vocab_size(), VOCABULARY as u32);
+
+        let mut scratch = artifact.tokenizer.new_scratch(32).expect("v2 scratch");
+        let mut token_ids = [0_u32; 32];
+        let count = artifact
+            .tokenizer
+            .encode_into("ñ<|eos|>", &mut scratch, &mut token_ids)
+            .expect("encode UTF-8 and AddedToken");
+        assert_eq!(token_ids[count - 1], 256);
+
+        let mut decoded = [0_u8; 32];
+        let length = artifact
+            .tokenizer
+            .decode_into(&token_ids[..count], &mut decoded)
+            .expect("decode v2");
+        assert_eq!(&decoded[..length], "ñ<|eos|>".as_bytes());
     }
 
     #[test]
