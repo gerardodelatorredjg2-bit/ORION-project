@@ -38,7 +38,13 @@
           "en"
         ],
         "reconstruction": "reconstruct conversation branches from message_tree_id, parent_id and message_id; preserve provenance; select one deterministic assistant branch",
-        "assistant_rank_policy": "rank 0 only, subject to confirming rank semantics in source documentation"
+        "assistant_rank_policy": "when a prompt has multiple assistant siblings, keep only the unique rank 0 (the dataset documents it as the most preferred); when exactly one assistant reply has no rank, keep it; never promote a lower-ranked reply if rank 0 is filtered",
+        "input_policy": {
+          "format": "flat OASST messages JSONL or JSONL.GZ exported from one Hub split",
+          "splits": ["train", "validation"],
+          "split_is_supplied_by_operator": true,
+          "do_not_assign_train_to_the_combined_ready_messages_file": true
+        }
       },
       "known_risks": [
         "Crowd-sourced content still requires review of privacy, consent, PII and contribution terms.",
