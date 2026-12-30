@@ -47,7 +47,14 @@
           ],
           "split_is_supplied_by_operator": true,
           "do_not_assign_train_to_the_combined_ready_messages_file": true
-        }
+        },
+        "preserve_fields": [
+          "lang",
+          "message_id",
+          "message_tree_id",
+          "parent_id",
+          "rank"
+        ]
       },
       "known_risks": [
         "Crowd-sourced content still requires review of privacy, consent, PII and contribution terms.",
