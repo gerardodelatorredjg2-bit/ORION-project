@@ -1,6 +1,6 @@
 # Pila decoder y sesión autoregresiva
 
-Estado: implementado en ORION 0.0.1.16. Admite pesos F32 o matrices TERNARY5 packed con una escala F32 por fila, ya sea aportados por el llamador o cargados desde ORX. No incluye un checkpoint entrenado.
+Estado: la pila base se implementó en ORION 0.0.1.14 y su ruta de carga ORX en 0.0.1.15. En 0.0.1.33 admite matrices F32, BF16 y TERNARY5 packed con una escala F32 por fila. Los pesos BF16 se ejecutan desde almacenamiento de 16 bits sin expansión permanente a F32. No incluye un checkpoint entrenado ni el loader QWEN2_DECODER_V1 completo.
 
 ## Flujo de ejecución
 
@@ -32,7 +32,7 @@ La pila implementa ORION Decoder Baseline v1. Las formas son:
 | gate_projection / up_projection | [I, H] por capa |
 | down_projection | [H, I] por capa |
 
-V es vocabulary_size, H es hidden_size, Nkv es kv_heads, D es head_dim e I es intermediate_size. Las normas y escalas son F32; cada matriz puede ser F32 row-major o TERNARY5 packed row-major con un factor F32 por fila. No se usan bias en esta referencia.
+V es vocabulary_size, H es hidden_size, Nkv es kv_heads, D es head_dim e I es intermediate_size. Las normas y escalas son F32; cada matriz puede ser F32 row-major, BF16 row-major o TERNARY5 packed row-major con un factor F32 por fila. BF16×F32 se convierte peso a peso durante el matvec y acumula en F64. El embedding BF16 convierte únicamente la fila seleccionada. No se usan bias en esta referencia.
 
 El constructor valida la configuración, los productos de dimensiones con checked arithmetic, cada longitud de tensor y todos los valores finitos. Para TERNARY5 también valida una vez los códigos base-3 y el padding neutro final. El hot path por token no vuelve a escanear todas las matrices; procesa los grupos packed directamente.
 
