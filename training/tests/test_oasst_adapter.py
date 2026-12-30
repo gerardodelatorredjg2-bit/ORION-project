@@ -122,6 +122,11 @@ class OasstAdapterTests(unittest.TestCase):
                 self.row("p1", "a0", "prompter", "¿Qué elementos necesita?"),
                 self.row("a2", "p1", "assistant", "Necesita luz, agua y dióxido de carbono.", rank=0),
                 self.row("a3", "p1", "assistant", "Solo necesita agua.", rank=1),
+                self.row("p4", None, "prompter", "¿Qué necesita una planta?"),
+                self.row("a4", "p4", "assistant", "Agua, luz y nutrientes."),  # rank omitted for a singleton reply
+                self.row("p5", None, "prompter", "Pregunta con una respuesta preferida sintética."),
+                self.row("a5-best", "p5", "assistant", "Respuesta preferida sintética.", rank=0, synthetic=True),
+                self.row("a5-second", "p5", "assistant", "Alternativa inferior.", rank=1),
                 self.row("en-user", None, "prompter", "What is photosynthesis?", language="en"),
                 self.row("synthetic", None, "prompter", "Texto sintético excluido.", synthetic=True),
                 self.row("unreviewed", None, "prompter", "Texto sin revisión.", review_result=False),
@@ -135,14 +140,17 @@ class OasstAdapterTests(unittest.TestCase):
             for line in self.output.read_text(encoding="utf-8").splitlines()
         ]
 
-        self.assertEqual(report["output_records"], 2)
+        self.assertEqual(report["output_records"], 3)
         self.assertEqual(report["rights_review_status"], "approved")
-        self.assertEqual(report["source_counts"]["accepted_source_messages"], 6)
+        self.assertEqual(report["source_counts"]["accepted_source_messages"], 10)
         self.assertEqual(report["source_counts"]["other_language"], 1)
-        self.assertEqual(report["source_counts"]["synthetic_or_unknown"], 1)
+        self.assertEqual(report["source_counts"]["synthetic_or_unknown"], 2)
         self.assertEqual(report["source_counts"]["unreviewed_or_rejected"], 1)
         self.assertEqual(report["source_counts"]["deleted_or_unknown"], 1)
-        self.assertEqual([item["id"] for item in records], ["oasst1-a0", "oasst1-a2"])
+        self.assertEqual(
+            [item["id"] for item in records],
+            ["oasst1-a0", "oasst1-a2", "oasst1-a4"],
+        )
         self.assertEqual(
             records[0]["messages"],
             [
@@ -164,6 +172,8 @@ class OasstAdapterTests(unittest.TestCase):
         self.assertEqual(records[1]["metadata"]["assistant_rank"], 0)
         self.assertNotIn("a1", json.dumps(records, ensure_ascii=False))
         self.assertNotIn("a3", json.dumps(records, ensure_ascii=False))
+        self.assertNotIn("a5-second", json.dumps(records, ensure_ascii=False))
+        self.assertEqual(report["source_counts"]["ranked_alternative_messages"], 3)
 
         registry = self.source_registry()
         source = next(
@@ -199,7 +209,7 @@ class OasstAdapterTests(unittest.TestCase):
             output_dir=self.root / "audited",
         )
         self.assertEqual(audit_report["status"], "ready")
-        self.assertEqual(audit_report["accepted_records"], 2)
+        self.assertEqual(audit_report["accepted_records"], 3)
 
     def test_rejects_ambiguous_rank_zero_children_and_does_not_publish(self) -> None:
         self.write_registry(approved=True)
