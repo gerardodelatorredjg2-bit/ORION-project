@@ -139,74 +139,127 @@ def _insert_row(
     counters: Counter[str],
 ) -> None:
     if not isinstance(row, dict):
-        counters["invalid_record"] += 1
-        return
-
-    if row.get("tree_state") != "ready_for_export":
-        counters["not_ready_for_export"] += 1
-        return
-    if row.get("deleted") is not False:
-        counters["deleted_or_unknown"] += 1
-        return
-    if row.get("review_result") is not True:
-        counters["unreviewed_or_rejected"] += 1
-        return
-    if row.get("synthetic") is not False:
-        counters["synthetic_or_unknown"] += 1
-        return
-    if row.get("lang") != language:
-        counters["other_language"] += 1
-        return
+        raise OasstImportError(f"la fila {line_number} no es un objeto JSON")
 
     message_id = row.get("message_id")
     tree_id = row.get("message_tree_id")
     parent_id = row.get("parent_id")
     role = row.get("role")
-    text = row.get("text")
     rank = row.get("rank")
 
+    # Estos campos definen la estructura del árbol y la selección por votos.
+    # Si faltan o son incoherentes, abortamos: no debemos promover otra rama
+    # porque una alternativa preferida haya quedado invisible.
     if not isinstance(message_id, str) or not message_id.strip() or len(message_id) > 128:
-        counters["invalid_message_id"] += 1
-        return
+        raise OasstImportError(f"message_id estructural inválido en la fila {line_number}")
     if not isinstance(tree_id, str) or not tree_id.strip() or len(tree_id) > 128:
-        counters["invalid_tree_id"] += 1
-        return
+        raise OasstImportError(f"message_tree_id estructural inválido en la fila {line_number}")
     if parent_id is not None and (
         not isinstance(parent_id, str) or not parent_id.strip() or len(parent_id) > 128
     ):
-        counters["invalid_parent_id"] += 1
-        return
+        raise OasstImportError(f"parent_id estructural inválido en la fila {line_number}")
     if role not in {"prompter", "assistant"}:
-        counters["unsupported_role"] += 1
-        return
-    if not isinstance(text, str) or not text.strip() or len(text) > MAX_TEXT_CHARS or "\x00" in text:
-        counters["invalid_text"] += 1
-        return
+        raise OasstImportError(f"role desconocido en la fila {line_number}: {role!r}")
     if role == "prompter":
         if rank is not None:
-            counters["invalid_rank"] += 1
-            return
-        rank_value = -1
+            raise OasstImportError(f"rank de prompter inesperado en la fila {line_number}")
+        rank_value = None
     else:
-        if isinstance(rank, bool) or not isinstance(rank, int) or rank < 0:
-            counters["invalid_rank"] += 1
-            return
+        if rank is not None and (
+            isinstance(rank, bool) or not isinstance(rank, int) or rank < 0
+        ):
+            raise OasstImportError(f"rank de assistant inválido en la fila {line_number}")
+        # OASST1 puede omitir rank cuando solo existe una respuesta hermana.
         rank_value = rank
 
+    text = row.get("text")
+    text_valid = isinstance(text, str) and bool(text.strip()) and len(text) <= MAX_TEXT_CHARS and "\x00" not in text
+    language_value = row.get("lang")
+    language_valid = isinstance(language_value, str) and bool(language_value.strip())
+
+    filter_reason: str | None = None
+    if row.get("tree_state") != "ready_for_export":
+        filter_reason = "not_ready_for_export"
+    elif row.get("deleted") is not False:
+        filter_reason = "deleted_or_unknown"
+    elif row.get("review_result") is not True:
+        filter_reason = "unreviewed_or_rejected"
+    elif row.get("synthetic") is not False:
+        filter_reason = "synthetic_or_unknown"
+    elif not language_valid:
+        filter_reason = "invalid_language"
+    elif language_value != language:
+        filter_reason = "other_language"
+    elif not text_valid:
+        filter_reason = "invalid_text"
+
+    eligible = filter_reason is None
+    stored_text = text if text_valid else ""
     try:
         database.execute(
             """
             INSERT INTO messages
-            (message_id, tree_id, parent_id, role, text, language, rank, line_number)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (message_id, tree_id, parent_id, role, text, language, rank,
+             eligible, filter_reason, line_number)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (message_id, tree_id, parent_id, role, text, language, rank_value, line_number),
+            (
+                message_id,
+                tree_id,
+                parent_id,
+                role,
+                stored_text,
+                language_value if language_valid else "",
+                rank_value,
+                1 if eligible else 0,
+                filter_reason,
+                line_number,
+            ),
         )
     except sqlite3.IntegrityError as exc:
-        if "messages.message_id" in str(exc) or "UNIQUE constraint failed" in str(exc):
+        if "UNIQUE constraint failed" in str(exc):
             raise OasstImportError(f"message_id duplicado: {message_id}") from exc
         raise
-    counters["accepted_source_messages"] += 1
+
+    counters["stored_structural_messages"] += 1
+    if eligible:
+        counters["accepted_source_messages"] += 1
+    else:
+        counters[filter_reason or "filtered"] += 1
+
+
+def _is_preferred_assistant(
+    database: sqlite3.Connection,
+    *,
+    message_id: str,
+    parent_id: str | None,
+    tree_id: str,
+    rank: int | None,
+) -> bool:
+    if parent_id is None:
+        return False
+    siblings = database.execute(
+        """
+        SELECT message_id, rank
+        FROM messages
+        WHERE parent_id = ? AND tree_id = ? AND role = 'assistant'
+        ORDER BY line_number, message_id
+        """,
+        (parent_id, tree_id),
+    ).fetchall()
+    if len(siblings) == 1:
+        sibling_id, sibling_rank = siblings[0]
+        return sibling_id == message_id and sibling_rank in (None, 0)
+
+    # Si hay alternativas, todas deben tener rangos definidos y únicos. Se
+    # selecciona rank=0 aunque esa fila esté filtrada: no se "promociona" rank=1.
+    ranks = [sibling_rank for _, sibling_rank in siblings]
+    if not siblings or any(value is None for value in ranks):
+        return False
+    if len(set(ranks)) != len(ranks):
+        return False
+    winners = [sibling_id for sibling_id, sibling_rank in siblings if sibling_rank == 0]
+    return len(winners) == 1 and winners[0] == message_id and rank == 0
 
 
 def _conversation_for_target(
@@ -214,7 +267,7 @@ def _conversation_for_target(
     target_id: str,
 ) -> tuple[list[dict[str, str]] | None, str | None, str | None, list[str] | None]:
     current_id: str | None = target_id
-    chain: list[tuple[str, str | None, str, str, str, int]] = []
+    chain: list[tuple[str, str | None, str, str, str, int | None, int, str | None]] = []
     visited: set[str] = set()
     target_tree: str | None = None
 
@@ -226,18 +279,28 @@ def _conversation_for_target(
         visited.add(current_id)
         row = database.execute(
             """
-            SELECT message_id, parent_id, tree_id, role, text, rank
+            SELECT message_id, parent_id, tree_id, role, text, rank, eligible, filter_reason
             FROM messages WHERE message_id = ?
             """,
             (current_id,),
         ).fetchone()
         if row is None:
-            return None, "missing_or_filtered_ancestor", None, None
-        message_id, parent_id, tree_id, role, text, rank = row
+            return None, "missing_ancestor", None, None
+        message_id, parent_id, tree_id, role, text, rank, eligible, filter_reason = row
         if target_tree is None:
             target_tree = tree_id
         elif tree_id != target_tree:
             return None, "cross_tree_parent", None, None
+        if not eligible:
+            return None, "filtered_ancestor:" + str(filter_reason), None, None
+        if role == "assistant" and not _is_preferred_assistant(
+            database,
+            message_id=message_id,
+            parent_id=parent_id,
+            tree_id=tree_id,
+            rank=rank,
+        ):
+            return None, "nonpreferred_or_ambiguous_assistant", None, None
         chain.append(row)
         current_id = parent_id
 
@@ -246,18 +309,16 @@ def _conversation_for_target(
         return None, "invalid_conversation_length", None, None
     if chain[0][1] is not None or chain[0][3] != "prompter":
         return None, "invalid_root", None, None
-    if chain[-1][0] != target_id or chain[-1][3] != "assistant" or chain[-1][5] != 0:
+    if chain[-1][0] != target_id or chain[-1][3] != "assistant":
         return None, "invalid_target", None, None
 
     messages: list[dict[str, str]] = []
     message_ids: list[str] = []
     for index, row in enumerate(chain):
-        message_id, _, _, role, text, rank = row
+        message_id, _, _, role, text, _, _, _ = row
         expected_role = "prompter" if index % 2 == 0 else "assistant"
         if role != expected_role:
             return None, "non_alternating_roles", None, None
-        if role == "assistant" and rank != 0:
-            return None, "nonpreferred_ancestor", None, None
         messages.append({
             "role": "user" if role == "prompter" else "assistant",
             "content": text,
@@ -267,7 +328,6 @@ def _conversation_for_target(
     if messages[-1]["role"] != "assistant":
         return None, "conversation_does_not_end_with_assistant", None, None
     return messages, None, target_tree, message_ids
-
 
 def convert_oasst_messages(
     *,
@@ -316,7 +376,9 @@ def convert_oasst_messages(
                     role TEXT NOT NULL,
                     text TEXT NOT NULL,
                     language TEXT NOT NULL,
-                    rank INTEGER NOT NULL,
+                    rank INTEGER,
+                    eligible INTEGER NOT NULL,
+                    filter_reason TEXT,
                     line_number INTEGER NOT NULL
                 )
                 """
@@ -341,29 +403,25 @@ def convert_oasst_messages(
                 raise OasstImportError(f"no se pudo leer el input: {exc}") from exc
 
             database.commit()
-            rank_zero_targets = database.execute(
+            target_assistants = database.execute(
                 """
-                SELECT message_id, parent_id
+                SELECT message_id, parent_id, tree_id, rank
                 FROM messages
-                WHERE role = 'assistant' AND rank = 0
+                WHERE role = 'assistant' AND eligible = 1 AND (rank = 0 OR rank IS NULL)
                 ORDER BY line_number, message_id
                 """
             )
 
             with staged_output.open("wb") as output:
-                for target_id, parent_id in rank_zero_targets:
-                    if parent_id is None:
-                        rejected_conversations["assistant_without_parent"] += 1
-                        continue
-                    rank_zero_siblings = database.execute(
-                        """
-                        SELECT COUNT(*) FROM messages
-                        WHERE role = 'assistant' AND rank = 0 AND parent_id = ?
-                        """,
-                        (parent_id,),
-                    ).fetchone()[0]
-                    if rank_zero_siblings != 1:
-                        rejected_conversations["ambiguous_rank_zero_siblings"] += 1
+                for target_id, parent_id, tree_id, rank in target_assistants:
+                    if not _is_preferred_assistant(
+                        database,
+                        message_id=target_id,
+                        parent_id=parent_id,
+                        tree_id=tree_id,
+                        rank=rank,
+                    ):
+                        rejected_conversations["not_preferred_or_ambiguous_rank"] += 1
                         continue
 
                     messages, reason, tree_id, message_ids = _conversation_for_target(
