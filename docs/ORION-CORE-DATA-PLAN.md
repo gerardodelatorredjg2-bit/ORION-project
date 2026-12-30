@@ -31,10 +31,10 @@ Filtro propuesto antes de convertir:
 - `synthetic == false`;
 - conservar solo `prompter` y `assistant`, convirtiendo `prompter` a `user`;
 - conservar `lang`, `message_id`, `message_tree_id`, fecha y metadatos de evaluación para trazabilidad;
-- estudiar `rank == 0` como selección inicial de respuestas, pero confirmar primero su semántica y cómo se relaciona con las ramas del árbol;
+- cuando hay varias respuestas hermanas, conservar la única `rank == 0` (la documentación oficial dice que es la más preferida); si solo hay una respuesta y no tiene `rank`, conservarla; nunca promover `rank == 1` si `rank == 0` fue filtrada;
 - reconstruir una ruta conversacional determinista; no concatenar mensajes de distintas ramas como si fueran una sola respuesta.
 
-El split nativo `validation` se mantiene separado. El adaptador debe registrar qué mensajes se descartaron y por qué. Antes de uso, revisar PII, privacidad, términos de contribución y alcance real de la licencia Apache-2.0 del repositorio. La etiqueta de licencia no equivale a una auditoría de derechos de cada mensaje.
+El adaptador `training/orion_corpus/oasst.py` reconstruye las rutas de conversación a partir de los IDs de padre. La semántica de `rank` está descrita en el README oficial de OASST1: el rango 0 es la respuesta más preferida cuando hay alternativas, y puede omitirse si solo existe una respuesta. El adaptador conserva todos los nodos estructurales —incluidos los filtrados— para no elevar una alternativa inferior cuando la mejor respuesta quedó excluida.\n\nEl split nativo `validation` se mantiene separado. El adaptador recibe un archivo exportado por separado para cada split; el archivo plano combinado `2023-04-12_oasst_ready.messages.jsonl.gz` no lleva la etiqueta train/validation y no se debe marcar completo como train. Antes de uso, revisar PII, privacidad, términos de contribución y alcance real de la licencia Apache-2.0 del repositorio. La etiqueta de licencia no equivale a una auditoría de derechos de cada mensaje.
 
 ### B. Texto de preentrenamiento — FineWeb-2 español
 
