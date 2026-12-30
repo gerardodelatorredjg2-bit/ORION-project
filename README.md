@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.31 — perfil versionado Qwen2**. ORMF ya reconoce tensores BF16 y ORION tiene un mapa Qwen2/QDC1 separado de ORION_DECODER_V1, con RoPE split-half, bias Q/K/V y embeddings atados declarados. Es un contrato validado, no una carga de checkpoint: faltan kernel y loader BF16 y la conversión Safetensors.
+> Estado: **0.0.1.32 — estrategia de entrenamiento ORION-Core**. Se fija Qwen3-4B-Instruct-2507 como maestro para destilación textual, Qwen3-8B como verificador selectivo y ORION-Core como primera familia propia (objetivo aproximado 0.5B). Todavía no hay entrenamiento ejecutado ni pesos ORION publicados.
 
 ## Objetivo
 
@@ -37,6 +37,7 @@ Construir un asistente conversacional que:
 - **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto desde slices o rangos de archivo.
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
+- **ORION-Core:** primera familia generalista propia; plan de entrenamiento y destilación documentado.
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
 - **orion-import:** índice Safetensors simple/multi-shard, mapeo explícito, conversión de dtypes y conversor offline estricto de `tokenizer.json`.
 
@@ -104,6 +105,14 @@ rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
+## Decisión de entrenamiento de 0.0.1.32
+
+La primera familia de modelos se llamará **ORION-Core**. El objetivo inicial es aproximadamente 0.5B parámetros, pendiente de medir el piloto y el presupuesto real de RAM. El modelo base se entrenará con corpus curado y derechos documentados; después recibirá ajuste de instrucciones mediante destilación textual de Qwen3-4B-Instruct-2507. Qwen3-8B se reserva para revisar una parte de los ejemplos difíciles. Ninguno de estos maestros será una dependencia del runtime final.
+
+La primera línea tendrá variantes `ORION-Core-0.5B-Base` y `ORION-Core-0.5B-Instruct` si el conteo final confirma ese tamaño. Qwen3-0.6B y Alfa 1 se usarán como comparadores; Qwen2.5-0.5B sigue siendo una referencia técnica del trabajo Qwen2, no la identidad del modelo ORION.
+
+El plan completo, las revisiones fijas, el piloto y los criterios de publicación están en [ORION-CORE-TRAINING-PLAN](docs/ORION-CORE-TRAINING-PLAN.md). Esta decisión no significa que se haya entrenado ya un modelo.
+
 ## Alcance real de 0.0.1.31
 
 En 0.0.1.31, `orion-runtime::qwen2` define `QWEN2_DECODER_V1` y QDC1, una configuración versionada que declara split-half, bias Q/K/V y embeddings atados sin modificar ORION_DECODER_V1. El módulo valida el mapa de 12 tensores por capa: matrices BF16, normas y biases F32, IDs reservados, dimensiones, tamaños RAW y coherencia con ORMF. ORMF v1.2 reconoce además el dtype BF16 (código 5) y valida su almacenamiento RAW de dos bytes por elemento; v1.0/v1.1 siguen rechazándolo. Todavía no hay kernel BF16 ni ruta de carga Qwen; el contrato permite preparar el importador sin inventar formatos ni reinterpretar los artefactos V1.
@@ -142,7 +151,7 @@ En 0.0.1.16, MatrixWeights permite F32 o TERNARY5 packed por fila, cargado desde
 
 La utilidad de conversión se describe en [TOKENIZER-CLI](docs/TOKENIZER-CLI.md).
 
-El perfil de decoder Qwen2 está en [QWEN2-DECODER-1](specifications/QWEN2-DECODER-1.md) y su resumen en [QWEN2-PROFILE](docs/QWEN2-PROFILE.md). El formato nativo OTK v1 y el externo OTK v2 se describen en [TOKENIZER-1](specifications/ORION-TOKENIZER-1.md) y [TOKENIZER-2](specifications/ORION-TOKENIZER-2.md); la conversión externa está en [TOKENIZER-COMPAT](docs/TOKENIZER-COMPAT.md).
+El plan del primer modelo ORION-Core está en [ORION-CORE-TRAINING-PLAN](docs/ORION-CORE-TRAINING-PLAN.md). El perfil de decoder Qwen2 está en [QWEN2-DECODER-1](specifications/QWEN2-DECODER-1.md) y su resumen en [QWEN2-PROFILE](docs/QWEN2-PROFILE.md). El formato nativo OTK v1 y el externo OTK v2 se describen en [TOKENIZER-1](specifications/ORION-TOKENIZER-1.md) y [TOKENIZER-2](specifications/ORION-TOKENIZER-2.md); la conversión externa está en [TOKENIZER-COMPAT](docs/TOKENIZER-COMPAT.md).
 
 Consulta el [escritor ORX](docs/ORX-WRITER.md), [mapeo de tensores](docs/TENSOR-MAPPING.md), [interoperabilidad de tokenizers](docs/TOKENIZER-COMPAT.md), [CLI de importación de tokenizer](docs/TOKENIZER-CLI.md), [especificación OTK v2](specifications/ORION-TOKENIZER-2.md), [importación multi-shard Safetensors](docs/SAFETENSORS-SHARDS.md), [importador Safetensors](docs/SAFETENSORS-IMPORT.md), [empaquetador ORX](docs/MODEL-ORX-PACK.md), [constructor ORMF](docs/ORMF-BUILDER.md), [escritor incremental ORX](docs/ORX-WRITER.md), la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [pila decoder](docs/DECODER-MODEL.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), [forward de capa](docs/DECODER-LAYER.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [loader ORX](docs/ORX-MODEL-LOADER.md) y el [roadmap](ROADMAP.md).
 
