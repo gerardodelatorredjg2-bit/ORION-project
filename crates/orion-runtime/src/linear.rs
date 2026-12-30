@@ -234,9 +234,7 @@ pub(crate) fn bf16_matvec_f32_validated(
 
     let maximum = f64::from(f32::MAX);
     for (row, output_value) in output.iter_mut().enumerate() {
-        let start = row
-            .checked_mul(columns)
-            .ok_or(LinearError::InvalidLength)?;
+        let start = row.checked_mul(columns).ok_or(LinearError::InvalidLength)?;
         let end = start
             .checked_add(columns)
             .ok_or(LinearError::InvalidLength)?;
