@@ -26,7 +26,7 @@ pub const NO_SCALE_TENSOR: u32 = u32::MAX;
 
 const BLOCK_MANIFEST: u16 = 0x0001;
 
-/// Tipos elementales admitidos por ORMF v1.
+/// Tipos elementales admitidos por las revisiones ORMF v1.x.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum TensorDType {
@@ -38,6 +38,8 @@ pub enum TensorDType {
     I8 = 3,
     /// Peso ternario {-1, 0, +1} almacenado con TERNARY5.
     Ternary = 4,
+    /// IEEE-754 bfloat16, almacenamiento little-endian de 16 bits.
+    Bf16 = 5,
 }
 
 impl TensorDType {
@@ -47,6 +49,7 @@ impl TensorDType {
             2 => Ok(Self::F16),
             3 => Ok(Self::I8),
             4 => Ok(Self::Ternary),
+            5 => Ok(Self::Bf16),
             _ => Err(ManifestError::UnsupportedTensorDType),
         }
     }
@@ -54,7 +57,7 @@ impl TensorDType {
     fn raw_element_size(self) -> Option<u64> {
         match self {
             Self::F32 => Some(4),
-            Self::F16 => Some(2),
+            Self::F16 | Self::Bf16 => Some(2),
             Self::I8 => Some(1),
             Self::Ternary => None,
         }
@@ -89,7 +92,7 @@ pub struct TensorDescriptor {
 /// little-endian y valida el resultado con el mismo parser usado al cargar.
 #[derive(Debug, Clone, Copy)]
 pub struct ManifestSpec<'a> {
-    /// Minor del esquema: 0 (v1.0) o 1 (v1.1).
+    /// Minor del esquema: 0 (v1.0), 1 (v1.1) o 2 (v1.2).
     pub schema_minor: u16,
     /// ID ASCII de arquitectura, de 1 a 16 bytes.
     pub architecture_id: &'a str,
@@ -105,7 +108,7 @@ pub struct ManifestSpec<'a> {
     pub tokenizer_block_index: u32,
     /// Índice del bloque TOKEN_VOCAB.
     pub vocabulary_block_index: u32,
-    /// Índice MODEL_CONFIG para v1.1; debe ser None para v1.0.
+    /// Índice MODEL_CONFIG para v1.1/v1.2; debe ser None para v1.0.
     pub model_config_block_index: Option<u32>,
     /// Descriptores en orden ascendente por tensor_id.
     pub tensors: &'a [TensorDescriptor],
@@ -178,7 +181,7 @@ impl fmt::Display for ManifestError {
 
 impl std::error::Error for ManifestError {}
 
-/// Serializa un manifiesto ORMF v1 y valida que todos sus índices, tensores,
+/// Serializa un manifiesto ORMF v1.x y valida que todos sus índices, tensores,
 /// longitudes y codecs concuerden con el directorio ORX proporcionado.
 ///
 /// No calcula offsets ni hashes ORX: esos corresponden a `orx-format::writer`.
@@ -187,7 +190,7 @@ pub fn serialize_manifest(
     spec: ManifestSpec<'_>,
     directory: &[DirectoryEntry],
 ) -> Result<Vec<u8>, ManifestError> {
-    if spec.schema_minor > 1 {
+    if spec.schema_minor > 2 {
         return Err(ManifestError::UnsupportedVersion);
     }
     if directory.len() > 65_536 {
@@ -213,7 +216,7 @@ pub fn serialize_manifest(
         return Err(ManifestError::InvalidArchitectureId);
     }
     match (spec.schema_minor, spec.model_config_block_index) {
-        (0, None) | (1, Some(_)) => {}
+        (0, None) | (1 | 2, Some(_)) => {}
         _ => return Err(ManifestError::InvalidModelConfigBlock),
     }
 
@@ -297,14 +300,14 @@ pub fn serialize_manifest(
     Ok(output)
 }
 
-/// Vista validada y sin copia del manifiesto ORMF v1.
+/// Vista validada y sin copia del manifiesto ORMF v1.x.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ModelManifest<'a> {
-    /// Minor del esquema ORMF (0 = v1.0, 1 = v1.1).
+    /// Minor del esquema ORMF (0 = v1.0, 1 = v1.1, 2 = v1.2).
     pub schema_minor: u16,
     /// Identificador ASCII de arquitectura, por ejemplo ORION_DECODER_V1.
     pub architecture_id: &'a str,
-    /// Índice de ODC1 para ORMF v1.1; ausente en v1.0.
+    /// Índice de MODEL_CONFIG (ODC1, QDC1 u otro perfil) para ORMF v1.1/v1.2; ausente en v1.0.
     pub model_config_block_index: Option<u32>,
     /// Tamaño del vocabulario en tokens.
     pub vocabulary_size: u32,
@@ -367,7 +370,7 @@ impl<'a> ModelManifest<'a> {
         }
         let schema_major = read_u16(bytes, 4);
         let schema_minor = read_u16(bytes, 6);
-        if schema_major != 1 || schema_minor > 1 {
+        if schema_major != 1 || schema_minor > 2 {
             return Err(ManifestError::UnsupportedVersion);
         }
         if usize::from(read_u16(bytes, 8)) != MANIFEST_HEADER_LEN
@@ -385,7 +388,7 @@ impl<'a> ModelManifest<'a> {
                 }
                 None
             }
-            1 => {
+            1 | 2 => {
                 if bytes[72..80].iter().any(|value| *value != 0) {
                     return Err(ManifestError::NonZeroReserved);
                 }
@@ -462,6 +465,12 @@ impl<'a> ModelManifest<'a> {
 
         for index in 0..manifest.tensor_count as usize {
             let tensor = manifest.tensor_at(index)?;
+
+            // BF16 was added in ORMF v1.2; older minor versions must not
+            // silently accept a dtype introduced by a later schema revision.
+            if schema_minor < 2 && tensor.dtype == TensorDType::Bf16 {
+                return Err(ManifestError::UnsupportedTensorDType);
+            }
 
             if tensor.tensor_id == 0 || tensor.tensor_id <= previous_tensor_id {
                 return Err(ManifestError::TensorIdsNotCanonical);
@@ -985,6 +994,40 @@ mod tests {
         bytes[MANIFEST_HEADER_LEN + 8] = 99;
         assert_eq!(
             ModelManifest::parse(&bytes, &directory),
+            Err(ManifestError::UnsupportedTensorDType)
+        );
+    }
+
+    #[test]
+    fn accepts_bf16_raw_tensor_storage_only_in_ormf_v1_2() {
+        let (mut bytes, mut directory) = valid_fixture();
+        let record = MANIFEST_HEADER_LEN;
+        bytes[6..8].copy_from_slice(&2_u16.to_le_bytes());
+        bytes[68..72].copy_from_slice(&4_u32.to_le_bytes());
+        bytes[record + 8] = TensorDType::Bf16 as u8;
+        directory[3].stored_length = 8;
+        directory[3].unpacked_length = 8;
+        directory.push(directory_entry(BLOCK_MODEL_CONFIG, CODEC_RAW, 0, 32, 32));
+
+        let parsed = ModelManifest::parse(&bytes, &directory).expect("BF16 raw tensor");
+        assert_eq!(parsed.schema_minor, 2);
+        assert_eq!(
+            parsed.tensor(0).expect("tensor descriptor").dtype,
+            TensorDType::Bf16
+        );
+
+        let mut wrong_length = directory.clone();
+        wrong_length[3].stored_length = 16;
+        wrong_length[3].unpacked_length = 16;
+        assert_eq!(
+            ModelManifest::parse(&bytes, &wrong_length),
+            Err(ManifestError::TensorLengthMismatch)
+        );
+
+        let mut old_schema = bytes;
+        old_schema[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        assert_eq!(
+            ModelManifest::parse(&old_schema, &directory),
             Err(ManifestError::UnsupportedTensorDType)
         );
     }

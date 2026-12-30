@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.30 — primitivas matemáticas Qwen2**. El decoder admite RoPE split-half además del formato intercalado de ORION v1, y biases opcionales Q/K/V. El loader ORX v1 sigue sin cambios; aún no puede cargar pesos Qwen. Las pruebas golden del tokenizer Qwen pasan en CI, pero la integración del decoder y BF16 sigue pendiente.
+> Estado: **0.0.1.31 — perfil versionado Qwen2**. ORMF ya reconoce tensores BF16 y ORION tiene un mapa Qwen2/QDC1 separado de ORION_DECODER_V1, con RoPE split-half, bias Q/K/V y embeddings atados declarados. Es un contrato validado, no una carga de checkpoint: faltan kernel y loader BF16 y la conversión Safetensors.
 
 ## Objetivo
 
@@ -26,7 +26,7 @@ Construir un asistente conversacional que:
 
 ## Componentes
 
-- **ORION Runtime:** operaciones matemáticas, presupuestos de memoria, generación autoregresiva, forward de capas y pila decoder de referencia.
+- **ORION Runtime:** operaciones matemáticas, presupuestos de memoria, generación autoregresiva, forward de capas, decoder V1 y validación del perfil Qwen2.
 - **ORX:** contenedor binario con directorio, bloques, checksums y codecs.
 - **ORMF:** esquema versionado del manifiesto interno del modelo, con constructor validado.
 - **OTK/OTV:** bloques propios del tokenizador byte-BPE y su vocabulario.
@@ -57,7 +57,8 @@ Construir un asistente conversacional que:
 │   │   ├── src/kv_cache.rs   # KV cache fija por capas
 │   │   ├── src/decoder_layer.rs # forward incremental de un bloque decoder
 │   │   ├── src/decoder_model.rs # pila completa y sesión AutoregressiveModel
-│   │   ├── src/model_loader.rs # preflight, ORMF/ODC1, ORX + tokenizer por bloques
+│   │   ├── src/model_loader.rs # loader ORX/ODC1 para ORION_DECODER_V1
+│   │   ├── src/qwen2.rs      # QDC1, QWEN2_DECODER_V1 y mapa ORMF
 │   │   ├── src/model_pack.rs   # constructor ORMF + empaquetador ORX
 │   │   └── src/simd.rs      # dispatch AVX2 / NEON
 │   ├── orion-cli/
@@ -103,7 +104,11 @@ rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
-## Alcance real de 0.0.1.28
+## Alcance real de 0.0.1.31
+
+En 0.0.1.31, `orion-runtime::qwen2` define `QWEN2_DECODER_V1` y QDC1, una configuración versionada que declara split-half, bias Q/K/V y embeddings atados sin modificar ORION_DECODER_V1. El módulo valida el mapa de 12 tensores por capa: matrices BF16, normas y biases F32, IDs reservados, dimensiones, tamaños RAW y coherencia con ORMF. ORMF v1.2 reconoce además el dtype BF16 (código 5) y valida su almacenamiento RAW de dos bytes por elemento; v1.0/v1.1 siguen rechazándolo. Todavía no hay kernel BF16 ni ruta de carga Qwen; el contrato permite preparar el importador sin inventar formatos ni reinterpretar los artefactos V1.
+
+En 0.0.1.30 se incorporaron las primitivas matemáticas del decoder para RoPE split-half y bias opcional Q/K/V, manteniendo ORION_DECODER_V1 intercalado y bias-free. En 0.0.1.29 se añadió una prueba golden de IDs y decode contra Hugging Face Tokenizers para el tokenizer real Qwen2.5 fijado. Esas pruebas no descargan ni ejecutan los pesos neuronales.
 
 En 0.0.1.28, `orion-tokenizer-import` proporciona una CLI offline que toma un `tokenizer.json`, exige `--vocab-size` y acepta BOS/EOS/PAD explícitos; genera los bloques `tokenizer.otk` y `token_vocab.otv`, valida el par con el runtime y no sobrescribe salidas existentes. `orion-inspect` también se actualizó para reconocer OTK/OTV v1 y v2. La CLI prepara bloques de tokenizer, no un modelo ORX completo.
 
@@ -137,7 +142,7 @@ En 0.0.1.16, MatrixWeights permite F32 o TERNARY5 packed por fila, cargado desde
 
 La utilidad de conversión se describe en [TOKENIZER-CLI](docs/TOKENIZER-CLI.md).
 
-El formato nativo OTK v1 y el externo OTK v2 se describen en [TOKENIZER-1](specifications/ORION-TOKENIZER-1.md) y [TOKENIZER-2](specifications/ORION-TOKENIZER-2.md); la conversión externa está en [TOKENIZER-COMPAT](docs/TOKENIZER-COMPAT.md).
+El perfil de decoder Qwen2 está en [QWEN2-DECODER-1](specifications/QWEN2-DECODER-1.md) y su resumen en [QWEN2-PROFILE](docs/QWEN2-PROFILE.md). El formato nativo OTK v1 y el externo OTK v2 se describen en [TOKENIZER-1](specifications/ORION-TOKENIZER-1.md) y [TOKENIZER-2](specifications/ORION-TOKENIZER-2.md); la conversión externa está en [TOKENIZER-COMPAT](docs/TOKENIZER-COMPAT.md).
 
 Consulta el [escritor ORX](docs/ORX-WRITER.md), [mapeo de tensores](docs/TENSOR-MAPPING.md), [interoperabilidad de tokenizers](docs/TOKENIZER-COMPAT.md), [CLI de importación de tokenizer](docs/TOKENIZER-CLI.md), [especificación OTK v2](specifications/ORION-TOKENIZER-2.md), [importación multi-shard Safetensors](docs/SAFETENSORS-SHARDS.md), [importador Safetensors](docs/SAFETENSORS-IMPORT.md), [empaquetador ORX](docs/MODEL-ORX-PACK.md), [constructor ORMF](docs/ORMF-BUILDER.md), [escritor incremental ORX](docs/ORX-WRITER.md), la [gestión de memoria](docs/MEMORY.md), la [ruta SIMD](docs/SIMD.md), la [generación autoregresiva](docs/GENERATION.md), la [pila decoder](docs/DECODER-MODEL.md), la [investigación del modelo](docs/MODEL-RESEARCH.md), [decisiones de arquitectura](docs/ARCHITECTURE-DECISIONS.md) y [baseline decoder](specifications/ORION-DECODER-BASELINE-1.md), [forward de capa](docs/DECODER-LAYER.md), las [especificaciones ORX](specifications/ORX-0.0.1.md), [ORMF](specifications/ORION-MANIFEST-1.md) y [OTK/OTV](specifications/ORION-TOKENIZER-1.md), y el [loader ORX](docs/ORX-MODEL-LOADER.md) y el [roadmap](ROADMAP.md).
 
