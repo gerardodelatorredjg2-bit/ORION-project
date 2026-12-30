@@ -108,6 +108,13 @@ rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
+El auditor de corpus se prueba sin dependencias Python externas:
+
+~~~bash
+PYTHONPATH=training python -m unittest discover -s training/tests -v
+PYTHONPATH=training python -m orion_corpus --help
+~~~
+
 ## Alcance real de 0.0.1.34
 
 Se añade `training/orion_corpus`, una herramienta offline en Python estándar para auditar un JSONL antes del primer piloto de ORION-Core. Exige que cada registro apunte a una fuente declarada con revisión fijada, licencia y revisión humana de derechos aprobada. Las fuentes sintéticas incluyen revisión del maestro, términos, versión de prompt y configuración. Valida JSON/UTF-8, tipos text/SFT, roles e idiomas; normaliza NFC; deduplica por contenido en SQLite sobre disco y prioriza test > validation > train para evitar fugas. Genera hashes y un informe con conteos y motivos de rechazo. El modo estricto no publica los splits si hay errores; una fuente no aprobada siempre bloquea la salida. No descarga datos, no llama al maestro, no elige datasets y no entrena pesos.
