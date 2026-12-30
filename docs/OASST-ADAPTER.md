@@ -38,13 +38,13 @@ El árbol se reconstruye con `message_tree_id`, `parent_id` y `message_id`. La c
 
 ### Selección de respuestas
 
-El README oficial de OASST1 explica que, cuando un prompt tiene varias respuestas, `rank` ordena las respuestas hermanas por preferencia del usuario y la más preferida es `rank=0`. Cuando hay una sola respuesta, el campo `rank` puede estar ausente. El adaptador aplica esta regla:
+El [README de OASST1 fijado a la revisión](https://huggingface.co/datasets/OpenAssistant/oasst1/blob/fdf72ae0827c1cda404aff25b6603abec9e3399b/README.md) explica que, cuando un prompt tiene varias respuestas, `rank` ordena las respuestas hermanas por preferencia del usuario y la más preferida es `rank=0`. Cuando hay una sola respuesta, el campo `rank` puede estar ausente. El adaptador aplica esta regla:
 - si hay una única respuesta hermana y `rank` es nulo o 0, puede conservarla;
 - si hay varias respuestas, todas deben tener rangos definidos y únicos, y solo se conserva la única respuesta con `rank=0`;
 - si la respuesta `rank=0` se filtra por sintética, falta de revisión, borrado o idioma distinto, no se promueve `rank=1`;
 - las respuestas alternativas no se convierten en ejemplos objetivo, pero permanecen en la tabla temporal hasta resolver el rango.
 
-Si falta un ancestro, hay ciclo, árbol inconsistente, ID duplicado, rango ambiguo, JSON inválido o UTF-8 inválido, el adaptador descarta la ruta o aborta cuando la estructura de origen ya no puede interpretarse con seguridad. No intenta reparar el árbol adivinando.
+Si falta un ancestro, hay ciclo, árbol inconsistente o rango ambiguo, el adaptador descarta la ruta. Un ID duplicado, un campo estructural incoherente, JSON inválido, UTF-8 inválido o una línea vacía aborta la conversión completa para no ocultar posibles respuestas hermanas. No intenta reparar el árbol adivinando.
 
 ## Ejemplo de uso
 
