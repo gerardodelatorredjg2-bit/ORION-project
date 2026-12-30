@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.34 — auditor de corpus ORION-Core**. Ya hay una herramienta offline que exige procedencia, licencia y revisión de derechos antes de admitir datos, deduplica entre splits y genera hashes reproducibles. Todavía no hay datasets reales aprobados, entrenamiento ejecutado ni pesos ORION-Core.
+> Estado: **0.0.1.35 — inventario de fuentes y plan de piloto ORION-Core**. Ya están fijadas revisiones de candidatos para SFT, preentrenamiento y evaluación; el manifiesto piloto continúa bloqueado porque ninguna fuente ha recibido revisión humana de derechos. No se han descargado corpus, ejecutado entrenamiento ni creado pesos ORION-Core.
 
 ## Objetivo
 
@@ -115,6 +115,12 @@ PYTHONPATH=training python -m unittest discover -s training/tests -v
 PYTHONPATH=training python -m orion_corpus --help
 ~~~
 
+## Alcance real de 0.0.1.35
+
+Se añade un inventario versionado en `training/corpus/source-registry.json` con revisiones exactas de OASST1, FineWeb-2, Wikipedia en español, xP3x y Global-MMLU. El plan asigna OASST1 a la preparación SFT, FineWeb-2 a una posible muestra de preentrenamiento tras revisar los derechos del contenido, Wikipedia y xP3x a fases posteriores condicionadas, y Global-MMLU exclusivamente a evaluación. Cada entrada conserva riesgos, filtros y papel propuesto.
+
+El archivo `training/corpus/pilot-manifest.template.json` solo incluye OASST1 y FineWeb-2 español y deja ambas fuentes en `rights_review.status=pending`. Dos pruebas verifican que los SHAs y estados están fijados y que el auditor bloquea cualquier intento de producir splits desde esa plantilla. No se han descargado datos ni aprobado derechos automáticamente. El plan está en [ORION-CORE-DATA-PLAN](docs/ORION-CORE-DATA-PLAN.md).
+
 ## Alcance real de 0.0.1.34
 
 Se añade `training/orion_corpus`, una herramienta offline en Python estándar para auditar un JSONL antes del primer piloto de ORION-Core. Exige que cada registro apunte a una fuente declarada con revisión fijada, licencia y revisión humana de derechos aprobada. Las fuentes sintéticas incluyen revisión del maestro, términos, versión de prompt y configuración. Valida JSON/UTF-8, tipos text/SFT, roles e idiomas; normaliza NFC; deduplica por contenido en SQLite sobre disco y prioriza test > validation > train para evitar fugas. Genera hashes y un informe con conteos y motivos de rechazo. El modo estricto no publica los splits si hay errores; una fuente no aprobada siempre bloquea la salida. No descarga datos, no llama al maestro, no elige datasets y no entrena pesos.
@@ -131,7 +137,7 @@ La primera familia de modelos se llamará **ORION-Core**. El objetivo inicial es
 
 La primera línea tendrá variantes `ORION-Core-0.5B-Base` y `ORION-Core-0.5B-Instruct` si el conteo final confirma ese tamaño. Qwen3-0.6B y Alfa 1 se usarán como comparadores; Qwen2.5-0.5B sigue siendo una referencia técnica del trabajo Qwen2, no la identidad del modelo ORION.
 
-El auditor de datos se describe en [ORION-CORE-CORPUS](docs/ORION-CORE-CORPUS.md). El plan completo, las revisiones fijas, el piloto y los criterios de publicación están en [ORION-CORE-TRAINING-PLAN](docs/ORION-CORE-TRAINING-PLAN.md). Esta decisión no significa que se haya entrenado ya un modelo.
+El inventario de candidatos, filtros y revisión de derechos está en [ORION-CORE-DATA-PLAN](docs/ORION-CORE-DATA-PLAN.md). El auditor de datos se describe en [ORION-CORE-CORPUS](docs/ORION-CORE-CORPUS.md). El plan completo, las revisiones fijas, el piloto y los criterios de publicación están en [ORION-CORE-TRAINING-PLAN](docs/ORION-CORE-TRAINING-PLAN.md). Esta decisión no significa que se haya entrenado ya un modelo.
 
 ## Alcance real de 0.0.1.31
 
