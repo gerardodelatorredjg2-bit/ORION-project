@@ -54,7 +54,7 @@ La revisión 0.0.1.30 añade ya el soporte matemático de split-half y bias Q/K/
 
 ## 3.1. Progreso del contrato ORION 0.0.1.31
 
-El runtime ya define el ID independiente `QWEN2_DECODER_V1` y el bloque QDC1. Sus flags obligatorios seleccionan split-half, bias Q/K/V y embeddings atados. El mapa ORMF reserva doce tensores por capa: siete matrices BF16, dos normas F32 y tres biases F32. Los IDs de bias ocupan posiciones explícitas separadas de las escalas TERNARY5 que usa ORION V1.
+El runtime ya define el ID independiente `QWEN2_DECODER_V1` y el bloque QDC1. Desde ORION 0.0.1.33, el decoder CPU también ejecuta matrices BF16 y lookup de embedding BF16 sin expandir la matriz completa; esta primitiva no implica que el loader Qwen2 esté conectado. Sus flags obligatorios seleccionan split-half, bias Q/K/V y embeddings atados. El mapa ORMF reserva doce tensores por capa: siete matrices BF16, dos normas F32 y tres biases F32. Los IDs de bias ocupan posiciones explícitas separadas de las escalas TERNARY5 que usa ORION V1.
 
 ORMF v1.2 reconoce BF16 como dtype 5 y valida bloques RAW de dos bytes por elemento; v1.0/v1.1 siguen rechazando ese dtype. `orion-runtime::qwen2::validate_qwen2_tensor_map` comprueba dimensiones, tipos, IDs, conteo, tamaños y configuración vinculada al manifiesto. Esto es una validación de contrato, no una ruta de cómputo: `MatrixWeights`, embedding lookup y el loader de modelo todavía no ejecutan BF16, y no hay un artefacto ORX Qwen.
 
