@@ -56,18 +56,18 @@ La revisión 0.0.1.30 añade ya el soporte matemático de split-half y bias Q/K/
 
 El runtime ya define el ID independiente `QWEN2_DECODER_V1` y el bloque QDC1. Desde ORION 0.0.1.33, el decoder CPU también ejecuta matrices BF16 y lookup de embedding BF16 sin expandir la matriz completa; esta primitiva no implica que el loader Qwen2 esté conectado. Sus flags obligatorios seleccionan split-half, bias Q/K/V y embeddings atados. El mapa ORMF reserva doce tensores por capa: siete matrices BF16, dos normas F32 y tres biases F32. Los IDs de bias ocupan posiciones explícitas separadas de las escalas TERNARY5 que usa ORION V1.
 
-ORMF v1.2 reconoce BF16 como dtype 5 y valida bloques RAW de dos bytes por elemento; v1.0/v1.1 siguen rechazando ese dtype. `orion-runtime::qwen2::validate_qwen2_tensor_map` comprueba dimensiones, tipos, IDs, conteo, tamaños y configuración vinculada al manifiesto. Esto es una validación de contrato, no una ruta de cómputo: `MatrixWeights`, embedding lookup y el loader de modelo todavía no ejecutan BF16, y no hay un artefacto ORX Qwen.
+ORMF v1.2 reconoce BF16 como dtype 5 y valida bloques RAW de dos bytes por elemento; v1.0/v1.1 siguen rechazando ese dtype. `orion-runtime::qwen2::validate_qwen2_tensor_map` comprueba dimensiones, tipos, IDs, conteo, tamaños y configuración vinculada al manifiesto. Desde 0.0.1.33, `MatrixWeights`, matvec y embedding lookup ya ejecutan BF16 en el decoder CPU sin expansión permanente. Lo que sigue pendiente es extender el loader Qwen2 para leer y enlazar esos buffers BF16 desde ORX; aún no hay un artefacto ORX Qwen.
 
 ## 4. Próximos requisitos para una conversión fiel
 
 1. Inspeccionar el header Safetensors real de la revisión fijada y confirmar nombres, dimensiones, dtypes, posibles alias y la representación efectiva de los embeddings atados.
-2. Añadir matvec y embedding lookup BF16, validar NaN/Inf y extender los buffers caller-owned del loader para almacenar matrices de 16 bits sin expansión global.
+2. [x] Añadir matvec y embedding lookup BF16 en el decoder CPU, con validación de NaN/Inf y sin expansión global (ORION 0.0.1.33). Sigue pendiente ampliar los buffers caller-owned del loader Qwen2.
 3. Implementar el mapeo de los nombres fuente a los IDs QDC1/ORMF definidos en [QWEN2-DECODER-1](../specifications/QWEN2-DECODER-1.md), con conversión exacta BF16→F32 para normas y biases.
 4. Construir ORX por streaming sin cargar el checkpoint completo en RAM; importar el chat template por una capa independiente de OTK/OTV.
 5. Comparar logits de prefijos cortos contra Transformers Qwen2 para validar RMSNorm, RoPE, biases, GQA y embedding/LM head atados.
 6. Solo después generar un artefacto ORX completo y medir inferencia offline, memoria, TTFT y tokens/s.
 
-Los puntos de arquitectura, configuración QDC1, mapa semántico y dtype BF16 en ORMF v1.2 se implementaron en 0.0.1.31. La validación del perfil no significa que el loader de inferencia ya acepte BF16: siguen pendientes los kernels, los buffers BF16 y la integración end-to-end. No se deben fusionar o transponer QKV ni cuantizar pesos sin una especificación y tests de logits contra la referencia.
+Los puntos de arquitectura, configuración QDC1, mapa semántico y dtype BF16 en ORMF v1.2 se implementaron en 0.0.1.31; los kernels BF16 de matvec/embedding se añadieron en 0.0.1.33. Sigue pendiente el loader Qwen2, la conversión Safetensors y la integración end-to-end. No se deben fusionar o transponer QKV ni cuantizar pesos sin una especificación y tests de logits contra la referencia.
 
 ## 5. Presupuesto de memoria preliminar
 
