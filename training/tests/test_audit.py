@@ -306,6 +306,14 @@ class CorpusAuditTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first_report, second_report)
 
+    def test_rejects_invalid_rights_review_date(self) -> None:
+        invalid_source = source()
+        invalid_source["rights_review"]["reviewed_at"] = "yesterday"
+        self.write_manifest(invalid_source)
+        self.write_records([text_record("one", "Contenido.")])
+        with self.assertRaises(AuditError):
+            self.run_audit()
+
     def test_rejects_manifest_duplicate_keys_and_unpinned_revisions(self) -> None:
         self.manifest.write_text(
             '{"schema_version":"orion-corpus-manifest-1","schema_version":"bad"}',
