@@ -89,6 +89,14 @@ Solo después de medir el piloto se fijarán tokens de entrenamiento, pasos, dur
 
 Un precedente útil es Alfa 1: un modelo de alrededor de 520M parámetros entrenado desde cero con un presupuesto publicado de 80B tokens. Sirve para mostrar que un modelo pequeño generalista requiere una cantidad importante de datos y cómputo; no convierte 80B en una obligación ni en una predicción para ORION.
 
+## 6.1. Admisión de datos: 0.0.1.34
+
+El repositorio incorpora el auditor `training/orion_corpus`. Toda fuente debe aparecer en un manifiesto versionado con ID, tipo, URI, revisión fijada, licencia y `rights_review` aprobado con revisor, fecha, evidencia y notas. Los ejemplos sintéticos deben registrar modelo maestro/revisión/licencia/términos, prompt versionado y configuración de generación. El auditor no interpreta que una licencia sea apta por sí sola: la revisión humana debe comprobar el uso previsto.
+
+El auditor separa `train`, `validation` y `test`, normaliza NFC, valida los ejemplos text/SFT y deduplica por contenido mediante SQLite sobre disco, priorizando evaluación frente a entrenamiento. Genera hashes SHA-256 e informe. En modo estricto no escribe splits ante rechazos; una fuente no aprobada siempre bloquea. No descarga corpus ni genera datos de Qwen.
+
+La implementación de la puerta no equivale a tener un corpus. El siguiente paso es seleccionar fuentes concretas y revisar sus condiciones una por una, reunir un lote pequeño con evidencia y congelar los datos de evaluación antes de destilar ejemplos. No se debe ejecutar todavía un entrenamiento largo ni afirmar calidad a partir de datos sintéticos sin validar.
+
 ## 7. Herramientas de entrenamiento y despliegue
 
 - Entrenamiento/investigación: Python y PyTorch en el entorno de entrenamiento; Transformers/TRL pueden utilizarse para generación y SFT si las pruebas de compatibilidad lo confirman.
