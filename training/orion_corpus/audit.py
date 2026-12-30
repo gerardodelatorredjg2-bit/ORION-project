@@ -467,6 +467,8 @@ def audit_corpus(
             status = "ready"
             if hard_block:
                 status = "blocked_unapproved_source"
+            elif sum(split_counts.values()) == 0:
+                status = "blocked_empty_corpus"
             elif rejected_total and not allow_rejected:
                 status = "blocked_rejections"
 
@@ -485,6 +487,7 @@ def audit_corpus(
                 "deduplicated_records": deduplicated_records,
                 "duplicate_content_replacements": duplicate_replacements,
                 "records_by_split": dict(split_counts),
+                "missing_splits": [split for split in ("train", "validation", "test") if split_counts[split] == 0],
                 "records_by_language": dict(sorted(language_counts.items())),
                 "records_by_source": dict(sorted(source_counts.items())),
                 "sources": [
