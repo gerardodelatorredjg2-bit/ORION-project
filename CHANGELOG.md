@@ -1,5 +1,20 @@
 # Changelog
 
+## ORION 0.0.1.36
+
+- Añade training/orion_corpus/oasst.py, adaptador local OASST1 flat-messages JSONL/JSONL.GZ → SFT ORION.
+- Exige identidad de dataset y SHA fija, revisión humana de derechos aprobada en el source registry y confirmación explícita de revisión; el estado real de OASST1 sigue pendiente y bloquea el procesamiento.
+- Exige exportaciones separadas de los splits Hub train y validation; no descarga datos ni etiqueta el export combinado como train.
+- Reconstruye rutas por message_tree_id, parent_id y message_id, y conserva metadatos de procedencia.
+- Aplica filtros de ready_for_export, deleted=false, review_result=true, synthetic=false, idioma y texto.
+- Conserva nodos filtrados en SQLite para resolver correctamente respuestas hermanas; selecciona el único rank=0 y admite rank ausente solo para respuestas singleton.
+- Nunca promociona una respuesta rank inferior si la respuesta preferida fue filtrada; aborta ante JSON/UTF-8/estructura malformada.
+- Escribe JSONL de salida sin sobrescribir, con publicación atómica y reporte SHA-256/filtros.
+- Añade pruebas de derechos pendientes, revisión incorrecta, rutas multi-turn, singleton sin rank, alternativa preferida filtrada, JSON malformado, ambigüedad y auditoría SFT end-to-end.
+- Añade smoke test de python -m orion_corpus.oasst --help a CI y documenta el flujo en docs/OASST-ADAPTER.md.
+
+El adaptador no descarga datos ni cambia aprobaciones. No hay conversaciones OASST1 procesadas ni corpus real aprobado; la revisión de derechos sigue siendo un gate humano.
+
 ## ORION 0.0.1.35
 
 - Añade un inventario versionado de candidatos de datos para ORION-Core con SHA inmutable, config, papel propuesto, licencia declarada, riesgos y decisión.
