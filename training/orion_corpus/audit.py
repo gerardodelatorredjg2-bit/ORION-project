@@ -115,9 +115,10 @@ def _validate_teacher(source: dict[str, Any], *, where: str) -> None:
 
 def load_manifest(path: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]], str]:
     try:
-        if path.stat().st_size > MAX_MANIFEST_BYTES:
+        with path.open("rb") as manifest_file:
+            raw = manifest_file.read(MAX_MANIFEST_BYTES + 1)
+        if len(raw) > MAX_MANIFEST_BYTES:
             raise AuditError("el manifiesto supera el límite de 16 MiB")
-        raw = path.read_bytes()
     except OSError as exc:
         raise AuditError(f"no se pudo leer el manifiesto {path}: {exc}") from exc
     digest = hashlib.sha256(raw).hexdigest()
