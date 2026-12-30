@@ -241,7 +241,6 @@ def _normalise_record(
     # entre entrenamiento, validación y test por venir de dos datasets distintos.
     fingerprint_input = {
         "kind": kind,
-        "language": language.lower(),
         "content": canonical_content,
     }
     fingerprint = hashlib.sha256(_canonical_json(fingerprint_input).encode("utf-8")).hexdigest()
@@ -255,14 +254,6 @@ def _normalise_record(
         **({"metadata": metadata} if metadata else {}),
     }
     return normalised_record, fingerprint, True
-
-
-def _hash_file_stream(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(1024 * 1024):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def _read_jsonl(handle: BinaryIO, digest: Any):
@@ -566,7 +557,7 @@ def main(argv: list[str] | None = None) -> int:
             allow_rejected=args.allow_rejected,
             force=args.force,
         )
-    except AuditError as exc:
+    except (AuditError, OSError, sqlite3.Error) as exc:
         print(f"orion-corpus-audit: {exc}", file=sys.stderr)
         return 2
     print(_canonical_json(report))
