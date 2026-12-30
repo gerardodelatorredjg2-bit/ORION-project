@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.33 — kernels BF16 para el decoder CPU**. ORION puede ejecutar matrices BF16×F32 sin expandir las matrices completas, y la estrategia ORION-Core (Qwen3-4B como maestro de datos) ya está documentada. Todavía faltan el loader Qwen2, el empaquetado Safetensors→ORX, la validación de logits y el entrenamiento de pesos ORION.
+> Estado: **0.0.1.34 — auditor de corpus ORION-Core**. Ya hay una herramienta offline que exige procedencia, licencia y revisión de derechos antes de admitir datos, deduplica entre splits y genera hashes reproducibles. Todavía no hay datasets reales aprobados, entrenamiento ejecutado ni pesos ORION-Core.
 
 ## Objetivo
 
@@ -37,7 +37,7 @@ Construir un asistente conversacional que:
 - **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto desde slices o rangos de archivo.
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
-- **ORION-Core:** primera familia generalista propia; plan de entrenamiento y destilación documentado.
+- **ORION-Core:** primera familia generalista propia; plan de maestro/destilación y puerta de auditoría de corpus documentados.
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
 - **orion-import:** índice Safetensors simple/multi-shard, mapeo explícito, conversión de dtypes y conversor offline estricto de `tokenizer.json`.
 
@@ -48,10 +48,10 @@ Construir un asistente conversacional que:
 ├── crates/
 │   ├── orx-format/          # contenedor, parser, lector, escritor streaming, digest y codecs ORX
 │   ├── orion-runtime/
-│   │   ├── src/kernels.rs   # kernel TERNARY5 matrix-vector
+│   │   ├── src/kernels.rs   # kernels TERNARY5 y BF16
 │   │   ├── src/ops.rs       # operaciones vectoriales
 │   │   ├── src/memory.rs    # arena scratch de capacidad fija
-│   │   ├── src/manifest.rs  # parser ORMF v1.0/v1.1
+│   │   ├── src/manifest.rs  # parser ORMF v1.0/v1.1/v1.2
 │   │   ├── src/generation.rs # loop de generación, muestreo y EOS
 │   │   ├── src/linear.rs     # matrices F32, BF16 o TERNARY5 con escalas por fila
 │   │   ├── src/attention.rs  # RoPE y atención incremental GQA
@@ -70,6 +70,9 @@ Construir un asistente conversacional que:
 │   │   ├── src/hf.rs       # runtime ByteLevel BPE OTK/OTV v2
 │   │   └── benches/        # benchmark encode
 │   └── orion-import/       # Safetensors, mapas, dtype streaming y tokenizer.json
+├── training/
+│   ├── orion_corpus/        # auditor offline de procedencia, derechos y deduplicación
+│   └── tests/               # pruebas del pipeline de corpus
 ├── docs/
 ├── specifications/
 ├── .github/workflows/
@@ -105,6 +108,12 @@ rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
 
+## Alcance real de 0.0.1.34
+
+Se añade `training/orion_corpus`, una herramienta offline en Python estándar para auditar un JSONL antes del primer piloto de ORION-Core. Exige que cada registro apunte a una fuente declarada con revisión fijada, licencia y revisión humana de derechos aprobada. Las fuentes sintéticas incluyen revisión del maestro, términos, versión de prompt y configuración. Valida JSON/UTF-8, tipos text/SFT, roles e idiomas; normaliza NFC; deduplica por contenido en SQLite sobre disco y prioriza test > validation > train para evitar fugas. Genera hashes y un informe con conteos y motivos de rechazo. El modo estricto no publica los splits si hay errores; una fuente no aprobada siempre bloquea la salida. No descarga datos, no llama al maestro, no elige datasets y no entrena pesos.
+
+Ejecuta las pruebas con `PYTHONPATH=training python -m unittest discover -s training/tests -v`. La guía de esquema y uso está en [ORION-CORE-CORPUS](docs/ORION-CORE-CORPUS.md). El piloto real sigue pendiente hasta elegir fuentes, revisar sus licencias y auditar un lote que contenga datos auténticos.
+
 ## Alcance real de 0.0.1.33
 
 `MatrixWeights` ya acepta matrices BF16 row-major respaldadas por `u16`; el matvec convierte cada peso a F32 al usarlo y acumula en F64, sin expandir la matriz completa. El embedding lookup BF16 convierte solo la fila pedida. La pila decoder usa también esa matriz compartida como LM head. Las entradas, formas y valores finitos se validan con pruebas de salida transaccional. Esto habilita las primitivas matemáticas para el perfil Qwen2, pero todavía no existe el loader `QWEN2_DECODER_V1` ni una conversión Safetensors→ORX completa, y no equivale a generar conversaciones con un checkpoint real.
@@ -115,7 +124,7 @@ La primera familia de modelos se llamará **ORION-Core**. El objetivo inicial es
 
 La primera línea tendrá variantes `ORION-Core-0.5B-Base` y `ORION-Core-0.5B-Instruct` si el conteo final confirma ese tamaño. Qwen3-0.6B y Alfa 1 se usarán como comparadores; Qwen2.5-0.5B sigue siendo una referencia técnica del trabajo Qwen2, no la identidad del modelo ORION.
 
-El plan completo, las revisiones fijas, el piloto y los criterios de publicación están en [ORION-CORE-TRAINING-PLAN](docs/ORION-CORE-TRAINING-PLAN.md). Esta decisión no significa que se haya entrenado ya un modelo.
+El auditor de datos se describe en [ORION-CORE-CORPUS](docs/ORION-CORE-CORPUS.md). El plan completo, las revisiones fijas, el piloto y los criterios de publicación están en [ORION-CORE-TRAINING-PLAN](docs/ORION-CORE-TRAINING-PLAN.md). Esta decisión no significa que se haya entrenado ya un modelo.
 
 ## Alcance real de 0.0.1.31
 
