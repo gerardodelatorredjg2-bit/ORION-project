@@ -246,7 +246,7 @@ def _validate_corpus_manifest(manifest: dict[str, Any], audit_report: dict[str, 
         for item in report_sources
         if isinstance(item, dict) and isinstance(item.get("id"), str)
     }
-    if set(report_by_id) != set(source_by_id):
+    if len(report_sources) != len(report_by_id) or set(report_by_id) != set(source_by_id):
         raise PreflightError("las fuentes del reporte no coinciden con el manifiesto de corpus")
     for source_id, source in source_by_id.items():
         report_source = report_by_id[source_id]
@@ -266,6 +266,15 @@ def run_preflight(
     corpus_manifest_path: Path,
     data_dir: Path,
 ) -> dict[str, Any]:
+    for label, path in (
+        ("run manifest", run_manifest_path),
+        ("audit report", audit_report_path),
+        ("corpus manifest", corpus_manifest_path),
+    ):
+        if path.is_symlink():
+            raise PreflightError(f"{label} no puede ser un enlace simbólico")
+    if data_dir.is_symlink():
+        raise PreflightError("data_dir no puede ser un enlace simbólico")
     run_manifest_path = run_manifest_path.resolve()
     audit_report_path = audit_report_path.resolve()
     corpus_manifest_path = corpus_manifest_path.resolve()
@@ -285,12 +294,47 @@ def run_preflight(
         raise PreflightError(f"corpus audit no está ready: {audit_report.get('status')!r}")
     if audit_report.get("rejected_records") != 0:
         raise PreflightError("el corpus contiene registros rechazados")
+    if (
+        isinstance(audit_report.get("accepted_records"), bool)
+        or not isinstance(audit_report.get("accepted_records"), int)
+        or audit_report["accepted_records"] <= 0
+    ):
+        raise PreflightError("audit report no contiene registros admitidos")
     if audit_report.get("missing_splits") != []:
         raise PreflightError("el corpus tiene splits ausentes")
 
-    corpus_id, _ = _validate_corpus_manifest(corpus_manifest, audit_report)
+    corpus_id, corpus_sources = _validate_corpus_manifest(corpus_manifest, audit_report)
     if corpus_id != parsed_run["data"]["expected_corpus_id"]:
         raise PreflightError("run manifest apunta a un corpus_id distinto")
+
+    teacher_sources = [
+        source for source in corpus_sources if source.get("kind") == "teacher_synthetic"
+    ]
+    if teacher_sources and parsed_run["purpose"] != "distillation":
+        raise PreflightError(
+            "un corpus con fuentes teacher_synthetic requiere purpose=distillation"
+        )
+    if parsed_run["purpose"] == "distillation":
+        if not teacher_sources:
+            raise PreflightError("purpose=distillation requiere al menos una fuente teacher_synthetic")
+        selected_teacher = parsed_run["teacher"]
+        for source in teacher_sources:
+            teacher = _require_object(source.get("teacher"), where=f"{source.get('id')}.teacher")
+            expected = {
+                "model_id": selected_teacher["model_id"],
+                "revision": selected_teacher["revision"],
+                "license": selected_teacher["license"],
+                "terms_uri": selected_teacher["terms_uri"],
+            }
+            for field, value in expected.items():
+                if teacher.get(field) != value:
+                    raise PreflightError(
+                        f"{source.get('id')}: metadata del maestro no coincide con run.teacher.{field}"
+                    )
+            if source.get("prompt_template_version") != selected_teacher["prompt_template_version"]:
+                raise PreflightError(
+                    f"{source.get('id')}: prompt_template_version no coincide con el run manifest"
+                )
 
     manifest_bytes = corpus_manifest_path.read_bytes()
     manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
@@ -303,6 +347,11 @@ def run_preflight(
         raise PreflightError("audit report carece de counts/outputs por split")
 
     checked_splits: dict[str, Any] = {}
+    if sum(
+        value for value in records_by_split.values()
+        if isinstance(value, int) and not isinstance(value, bool)
+    ) != audit_report["accepted_records"]:
+        raise PreflightError("accepted_records no coincide con records_by_split")
     for split in ("train", "validation", "test"):
         expected_records = records_by_split.get(split)
         if isinstance(expected_records, bool) or not isinstance(expected_records, int) or expected_records <= 0:
