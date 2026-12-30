@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import datetime
 import json
 import os
 import re
@@ -21,6 +22,7 @@ from typing import Any, BinaryIO
 
 TOOL_VERSION = "0.1.0"
 MANIFEST_SCHEMA = "orion-corpus-manifest-1"
+MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 MAX_LINE_BYTES = 8 * 1024 * 1024
 MAX_TEXT_CHARS = 2_000_000
 MAX_MESSAGES = 256
@@ -113,6 +115,8 @@ def _validate_teacher(source: dict[str, Any], *, where: str) -> None:
 
 def load_manifest(path: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]], str]:
     try:
+        if path.stat().st_size > MAX_MANIFEST_BYTES:
+            raise AuditError("el manifiesto supera el límite de 16 MiB")
         raw = path.read_bytes()
     except OSError as exc:
         raise AuditError(f"no se pudo leer el manifiesto {path}: {exc}") from exc
@@ -157,6 +161,10 @@ def load_manifest(path: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]]
         if status == "approved":
             for key in ("reviewed_by", "reviewed_at", "evidence_uri", "notes"):
                 _require_string(review, key, where=f"{where}.rights_review")
+            try:
+                datetime.date.fromisoformat(review["reviewed_at"][:10])
+            except ValueError as exc:
+                raise AuditError(f"{where}: rights_review.reviewed_at debe empezar con una fecha ISO válida") from exc
         if kind == "teacher_synthetic":
             _validate_teacher(source, where=where)
 
@@ -343,6 +351,7 @@ def audit_corpus(
     split_counts: Counter[str] = Counter()
     rejected_counts: Counter[str] = Counter()
     rejection_samples: list[dict[str, Any]] = []
+    deduplication_samples: list[dict[str, Any]] = []
     duplicate_replacements = 0
     deduplicated_records = 0
     input_digest = hashlib.sha256()
@@ -416,19 +425,17 @@ def audit_corpus(
                         new_priority = SPLIT_PRIORITY[normalised["split"]]
                         old_priority = SPLIT_PRIORITY[old_split]
                         if new_priority >= old_priority:
-                            if len(rejection_samples) < MAX_REJECTION_SAMPLES:
-                                rejection_samples.append({
+                            if len(deduplication_samples) < MAX_REJECTION_SAMPLES:
+                                deduplication_samples.append({
                                     "line": line_number,
-                                    "reason": "deduplicated_content",
                                     "kept_split": old_split,
                                 })
                             continue
                         database.execute("DELETE FROM records WHERE fingerprint = ?", (fingerprint,))
                         duplicate_replacements += 1
-                        if len(rejection_samples) < MAX_REJECTION_SAMPLES:
-                            rejection_samples.append({
+                        if len(deduplication_samples) < MAX_REJECTION_SAMPLES:
+                            deduplication_samples.append({
                                 "line": line_number,
-                                "reason": "deduplicated_content_replaced",
                                 "replaced_id": old_id,
                             })
 
@@ -514,6 +521,7 @@ def audit_corpus(
                     for source in manifest["sources"]
                 ],
                 "rejection_samples": rejection_samples,
+                "deduplication_samples": deduplication_samples,
                 "outputs": {},
                 "notes": [
                     "La aprobación de derechos es una declaración registrada, no una verificación legal automática.",
