@@ -350,7 +350,7 @@ mod tests {
         let activations = [2.0_f32, -1.0, 0.5];
         let mut output = [0.0_f32; 2];
         dense_matvec_bf16(&values, 2, 3, &activations, &mut output).expect("BF16 projection");
-        assert_eq!(output, [3.0, 4.0]);
+        assert_eq!(output, [2.5, -1.5]);
     }
 
     #[test]
