@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_corpus.audit import AuditError, audit_corpus
+from orion_corpus.audit import AuditError, audit_corpus, load_manifest
 
 
 def source(
@@ -61,6 +61,67 @@ def text_record(
         "kind": "text",
         "text": text,
     }
+
+
+class CorpusAuditTests(unittest.TestCase):
+    def test_pilot_source_registry_is_pinned_and_not_preapproved(self) -> None:
+        corpus_dir = Path(__file__).resolve().parents[1] / "corpus"
+        registry_path = corpus_dir / "source-registry.json"
+        pilot_manifest_path = corpus_dir / "pilot-manifest.template.json"
+
+        registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        self.assertEqual(registry["schema_version"], "orion-core-source-registry-1")
+        self.assertFalse(registry["policy"]["download_or_ingestion_authorized"])
+        self.assertTrue(registry["policy"]["no_source_is_approved"])
+
+        source_ids = [item["id"] for item in registry["sources"]]
+        self.assertEqual(len(source_ids), len(set(source_ids)))
+        self.assertTrue(registry["sources"])
+        for item in registry["sources"]:
+            self.assertRegex(item["revision"], r"^[0-9a-f]{40}$")
+            self.assertEqual(item["rights_review"]["status"], "pending")
+
+        _, sources, digest = load_manifest(pilot_manifest_path)
+        self.assertEqual(len(digest), 64)
+        self.assertEqual(
+            set(sources),
+            {"oasst1-human-conversations", "fineweb2-spanish-pretraining"},
+        )
+        self.assertTrue(all(not item["_approved"] for item in sources.values()))
+
+    def test_pilot_manifest_blocks_pending_sources_and_writes_no_splits(self) -> None:
+        corpus_dir = Path(__file__).resolve().parents[1] / "corpus"
+        pilot_manifest_path = corpus_dir / "pilot-manifest.template.json"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            input_path = root / "candidate.jsonl"
+            output_dir = root / "audited"
+            record = text_record(
+                "pending-oasst-record",
+                "Este texto no debe admitirse antes de revisar los derechos.",
+                source_id="oasst1-human-conversations",
+            )
+            input_path.write_text(
+                json.dumps(record, ensure_ascii=False) + "\\n",
+                encoding="utf-8",
+            )
+
+            report = audit_corpus(
+                manifest_path=pilot_manifest_path,
+                input_path=input_path,
+                output_dir=output_dir,
+            )
+
+            self.assertEqual(report["status"], "blocked_unapproved_source")
+            self.assertEqual(report["accepted_records"], 0)
+            self.assertEqual(
+                report["rejected_by_reason"],
+                {"source_not_approved": 1},
+            )
+            self.assertFalse((output_dir / "train.jsonl").exists())
+            self.assertFalse((output_dir / "validation.jsonl").exists())
+            self.assertFalse((output_dir / "test.jsonl").exists())
+            self.assertTrue((output_dir / "audit-report.json").exists())
 
 
 class CorpusAuditTests(unittest.TestCase):
