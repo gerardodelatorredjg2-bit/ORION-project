@@ -470,6 +470,21 @@ Esta prueba valida el perfil para la revisión fijada, no todos los tokenizers. 
 
 Las nuevas primitivas no convierten todavía el checkpoint Qwen en un artefacto ORX ejecutable. El loader actual sigue siendo exclusivo de `ORION_DECODER_V1`.
 
+## 0.0.1.32 — Kernel y embeddings BF16 en CPU
+
+- [x] Añadir `MatrixWeights::Bf16` sin expansión permanente a F32.
+- [x] Añadir matvec BF16×F32 con acumulación F64 y validación de pesos no finitos.
+- [x] Añadir conversión exacta BF16→F32 y conservar los patrones subnormales.
+- [x] Añadir embedding lookup BF16 por fila, con preflight antes de escribir la salida.
+- [x] Conectar BF16 a la ruta existente del decoder y a la cabeza LM atada.
+- [x] Probar equivalencia con F32, formas rectangulares, subnormales, no finitos y tamaño de almacenamiento compacto.
+- [ ] Implementar el loader específico `QWEN2_DECODER_V1` con almacenamiento BF16 caller-owned y bias Q/K/V.
+- [ ] Mapear y copiar cada tensor desde el header Safetensors real de la revisión fijada.
+- [ ] Importar el chat template Qwen y empaquetar el primer ORX Qwen completo.
+- [ ] Comparar logits con Transformers y generar texto offline antes de dar 0.0.2 por terminado.
+
+El kernel y el embedding BF16 ya existen; esto no es aún una carga de modelo. El siguiente objetivo es conectar las primitivas a un loader real de Qwen2 y obtener una comparación de logits reproducible.
+
 ## 0.0.1.31 — Perfil versionado Qwen2 y dtype BF16 en ORMF
 
 - [x] Definir el ID de arquitectura `QWEN2_DECODER_V1`, independiente de `ORION_DECODER_V1`.
