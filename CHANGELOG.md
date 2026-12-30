@@ -1,5 +1,19 @@
 # Changelog
 
+## ORION 0.0.1.35
+
+- Añade un inventario versionado de candidatos de datos para ORION-Core con SHA inmutable, config, papel propuesto, licencia declarada, riesgos y decisión.
+- Registra OASST1 y FineWeb-2 español como candidatos prioritarios, ambos con derechos en estado `pending`.
+- Separa Wikipedia y xP3x como candidatos diferidos por obligaciones ShareAlike o procedencia upstream.
+- Reserva Global-MMLU español como evaluación solamente, con instrucción explícita de mantener el test sellado y fuera de prompts del maestro.
+- Añade un manifiesto piloto compatible con `orion_corpus`, bloqueado por defecto hasta que una revisión humana apruebe cada fuente.
+- Añade tests que verifican SHAs, estado pendiente y que el auditor no publica splits cuando se usa una fuente de la plantilla.
+- Documenta los filtros, la reconstrucción de conversaciones OASST1, riesgos de derechos y el proceso del primer lote.
+
+Este hito selecciona candidatos para revisión, no aprueba su uso, no descarga datos ni genera splits. No hay corpus real ni entrenamiento ejecutado.
+
+
+
 ## ORION 0.0.1.34
 
 - Añade un auditor offline de corpus JSONL para ORION-Core, implementado con biblioteca estándar de Python y almacenamiento deduplicador SQLite en disco.

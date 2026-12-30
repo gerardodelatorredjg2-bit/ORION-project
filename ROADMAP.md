@@ -488,6 +488,23 @@ Las nuevas primitivas no convierten todavía el checkpoint Qwen en un artefacto 
 
 El hito añade contrato y validación de almacenamiento, no kernels ni carga Qwen. El lector ORMF entiende BF16, pero la ruta de inferencia existente continúa ejecutando matrices F32/TERNARY5. El loader `ORION_DECODER_V1` y ODC1 conservan su semántica histórica.
 
+## 0.0.1.35 — Inventario de fuentes y plan de piloto ORION-Core
+
+- [x] Fijar revisiones inmutables de candidatos y registrar papel de cada fuente.
+- [x] Priorizar OASST1 como candidato SFT con filtros de tree_state, review_result, deleted y synthetic.
+- [x] Registrar FineWeb-2 español como candidato de preentrenamiento, manteniendo el split test reservado.
+- [x] Diferir Wikipedia por CC-BY-SA/GFDL y xP3x por falta de mapa de licencias de datasets upstream.
+- [x] Reservar Global-MMLU español solo para evaluación y mantener su test sellado.
+- [x] Añadir manifiesto piloto compatible con el auditor, con todas las fuentes en rights_review=pending.
+- [x] Probar que el inventario usa SHAs fijados y que el auditor bloquea la publicación de splits para fuentes pendientes.
+- [x] Documentar filtros, riesgos, separación de evaluación y próximos pasos.
+- [ ] Revisar derechos/privacidad de OASST1 y documentar evidencia humana para su decisión.
+- [ ] Revisar derechos a nivel de documento/origen antes de considerar FineWeb-2.
+- [ ] Crear un adaptador offline versionado OASST1→SFT ORION con reconstrucción determinista de árboles.
+- [ ] Extraer un lote pequeño, auditarlo, revisar muestras manualmente y congelar evaluación separada.
+
+El inventario no concede permiso de uso ni inicia descargas. Ninguna fuente está aprobada y la plantilla piloto debe bloquear registros hasta recibir una revisión humana con evidencia. No hay corpus real ni entrenamiento ejecutado.
+
 ## 0.0.1.34 — Auditoría de procedencia y admisión de corpus ORION-Core
 
 - [x] Definir manifiesto de corpus con schema versionado, fuentes, revisiones fijadas y licencias.

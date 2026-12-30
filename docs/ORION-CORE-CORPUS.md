@@ -6,6 +6,12 @@ Estado: herramienta experimental añadida en ORION 0.0.1.34. Es una puerta de ca
 
 No permitir que datos sin procedencia o sin revisión de derechos entren accidentalmente al primer piloto. El auditor trabaja offline y usa solo Python estándar; no descarga datasets ni consulta servicios.
 
+## Inventario de candidatos
+
+Los candidatos, revisiones inmutables, licencias declaradas, riesgos y papeles propuestos están en [`training/corpus/source-registry.json`](../training/corpus/source-registry.json). El manifiesto piloto compatible con el auditor es [`training/corpus/pilot-manifest.template.json`](../training/corpus/pilot-manifest.template.json).
+
+La plantilla deja OASST1 y FineWeb-2 español en `rights_review.status = "pending"`. Por diseño no puede producir splits con esas fuentes. El auditor no decide derechos, no descarga datos y no interpreta una etiqueta de licencia como aprobación humana. El plan de fuentes y sus filtros está en [ORION-CORE-DATA-PLAN.md](ORION-CORE-DATA-PLAN.md).
+
 ## Archivos de entrada
 
 ### 1. Manifiesto de corpus

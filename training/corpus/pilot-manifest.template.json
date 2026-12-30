@@ -1,0 +1,28 @@
+{
+  "schema_version": "orion-corpus-manifest-1",
+  "corpus_id": "orion-core-pilot-candidate-2026-12",
+  "sources": [
+    {
+      "id": "oasst1-human-conversations",
+      "kind": "public_dataset",
+      "name": "OpenAssistant Conversations Dataset OASST1",
+      "uri": "https://huggingface.co/datasets/OpenAssistant/oasst1",
+      "revision": "fdf72ae0827c1cda404aff25b6603abec9e3399b",
+      "license": "Apache-2.0 (repository declaration; pending review)",
+      "rights_review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "fineweb2-spanish-pretraining",
+      "kind": "public_dataset",
+      "name": "FineWeb-2 Spanish config spa_Latn",
+      "uri": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2",
+      "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+      "license": "ODC-By-1.0 (database declaration; underlying text rights not presumed)",
+      "rights_review": {
+        "status": "pending"
+      }
+    }
+  ]
+}

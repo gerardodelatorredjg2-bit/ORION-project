@@ -97,6 +97,18 @@ El auditor separa `train`, `validation` y `test`, normaliza NFC, valida los ejem
 
 La implementación de la puerta no equivale a tener un corpus. El siguiente paso es seleccionar fuentes concretas y revisar sus condiciones una por una, reunir un lote pequeño con evidencia y congelar los datos de evaluación antes de destilar ejemplos. No se debe ejecutar todavía un entrenamiento largo ni afirmar calidad a partir de datos sintéticos sin validar.
 
+## 6.2. Inventario de fuentes candidatas: 0.0.1.35
+
+El catálogo con revisiones exactas se mantiene en `training/corpus/source-registry.json`; el razonamiento de uso y los riesgos por fuente están en [ORION-CORE-DATA-PLAN.md](ORION-CORE-DATA-PLAN.md).
+
+- OASST1 es el candidato SFT prioritario, sujeto a revisión de contribuciones, privacidad/PII y reconstrucción determinista de mensajes humanos. Se propone excluir `synthetic=true`, `deleted=true`, `review_result=false` y conservar el split de validation fuera de train.
+- FineWeb-2 `spa_Latn` es candidato de texto para preentrenamiento. ODC-By cubre la base de datos; no demuestra por sí sola derechos sobre cada página subyacente.
+- Wikipedia español se difiere por sus declaraciones CC-BY-SA/GFDL y los requisitos de atribución/ShareAlike.
+- xP3x se difiere hasta mapear las licencias de sus fuentes upstream.
+- Global-MMLU español se reserva exclusivamente para evaluación; sus preguntas de test no se entrenan ni se envían como prompts al maestro.
+
+`training/corpus/pilot-manifest.template.json` contiene solo OASST1 y FineWeb-2 y mantiene ambas fuentes en `pending`. El auditor debe bloquear cualquier split hasta que un revisor humano registre la decisión, la fecha, evidencia y notas. No se debe sustituir `pending` por `approved` para ejecutar una prueba técnica.
+
 ## 7. Herramientas de entrenamiento y despliegue
 
 - Entrenamiento/investigación: Python y PyTorch en el entorno de entrenamiento; Transformers/TRL pueden utilizarse para generación y SFT si las pruebas de compatibilidad lo confirman.
