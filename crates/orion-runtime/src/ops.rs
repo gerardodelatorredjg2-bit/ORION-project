@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::linear::bf16_to_f32;
 use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Error};
 
 /// Errores de dimensiones y estabilidad numérica de las operaciones.
@@ -199,6 +200,46 @@ pub fn embedding_lookup_f32(
     }
     output.copy_from_slice(embedding);
 
+    Ok(())
+}
+
+/// Copia una fila de embeddings BF16 a un vector de trabajo F32.
+///
+/// La tabla permanece en BF16; solo el embedding seleccionado se convierte
+/// para alimentar las operaciones actuales del decoder.
+pub fn embedding_lookup_bf16_f32(
+    table: &[u16],
+    vocabulary_size: usize,
+    embedding_size: usize,
+    token_id: usize,
+    output: &mut [f32],
+) -> Result<(), MathError> {
+    if vocabulary_size == 0 || embedding_size == 0 || output.len() != embedding_size {
+        return Err(MathError::InvalidLength);
+    }
+    let expected_len = vocabulary_size
+        .checked_mul(embedding_size)
+        .ok_or(MathError::InvalidLength)?;
+    if table.len() != expected_len {
+        return Err(MathError::InvalidLength);
+    }
+    if token_id >= vocabulary_size {
+        return Err(MathError::TokenOutOfRange);
+    }
+    let start = token_id
+        .checked_mul(embedding_size)
+        .ok_or(MathError::InvalidLength)?;
+    let end = start
+        .checked_add(embedding_size)
+        .ok_or(MathError::InvalidLength)?;
+    let embedding = table.get(start..end).ok_or(MathError::InvalidLength)?;
+    for (target, &weight) in output.iter_mut().zip(embedding) {
+        let value = bf16_to_f32(weight);
+        if !value.is_finite() {
+            return Err(MathError::NonFiniteInput);
+        }
+        *target = value;
+    }
     Ok(())
 }
 
@@ -411,6 +452,22 @@ mod tests {
             Err(MathError::NumericOverflow)
         );
         assert_eq!(values, [f32::MAX]);
+    }
+
+    #[test]
+    fn bf16_embedding_lookup_converts_only_the_selected_row() {
+        let table = [0x3f80_u16, 0x4000, 0x4040, 0x4080, 0x40a0, 0x40c0];
+        let mut output = [0.0_f32; 3];
+        embedding_lookup_bf16_f32(&table, 2, 3, 1, &mut output)
+            .expect("BF16 embedding lookup");
+        assert_eq!(output, [4.0, 5.0, 6.0]);
+
+        let mut unchanged = [11.0_f32; 3];
+        assert_eq!(
+            embedding_lookup_bf16_f32(&table, 2, 3, 2, &mut unchanged),
+            Err(MathError::TokenOutOfRange)
+        );
+        assert_eq!(unchanged, [11.0; 3]);
     }
 
     #[test]
