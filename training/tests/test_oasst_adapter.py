@@ -27,7 +27,7 @@ class OasstAdapterTests(unittest.TestCase):
 
     @staticmethod
     def source_registry() -> dict:
-        repo_root = Path(__file__).resolve().parents[2]
+        repo_root = Path(__file__).resolve().parents[1]
         path = repo_root / "corpus" / "source-registry.json"
         return json.loads(path.read_text(encoding="utf-8"))
 
