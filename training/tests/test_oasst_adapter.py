@@ -188,7 +188,7 @@ class OasstAdapterTests(unittest.TestCase):
                 {
                     "id": source["id"],
                     "kind": "public_dataset",
-                    "name": source["name"],
+                    "name": "OpenAssistant Conversations Dataset OASST1",
                     "uri": source["uri"],
                     "revision": source["revision"],
                     "license": source["declared_license"],
