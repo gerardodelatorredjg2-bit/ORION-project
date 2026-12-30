@@ -488,6 +488,24 @@ Las nuevas primitivas no convierten todavía el checkpoint Qwen en un artefacto 
 
 El hito añade contrato y validación de almacenamiento, no kernels ni carga Qwen. El lector ORMF entiende BF16, pero la ruta de inferencia existente continúa ejecutando matrices F32/TERNARY5. El loader `ORION_DECODER_V1` y ODC1 conservan su semántica histórica.
 
+## 0.0.1.34 — Auditoría de procedencia y admisión de corpus ORION-Core
+
+- [x] Definir manifiesto de corpus con schema versionado, fuentes, revisiones fijadas y licencias.
+- [x] Exigir revisión de derechos con revisor, fecha, evidencia y notas antes de admitir cada fuente.
+- [x] Exigir metadatos de maestro, revisión, licencia, términos, prompt y generación para datos sintéticos.
+- [x] Validar JSONL UTF-8, claves duplicadas, IDs, idioma, split, tipos text/SFT, roles y tamaños.
+- [x] Normalizar NFC y saltos de línea, preservando espacios del contenido.
+- [x] Deduplicar en SQLite sobre disco y aplicar prioridad test > validation > train para reducir fugas entre particiones.
+- [x] Generar splits separados, hashes SHA-256, conteos por idioma/fuente/split y reporte de rechazos.
+- [x] Bloquear la publicación de splits si la fuente no está aprobada; mantener modo estricto por defecto.
+- [x] Añadir pruebas de rights gate, claves duplicadas, Unicode, SFT, cross-split, reproducibilidad y protección de salidas.
+- [x] Ejecutar tests Python y smoke CLI en CI.
+- [ ] Seleccionar fuentes de texto reales, revisar individualmente sus licencias y añadir evidencia.
+- [ ] Preparar y auditar un lote piloto real sin contaminación de validación/test.
+- [ ] Congelar un conjunto de evaluación independiente antes de generar ejemplos sintéticos.
+
+La herramienta implementa una puerta de admisión; no significa que ya haya un corpus aprobado. No descarga fuentes, no llama a Qwen, no incluye datos de prueba y no entrena pesos. La aprobación de derechos es una declaración documentada que exige revisión humana.
+
 ## 0.0.1.33 — Ejecución BF16 en decoder CPU
 
 - [x] Añadir `MatrixWeights::Bf16(&[u16])` para matrices row-major almacenadas en 16 bits.
@@ -511,6 +529,7 @@ Las primitivas BF16 permiten ejecutar matrices almacenadas en 16 bits desde el d
 - [x] Definir Qwen3-0.6B y Alfa 1 como baselines; conservar Qwen2.5-0.5B como referencia de interoperabilidad.
 - [x] Nombrar la primera familia propia ORION-Core, con objetivo aproximado de 0.5B y variantes Base/Instruct sujetas al conteo final.
 - [x] Documentar la separación entre entrenamiento, generación de datos y runtime offline Rust/ORX.
+- [x] Implementar auditor de admisión, procedencia y deduplicación; véase 0.0.1.34.
 - [ ] Crear y auditar el primer lote de corpus con procedencia, licencias, idiomas y deduplicación.
 - [ ] Entrenar un piloto pequeño y validar pérdida, reanudación, tokenizer, checkpoints y exportación.
 - [ ] Comparar entrenamiento solo con corpus frente a corpus + datos del maestro.
