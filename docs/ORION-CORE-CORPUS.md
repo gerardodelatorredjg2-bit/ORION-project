@@ -95,7 +95,7 @@ Por seguridad, no se sobrescribe ninguna salida existente salvo que se indique \
 6. Valida idioma, split, tipo de registro, roles y tamaños.
 7. Deduplica por contenido normalizado mediante SQLite en disco; no mantiene el corpus entero en RAM.
 8. Detecta duplicados entre splits y prioriza \`test > validation > train\`, evitando que el mismo texto pase del entrenamiento a evaluación.
-9. Genera hashes SHA-256 del manifiesto, input y cada split, conteos por idioma/fuente/split y una muestra de motivos de rechazo.
+9. Genera hashes SHA-256 del manifiesto, input y cada split, conteos por idioma/fuente/split, muestras separadas de rechazos y duplicados, y reporta splits vacíos. Un corpus completamente vacío queda bloqueado.
 10. No cambia los datos fuente ni borra archivos originales.
 
 La clave de deduplicación ignora la etiqueta de idioma y la fuente, de modo que el mismo contenido textual no reaparezca en otro split por haberse etiquetado de forma distinta. Los tipos \`text\` y \`sft\` se mantienen separados.
