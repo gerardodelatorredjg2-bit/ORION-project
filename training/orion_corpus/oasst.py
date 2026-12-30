@@ -441,7 +441,7 @@ def convert_oasst_messages(
                             "source_split": source_split,
                             "message_tree_id": tree_id,
                             "message_ids": message_ids,
-                            "assistant_rank": 0,
+                            "assistant_rank": rank,
                         },
                     }
                     line = (_canonical_json(record) + "\n").encode("utf-8")
