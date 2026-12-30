@@ -1,0 +1,118 @@
+# Plan de entrenamiento y nombres de modelos ORION
+
+Estado: decisión de dirección aprobada para preparar el primer piloto. No hay entrenamiento ejecutado ni pesos ORION publicados todavía. El tamaño 0.5B es el objetivo inicial, sujeto a medir memoria, calidad y coste.
+
+## 1. Decisión
+
+**Modelo maestro principal:** `Qwen/Qwen3-4B-Instruct-2507`.
+
+- Revisión fijada: `cdbee75f17c01a7cc42f958dc650907174af0554`.
+- Licencia declarada en el Hub: Apache-2.0.
+- 4.0B parámetros, modelo instruido de propósito general.
+- Motivo: proporciona una referencia bastante más capaz que el estudiante objetivo, con mejoras declaradas en seguimiento de instrucciones, razonamiento, matemáticas, ciencia, programación, herramientas y cobertura de idiomas, sin ir directamente al coste de un maestro de 8B.
+- No se integrará en el runtime ORION ni será una dependencia durante el uso final. Se utilizará en la fase de preparación del corpus.
+
+**Verificador secundario:** `Qwen/Qwen3-8B`.
+
+- Revisión fijada: `b968826d9c46dd6066d109eabc6255188de91218`.
+- Licencia declarada en el Hub: Apache-2.0.
+- 8.2B parámetros.
+- Uso limitado a revisar ejemplos difíciles, contradictorios o de mayor riesgo de error; no se invocará en todos los ejemplos porque aumenta el coste de preparación.
+
+Ambos checkpoints se conservan identificados por revisión inmutable. Antes de publicar datos o pesos derivados, se documentarán sus licencias, la procedencia del resto del corpus y las condiciones de redistribución aplicables. La licencia del maestro no sustituye la revisión de derechos de los datos de entrenamiento.
+
+## 2. Qué significa «entrenar con un maestro»
+
+ORION no será un wrapper de Qwen ni copiará sus pesos.
+
+La ruta elegida es **preentrenamiento propio más destilación a nivel de datos**:
+
+1. Entrenar el estudiante con un corpus curado y con derechos de uso documentados. Español será una prioridad, acompañado de inglés y una mezcla multilingüe seleccionada.
+2. Usar Qwen3-4B-Instruct-2507 para proponer respuestas, explicaciones, ejemplos de diálogo, razonamiento verificable, código, matemáticas, extracción estructurada y casos multilingües.
+3. Aplicar filtros automáticos y pruebas deterministas; reservar Qwen3-8B para revisar una fracción de los ejemplos difíciles. No aceptar texto sintético solo porque lo haya producido un maestro.
+4. Ajustar ORION con los pares de instrucción/respuesta seleccionados (SFT). Una fase de preferencias podrá añadirse si hay comparaciones fiables.
+5. Evaluar con un conjunto propio separado, no utilizado para generar ni filtrar datos, y publicar resultados y limitaciones.
+
+Se elige destilación textual, no transferencia de logits como primer paso. Así el estudiante puede utilizar su propio tokenizador y una arquitectura distinta, sin tener que compartir cada ID de token o cada capa del maestro. La destilación de logits podrá estudiarse más adelante si aporta una mejora medible.
+
+La generación de datos se realizará en el entorno de entrenamiento, con acelerador apropiado o servicio explícitamente aprobado. El teléfono/dispositivo de 2 GiB es objetivo de inferencia, no se presupone que pueda entrenar el estudiante ni ejecutar el maestro.
+
+## 3. Primer modelo y familia
+
+Nombre de familia: **ORION-Core**.
+
+Primer objetivo: **ORION-Core-0.5B** (aprox. 500 millones de parámetros; tamaño objetivo, todavía no un modelo existente).
+
+Variantes previstas:
+- `ORION-Core-0.5B-Base`: estudiante después del preentrenamiento.
+- `ORION-Core-0.5B-Instruct`: versión conversacional después de SFT/destilación y evaluación.
+
+El nombre `Core` identifica la línea generalista principal. El número de parámetros se fijará de acuerdo con la configuración entrenada y el conteo real; si el piloto demuestra que otro tamaño es mejor, se corregirá la etiqueta antes de publicar pesos. Los números de versión de los pesos/modelos serán independientes de la versión del motor ORION.
+
+Este esquema permite agregar líneas sin cambiar la familia ni confundir el tipo de modelo con la arquitectura:
+- `ORION-Mini`: línea de menor memoria.
+- `ORION-Code`: línea especializada en programación.
+- `ORION-ES`: línea optimizada para español.
+- `ORION-Vision`: línea multimodal, solo cuando exista un encoder y una evaluación reales.
+
+Estas son familias previstas, no modelos ya entrenados.
+
+## 4. Por qué no elegir Qwen3-0.6B como maestro
+
+`Qwen/Qwen3-0.6B` se mantiene como baseline de comparación, no como maestro principal. Tiene 0.6B parámetros y su tarjeta declara soporte para más de 100 idiomas, pero el estudiante de ORION pretende comenzar en torno a 0.5B. Un maestro de tamaño casi igual ofrece menos margen para transferir capacidades que uno de 4B.
+
+`Qwen/Qwen2.5-0.5B-Instruct` permanece como candidato de interoperabilidad para el trabajo Qwen2 ya documentado, no como decisión de identidad ni como maestro de ORION. El perfil Qwen2/QDC1 existente no debe reinterpretarse como compatibilidad Qwen3.
+
+## 5. Referencia específica de español
+
+Añadir `alvar-legaz/Alfa-1-0.5B-Instruct` a la batería comparativa:
+
+- Revisión fijada: `549ab1f930dc6cda08aaecc5cbf45ecb451e4a8c`.
+- Licencia declarada: Apache-2.0.
+- Aproximadamente 520M parámetros, español/inglés, entrenado desde cero por sus autores.
+- Su informe técnico describe un presupuesto de 80B tokens y publica mediciones en español. Es un baseline útil para comparar tokenización, mezcla de corpus y comportamiento conversacional de modelos pequeños; no debe copiarse su corpus o receta sin comprobar sus fuentes y licencias.
+
+Los resultados de benchmarks propios o de un informe individual no son una verdad universal. ORION debe reproducir una evaluación equivalente con prompts, datos retenidos y condiciones publicadas.
+
+## 6. Piloto antes del modelo completo
+
+Antes de iniciar el objetivo de 0.5B:
+
+- crear una muestra de corpus con procedencia, licencia, idioma y deduplicación;
+- entrenar un piloto pequeño para verificar que el pipeline aprende y que la pérdida de validación desciende;
+- probar el formato de checkpoint, reanudación, semilla y exportación;
+- generar un lote pequeño de datos de Qwen y medir coste por ejemplo, tasa de rechazo y diversidad;
+- comparar el mismo piloto con y sin datos sintéticos;
+- congelar un conjunto de evaluación antes de ajustar hiperparámetros.
+
+Solo después de medir el piloto se fijarán tokens de entrenamiento, pasos, duración, tamaño final, hardware y coste. No se afirma que un número pequeño de ejemplos convierta por sí solo un modelo pequeño en un generalista competente.
+
+Un precedente útil es Alfa 1: un modelo de alrededor de 520M parámetros entrenado desde cero con un presupuesto publicado de 80B tokens. Sirve para mostrar que un modelo pequeño generalista requiere una cantidad importante de datos y cómputo; no convierte 80B en una obligación ni en una predicción para ORION.
+
+## 7. Herramientas de entrenamiento y despliegue
+
+- Entrenamiento/investigación: Python y PyTorch en el entorno de entrenamiento; Transformers/TRL pueden utilizarse para generación y SFT si las pruebas de compatibilidad lo confirman.
+- Modelo maestro: ejecución de Qwen3 en el entorno de preparación de datos, no en el dispositivo destino.
+- Inferencia: runtime Rust ORION, formato ORX, tokenizador OTK/OTV y ejecución CPU/offline.
+- Conversión: exportación controlada desde el checkpoint de entrenamiento a ORX, con tensor map, hashes y pruebas golden.
+- Cuantización: experimentar después del baseline BF16/F16. TERNARY5/INT8/INT4 serán variantes derivadas solo si mantienen calidad y rendimiento medidos.
+
+## 8. Criterios de éxito del primer modelo
+
+No se llamará beta a ORION-Core por crear un checkpoint. Debe:
+- generar conversaciones estables y coherentes en español e inglés;
+- superar un baseline pequeño de control en una batería retenida y reproducible;
+- demostrar conocimiento general, seguimiento de instrucciones, matemáticas y código dentro de sus límites;
+- mostrar una tasa de errores factuales y respuestas no sustentadas medida;
+- cargarse desde ORX y conversar completamente offline;
+- publicar tamaño, RSS pico, contexto, TTFT y tokens/s en hardware identificado;
+- incluir hashes, receta, tokenizer, procedencia y licencias de los datos y modelos maestros.
+
+## Referencias fijadas
+
+- Qwen3-4B-Instruct-2507: https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507
+- Qwen3-8B: https://huggingface.co/Qwen/Qwen3-8B
+- Qwen3-0.6B: https://huggingface.co/Qwen/Qwen3-0.6B
+- Qwen2.5-0.5B-Instruct: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct
+- Alfa 1 training report: https://arxiv.org/abs/2612.14880
+- Knowledge distillation survey (2026): https://futuretech.mit.edu/publication/knowledge-distillation-in-large-language-models-from-model-compression-to-capability-transfer

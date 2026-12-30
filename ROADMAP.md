@@ -488,6 +488,22 @@ Las nuevas primitivas no convierten todavía el checkpoint Qwen en un artefacto 
 
 El hito añade contrato y validación de almacenamiento, no kernels ni carga Qwen. El lector ORMF entiende BF16, pero la ruta de inferencia existente continúa ejecutando matrices F32/TERNARY5. El loader `ORION_DECODER_V1` y ODC1 conservan su semántica histórica.
 
+## 0.0.1.32 — Estrategia y nombre del primer modelo
+
+- [x] Seleccionar Qwen3-4B-Instruct-2507 como maestro principal para generar datos de destilación textual.
+- [x] Fijar la revisión del maestro y documentar la licencia declarada.
+- [x] Reservar Qwen3-8B para verificación selectiva de ejemplos difíciles.
+- [x] Definir Qwen3-0.6B y Alfa 1 como baselines; conservar Qwen2.5-0.5B como referencia de interoperabilidad.
+- [x] Nombrar la primera familia propia ORION-Core, con objetivo aproximado de 0.5B y variantes Base/Instruct sujetas al conteo final.
+- [x] Documentar la separación entre entrenamiento, generación de datos y runtime offline Rust/ORX.
+- [ ] Crear y auditar el primer lote de corpus con procedencia, licencias, idiomas y deduplicación.
+- [ ] Entrenar un piloto pequeño y validar pérdida, reanudación, tokenizer, checkpoints y exportación.
+- [ ] Comparar entrenamiento solo con corpus frente a corpus + datos del maestro.
+- [ ] Fijar tamaño, arquitectura y presupuesto del modelo completo tras medir el piloto.
+- [ ] Entrenar ORION-Core-Base y ajustar ORION-Core-Instruct; publicar únicamente después de evaluación retenida.
+
+Esta revisión es una decisión de estrategia y nomenclatura. No se han ejecutado trabajos de entrenamiento ni existen pesos ORION-Core. Qwen se utiliza como maestro de datos durante la preparación; no es una dependencia del runtime final.
+
 ## 0.0.2 — Primera edición de modelo ejecutable
 
 - [ ] Publicar al menos un modelo completo con pesos, manifiesto y tokenizer compatibles.

@@ -195,3 +195,16 @@ La arquitectura no se fijará por un único paper o una cifra de tokens/s public
 - BitNet b1.58 2B4T: https://arxiv.org/abs/2504.12285
 
 La base actual todavía no tiene un modelo neuronal conectado a AutoregressiveModel. La generación de tests con logits simulados no cuenta como modelo de lenguaje ni como resultado de calidad.
+
+
+
+## 11. Maestro y estudiante — decisión para ORION 0.0.1.32
+
+La primera estrategia de entrenamiento queda fijada en [ORION-CORE-TRAINING-PLAN](ORION-CORE-TRAINING-PLAN.md):
+- Maestro principal: Qwen3-4B-Instruct-2507, revisión inmutable y licencia Apache-2.0 declarada en el Hub.
+- Verificador selectivo: Qwen3-8B para una fracción de los ejemplos difíciles.
+- Estudiante: ORION-Core, con objetivo aproximado 0.5B; preentrenamiento propio desde cero y ajuste de instrucciones mediante destilación textual.
+- Comparadores: Qwen3-0.6B y Alfa 1 para modelos pequeños; Qwen2.5-0.5B solo como referencia de interoperabilidad y arquitectura en la ruta Qwen2.
+- El maestro no entra en la inferencia final. La destilación inicial es textual, no por logits, para permitir un tokenizador y una arquitectura del estudiante independientes.
+
+La decisión no cierra todavía la arquitectura final ni fija el número de tokens, pasos, hardware o coste. Primero se debe validar el corpus y entrenar un piloto. El trabajo de 0.5B desde cero requiere un presupuesto sustancial: Alfa 1 publica un ejemplo de ~520M entrenado con 80B tokens; esa cifra es referencia de escala, no una meta automática para ORION. No se afirmará que ORION cabe en 2 GiB hasta medir un proceso real.

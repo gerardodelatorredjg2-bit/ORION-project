@@ -1,5 +1,18 @@
 # Changelog
 
+## ORION 0.0.1.32
+
+- Fija la estrategia inicial de entrenamiento del estudiante propio ORION-Core: preentrenamiento desde cero más destilación textual a nivel de datos.
+- Selecciona Qwen3-4B-Instruct-2507 (Apache-2.0, revisión fijada) como maestro principal; Qwen3-8B como verificador selectivo, no como dependencia de inferencia.
+- Mantiene Qwen3-0.6B y Alfa 1 como baselines de comparación, y Qwen2.5-0.5B como referencia de interoperabilidad, no como identidad de ORION.
+- Define ORION-Core como primera familia generalista, con objetivo aproximado de 0.5B parámetros y variantes Base/Instruct sujetas a conteo real.
+- Añade los gates del piloto, los requisitos de procedencia/licencias y la separación entre stack de entrenamiento y runtime Rust/ORX.
+- Documenta el plan en `docs/ORION-CORE-TRAINING-PLAN.md`.
+
+Este hito fija una estrategia, un maestro y un nombre; no inicia ni completa entrenamiento y no publica pesos ORION. El tamaño 0.5B es un objetivo y la capacidad de caber en 2 GiB debe demostrarse con mediciones.
+
+
+
 ## ORION 0.0.1.31
 
 - Añade el ID de arquitectura independiente `QWEN2_DECODER_V1` y el bloque de configuración QDC1 versionado; no altera ODC1 ni ORION_DECODER_V1.
