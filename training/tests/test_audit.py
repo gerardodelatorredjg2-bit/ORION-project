@@ -255,6 +255,13 @@ class CorpusAuditTests(unittest.TestCase):
         self.assertEqual(teacher["model_id"], "example/teacher")
         self.assertEqual(teacher["revision"], "abcdef0123456789")
 
+    def test_blocks_empty_corpus_even_when_partial_output_is_allowed(self) -> None:
+        self.write_manifest(source())
+        self.write_records([])
+        report = self.run_audit(allow_rejected=True)
+        self.assertEqual(report["status"], "blocked_empty_corpus")
+        self.assertFalse((self.output / "train.jsonl").exists())
+
     def test_rejects_nonstandard_json_constants(self) -> None:
         self.write_manifest(source())
         self.write_records(
