@@ -211,6 +211,21 @@ class OasstAdapterTests(unittest.TestCase):
         self.assertEqual(audit_report["status"], "ready")
         self.assertEqual(audit_report["accepted_records"], 3)
 
+    def test_aborts_on_malformed_json_instead_of_omitting_a_possible_sibling(self) -> None:
+        self.write_registry(approved=True)
+        self.write_input(
+            [
+                self.row("p0", None, "prompter", "Pregunta"),
+                self.row("a0", "p0", "assistant", "Respuesta.", rank=0),
+            ]
+        )
+        with gzip.open(self.input, "at", encoding="utf-8") as output:
+            output.write("{malformed json}\\n")
+
+        with self.assertRaisesRegex(OasstImportError, "JSON inválido"):
+            self.convert()
+        self.assertFalse(self.output.exists())
+
     def test_rejects_ambiguous_rank_zero_children_and_does_not_publish(self) -> None:
         self.write_registry(approved=True)
         self.write_input(
