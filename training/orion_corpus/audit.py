@@ -57,10 +57,18 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"constante JSON no válida: {value}")
+
+
 def _parse_json(data: str | bytes, *, where: str) -> Any:
     try:
-        return json.loads(data, object_pairs_hook=_unique_object)
-    except (json.JSONDecodeError, UnicodeDecodeError, DuplicateJsonKeyError) as exc:
+        return json.loads(
+            data,
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_json_constant,
+        )
+    except (json.JSONDecodeError, UnicodeDecodeError, DuplicateJsonKeyError, ValueError) as exc:
         raise ValueError(f"JSON inválido en {where}: {exc}") from exc
 
 
@@ -165,6 +173,10 @@ def _normalise_text(text: str, *, where: str) -> str:
     if len(text) > MAX_TEXT_CHARS:
         raise ValueError(f"{where}: texto excede {MAX_TEXT_CHARS} caracteres")
     normalised = unicodedata.normalize("NFC", text.replace("\r\n", "\n").replace("\r", "\n"))
+    try:
+        normalised.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise ValueError(f"{where}: Unicode inválido") from exc
     if not normalised.strip():
         raise ValueError(f"{where}: texto vacío")
     return normalised
@@ -332,6 +344,7 @@ def audit_corpus(
     rejected_counts: Counter[str] = Counter()
     rejection_samples: list[dict[str, Any]] = []
     duplicate_replacements = 0
+    deduplicated_records = 0
     input_digest = hashlib.sha256()
     input_records = 0
     candidate_records = 0
@@ -399,14 +412,14 @@ def audit_corpus(
                     ).fetchone()
                     if existing_content is not None:
                         old_id, old_split = existing_content
-                        rejected_counts["duplicate_content"] += 1
+                        deduplicated_records += 1
                         new_priority = SPLIT_PRIORITY[normalised["split"]]
                         old_priority = SPLIT_PRIORITY[old_split]
                         if new_priority >= old_priority:
                             if len(rejection_samples) < MAX_REJECTION_SAMPLES:
                                 rejection_samples.append({
                                     "line": line_number,
-                                    "reason": "duplicate_content",
+                                    "reason": "deduplicated_content",
                                     "kept_split": old_split,
                                 })
                             continue
@@ -415,7 +428,7 @@ def audit_corpus(
                         if len(rejection_samples) < MAX_REJECTION_SAMPLES:
                             rejection_samples.append({
                                 "line": line_number,
-                                "reason": "duplicate_content_replaced",
+                                "reason": "deduplicated_content_replaced",
                                 "replaced_id": old_id,
                             })
 
@@ -469,6 +482,7 @@ def audit_corpus(
                 "accepted_records": sum(split_counts.values()),
                 "rejected_records": rejected_total,
                 "rejected_by_reason": dict(sorted(rejected_counts.items())),
+                "deduplicated_records": deduplicated_records,
                 "duplicate_content_replacements": duplicate_replacements,
                 "records_by_split": dict(split_counts),
                 "records_by_language": dict(sorted(language_counts.items())),
