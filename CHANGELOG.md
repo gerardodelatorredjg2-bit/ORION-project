@@ -1,5 +1,22 @@
 # Changelog
 
+## ORION 0.0.1.34
+
+- Añade un auditor offline de corpus JSONL para ORION-Core, implementado con biblioteca estándar de Python y almacenamiento deduplicador SQLite en disco.
+- Exige un manifiesto de fuentes con revisión fijada, licencia y revisión explícita de derechos; las fuentes pendientes o rechazadas bloquean los registros usados.
+- Añade procedencia específica para ejemplos sintéticos de maestros: ID/revisión/licencia/términos, versión de prompt y configuración de generación.
+- Valida UTF-8, claves JSON duplicadas, idioma, split, tipos text/SFT, roles, tamaños y campos desconocidos.
+- Normaliza NFC y saltos de línea; deduplica contenido a través de fuentes, splits y etiquetas de idioma con prioridad test > validation > train.
+- Separa train/validation/test y genera hashes SHA-256, métricas de idioma/fuente/split y motivos de rechazo.
+- En modo estricto no publica splits si hay registros rechazados; ninguna opción permite omitir el bloqueo de derechos.
+- Añade pruebas de procedencia, bloqueo, deduplicación, fugas de evaluación, SFT, NFC, repetibilidad y protección contra sobrescritura.
+- Ejecuta la suite de auditoría y el smoke test de CLI en CI.
+- Documenta el flujo en `docs/ORION-CORE-CORPUS.md`.
+
+Este hito aporta una puerta de admisión y auditoría, no selecciona datasets ni declara que haya un corpus real aprobado. No entrena pesos, no invoca Qwen y no descarga datos.
+
+
+
 ## ORION 0.0.1.33
 
 - Añade `MatrixWeights::Bf16(&[u16])` para matrices BF16 row-major sin expansión permanente.
