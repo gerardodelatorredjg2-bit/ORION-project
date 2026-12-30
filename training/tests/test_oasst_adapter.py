@@ -170,6 +170,7 @@ class OasstAdapterTests(unittest.TestCase):
             ["p0", "a0", "p1", "a2"],
         )
         self.assertEqual(records[1]["metadata"]["assistant_rank"], 0)
+        self.assertIsNone(records[2]["metadata"]["assistant_rank"])
         self.assertNotIn("a1", json.dumps(records, ensure_ascii=False))
         self.assertNotIn("a3", json.dumps(records, ensure_ascii=False))
         self.assertNotIn("a5-second", json.dumps(records, ensure_ascii=False))
@@ -220,7 +221,7 @@ class OasstAdapterTests(unittest.TestCase):
             ]
         )
         with gzip.open(self.input, "at", encoding="utf-8") as output:
-            output.write("{malformed json}\\n")
+            output.write("{malformed json}\n")
 
         with self.assertRaisesRegex(OasstImportError, "JSON inválido"):
             self.convert()
