@@ -17,6 +17,11 @@ use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Err
 pub enum MatrixWeights<'a> {
     /// Pesos F32 row-major.
     F32(&'a [f32]),
+    /// Pesos BF16 row-major, expandidos a f32 solo en el acumulador.
+    ///
+    /// Cada u16 contiene el patrón IEEE-754 bfloat16 numérico en orden nativo;
+    /// el importador convierte los bytes little-endian al cargar el bloque.
+    Bf16(&'a [u16]),
     /// Pesos TERNARY5 row-major y escala aprendida por cada fila.
     Ternary5 {
         /// Flujo packed de ceil(rows * columns / 5) bytes.
@@ -107,6 +112,14 @@ pub fn validate_matrix_weights(
                 return Err(LinearError::NonFiniteInput);
             }
         }
+        MatrixWeights::Bf16(values) => {
+            if values.len() != elements {
+                return Err(LinearError::InvalidLength);
+            }
+            if values.iter().any(|value| !bf16_to_f32(*value).is_finite()) {
+                return Err(LinearError::NonFiniteInput);
+            }
+        }
         MatrixWeights::Ternary5 { packed, row_scales } => {
             let expected = ternary5_encoded_len(elements).ok_or(LinearError::InvalidLength)?;
             if packed.len() != expected || row_scales.len() != rows {
@@ -161,6 +174,9 @@ pub(crate) fn matrix_matvec_f32_validated(
     }
     match weights {
         MatrixWeights::F32(values) => dense_matvec_f32(values, rows, columns, activations, output),
+        MatrixWeights::Bf16(values) => {
+            bf16_matvec_f32_validated(values, rows, columns, activations, output)
+        }
         MatrixWeights::Ternary5 { packed, row_scales } => {
             if row_scales.len() != rows || row_scales.iter().any(|value| !value.is_finite()) {
                 return Err(LinearError::NonFiniteInput);
@@ -173,6 +189,65 @@ pub(crate) fn matrix_matvec_f32_validated(
             Ok(())
         }
     }
+}
+
+/// Convierte un patrón BF16 numérico en un F32 exacto, sin redondeo.
+#[inline(always)]
+pub fn bf16_to_f32(value: u16) -> f32 {
+    f32::from_bits(u32::from(value) << 16)
+}
+
+/// Producto matriz-vector BF16 × F32 con acumulación F64 y salida F32.
+///
+/// La matriz BF16 permanece compacta en el almacenamiento; cada peso se
+/// expande en registros durante la multiplicación. No reserva memoria.
+pub fn dense_matvec_bf16(
+    weights: &[u16],
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    output: &mut [f32],
+) -> Result<(), LinearError> {
+    validate_matrix_weights(MatrixWeights::Bf16(weights), rows, columns)?;
+    bf16_matvec_f32_validated(weights, rows, columns, activations, output)
+}
+
+pub(crate) fn bf16_matvec_f32_validated(
+    weights: &[u16],
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    output: &mut [f32],
+) -> Result<(), LinearError> {
+    if rows == 0 || columns == 0 {
+        return Err(LinearError::InvalidLength);
+    }
+    let expected = rows
+        .checked_mul(columns)
+        .ok_or(LinearError::InvalidLength)?;
+    if weights.len() != expected || activations.len() != columns || output.len() != rows {
+        return Err(LinearError::InvalidLength);
+    }
+    if activations.iter().any(|value| !value.is_finite()) {
+        return Err(LinearError::NonFiniteInput);
+    }
+
+    let maximum = f64::from(f32::MAX);
+    for (row, output_value) in output.iter_mut().enumerate() {
+        let start = row.checked_mul(columns).ok_or(LinearError::InvalidLength)?;
+        let end = start
+            .checked_add(columns)
+            .ok_or(LinearError::InvalidLength)?;
+        let mut sum = 0.0_f64;
+        for (&weight, &activation) in weights[start..end].iter().zip(activations) {
+            sum += f64::from(bf16_to_f32(weight)) * f64::from(activation);
+        }
+        if !sum.is_finite() || sum > maximum || sum < -maximum {
+            return Err(LinearError::NumericOverflow);
+        }
+        *output_value = sum as f32;
+    }
+    Ok(())
 }
 
 fn dense_matvec_impl(
@@ -226,6 +301,53 @@ fn dense_matvec_impl(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bf16_matrix_matches_exact_f32_expansion_and_keeps_compact_weights() {
+        let weights = [0x3f80_u16, 0x4000, 0x4040, 0x4080, 0x40a0, 0x40c0];
+        let expanded = [1.0_f32, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let activations = [1.0_f32, 0.5, -1.0];
+        let mut actual = [0.0_f32; 2];
+        let mut expected = [0.0_f32; 2];
+
+        dense_matvec_bf16(&weights, 2, 3, &activations, &mut actual).expect("BF16 matvec");
+        dense_matvec_f32(&expanded, 2, 3, &activations, &mut expected).expect("F32 reference");
+
+        assert_eq!(actual, expected);
+        assert_eq!(bf16_to_f32(0x3f80), 1.0);
+        assert_eq!(bf16_to_f32(0x0001).to_bits(), 0x0001_0000);
+        assert_eq!(core::mem::size_of_val(&weights), 12);
+    }
+
+    #[test]
+    fn bf16_matrix_rejects_non_finite_values_and_invalid_lengths_before_writing() {
+        let mut output = [17.0_f32];
+        assert_eq!(
+            dense_matvec_bf16(&[0x7f80], 1, 1, &[1.0], &mut output),
+            Err(LinearError::NonFiniteInput)
+        );
+        assert_eq!(output, [17.0]);
+
+        assert_eq!(
+            dense_matvec_bf16(&[0x7fc1], 1, 1, &[1.0], &mut output),
+            Err(LinearError::NonFiniteInput)
+        );
+        assert_eq!(output, [17.0]);
+
+        assert_eq!(
+            dense_matvec_bf16(&[], 1, 1, &[1.0], &mut output),
+            Err(LinearError::InvalidLength)
+        );
+    }
+
+    #[test]
+    fn bf16_matrix_matches_rectangular_multirow_projection() {
+        let values = [0x3f00_u16, 0xbf00, 0x4000, 0x3e80, 0x3f80, 0xc000];
+        let activations = [2.0_f32, -1.0, 0.5];
+        let mut output = [0.0_f32; 2];
+        dense_matvec_bf16(&values, 2, 3, &activations, &mut output).expect("BF16 projection");
+        assert_eq!(output, [2.5, -1.5]);
+    }
 
     #[test]
     fn ternary5_matrix_matches_hand_calculated_projection_without_expansion() {
