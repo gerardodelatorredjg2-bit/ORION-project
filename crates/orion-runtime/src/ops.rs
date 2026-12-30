@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::linear::bf16_to_f32;
 use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Error};
 
 /// Errores de dimensiones y estabilidad numérica de las operaciones.
@@ -199,6 +200,48 @@ pub fn embedding_lookup_f32(
     }
     output.copy_from_slice(embedding);
 
+    Ok(())
+}
+
+/// Copia una fila de embeddings BF16 a un vector de trabajo F32.
+///
+/// La tabla permanece en BF16; solo el embedding seleccionado se convierte
+/// para alimentar las operaciones actuales del decoder.
+pub fn embedding_lookup_bf16_f32(
+    table: &[u16],
+    vocabulary_size: usize,
+    embedding_size: usize,
+    token_id: usize,
+    output: &mut [f32],
+) -> Result<(), MathError> {
+    if vocabulary_size == 0 || embedding_size == 0 || output.len() != embedding_size {
+        return Err(MathError::InvalidLength);
+    }
+    let expected_len = vocabulary_size
+        .checked_mul(embedding_size)
+        .ok_or(MathError::InvalidLength)?;
+    if table.len() != expected_len {
+        return Err(MathError::InvalidLength);
+    }
+    if token_id >= vocabulary_size {
+        return Err(MathError::TokenOutOfRange);
+    }
+    let start = token_id
+        .checked_mul(embedding_size)
+        .ok_or(MathError::InvalidLength)?;
+    let end = start
+        .checked_add(embedding_size)
+        .ok_or(MathError::InvalidLength)?;
+    let embedding = table.get(start..end).ok_or(MathError::InvalidLength)?;
+    if embedding
+        .iter()
+        .any(|weight| !bf16_to_f32(*weight).is_finite())
+    {
+        return Err(MathError::NonFiniteInput);
+    }
+    for (target, &weight) in output.iter_mut().zip(embedding) {
+        *target = bf16_to_f32(weight);
+    }
     Ok(())
 }
 
@@ -414,6 +457,21 @@ mod tests {
     }
 
     #[test]
+    fn bf16_embedding_lookup_converts_only_the_selected_row() {
+        let table = [0x3f80_u16, 0x4000, 0x4040, 0x4080, 0x40a0, 0x40c0];
+        let mut output = [0.0_f32; 3];
+        embedding_lookup_bf16_f32(&table, 2, 3, 1, &mut output).expect("BF16 embedding lookup");
+        assert_eq!(output, [4.0, 5.0, 6.0]);
+
+        let mut unchanged = [11.0_f32; 3];
+        assert_eq!(
+            embedding_lookup_bf16_f32(&table, 2, 3, 2, &mut unchanged),
+            Err(MathError::TokenOutOfRange)
+        );
+        assert_eq!(unchanged, [11.0; 3]);
+    }
+
+    #[test]
     fn embedding_lookup_copies_one_row_without_allocating() {
         let table = [0.0_f32, 1.0, 2.0, 3.0, 4.0, 5.0];
         let mut output = [0.0_f32; 2];
@@ -421,6 +479,17 @@ mod tests {
         embedding_lookup_f32(&table, 3, 2, 2, &mut output).expect("embedding lookup");
 
         assert_eq!(output, [4.0, 5.0]);
+    }
+
+    #[test]
+    fn bf16_embedding_lookup_rejects_non_finite_values_without_partial_output() {
+        let table = [0x3f80_u16, 0x7f80];
+        let mut output = [7.0_f32; 2];
+        assert_eq!(
+            embedding_lookup_bf16_f32(&table, 1, 2, 0, &mut output),
+            Err(MathError::NonFiniteInput)
+        );
+        assert_eq!(output, [7.0; 2]);
     }
 
     #[test]

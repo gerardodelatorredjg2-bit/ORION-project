@@ -21,7 +21,10 @@ use crate::kv_cache::{kv_cache_required_elements, KvCache, KvCacheError};
 use crate::linear::{
     matrix_matvec_f32_validated, validate_matrix_weights, LinearError, MatrixWeights,
 };
-use crate::ops::{embedding_lookup_f32, embedding_lookup_ternary5_f32, rms_norm_f32, MathError};
+use crate::ops::{
+    embedding_lookup_bf16_f32, embedding_lookup_f32, embedding_lookup_ternary5_f32, rms_norm_f32,
+    MathError,
+};
 
 /// Configuración global de una pila ORION Decoder Baseline v1.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -239,6 +242,13 @@ impl OrionDecoderSession<'_, '_, '_> {
 
         match self.model.weights.token_embeddings {
             MatrixWeights::F32(table) => embedding_lookup_f32(
+                table,
+                config.vocabulary_size,
+                hidden_size,
+                token_id as usize,
+                self.scratch.hidden,
+            )?,
+            MatrixWeights::Bf16(table) => embedding_lookup_bf16_f32(
                 table,
                 config.vocabulary_size,
                 hidden_size,

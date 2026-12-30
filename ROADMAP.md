@@ -488,6 +488,21 @@ Las nuevas primitivas no convierten todavía el checkpoint Qwen en un artefacto 
 
 El hito añade contrato y validación de almacenamiento, no kernels ni carga Qwen. El lector ORMF entiende BF16, pero la ruta de inferencia existente continúa ejecutando matrices F32/TERNARY5. El loader `ORION_DECODER_V1` y ODC1 conservan su semántica histórica.
 
+## 0.0.1.33 — Ejecución BF16 en decoder CPU
+
+- [x] Añadir `MatrixWeights::Bf16(&[u16])` para matrices row-major almacenadas en 16 bits.
+- [x] Implementar matvec BF16×F32 con conversión exacta por peso y acumulación F64, sin expandir la matriz completa.
+- [x] Añadir embedding lookup BF16 que convierte solo la fila solicitada.
+- [x] Conectar BF16 al embedding inicial y al LM head atado del decoder.
+- [x] Validar tamaños, formas y valores finitos antes de modificar salidas.
+- [x] Probar equivalencia BF16/F32, matrices rectangulares, subnormales, NaN/Inf y salida transaccional.
+- [ ] Conectar el mapa `QWEN2_DECODER_V1` y QDC1 al loader ORX con buffers caller-owned BF16.
+- [ ] Implementar conversión Safetensors Qwen→ORX por streaming.
+- [ ] Importar chat template y comprobar logits de referencia Qwen2.
+- [ ] Ejecutar generación offline y medir RSS, TTFT y tokens/s en hardware identificado.
+
+Las primitivas BF16 permiten ejecutar matrices almacenadas en 16 bits desde el decoder CPU, pero el loader aún no crea una sesión Qwen2 a partir de ORX. Tampoco hay checkpoint entrenado ni generación conversacional real demostrada por este hito.
+
 ## 0.0.1.32 — Estrategia y nombre del primer modelo
 
 - [x] Seleccionar Qwen3-4B-Instruct-2507 como maestro principal para generar datos de destilación textual.

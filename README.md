@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.32 — estrategia de entrenamiento ORION-Core**. Se fija Qwen3-4B-Instruct-2507 como maestro para destilación textual, Qwen3-8B como verificador selectivo y ORION-Core como primera familia propia (objetivo aproximado 0.5B). Todavía no hay entrenamiento ejecutado ni pesos ORION publicados.
+> Estado: **0.0.1.33 — kernels BF16 para el decoder CPU**. ORION puede ejecutar matrices BF16×F32 sin expandir las matrices completas, y la estrategia ORION-Core (Qwen3-4B como maestro de datos) ya está documentada. Todavía faltan el loader Qwen2, el empaquetado Safetensors→ORX, la validación de logits y el entrenamiento de pesos ORION.
 
 ## Objetivo
 
@@ -26,7 +26,7 @@ Construir un asistente conversacional que:
 
 ## Componentes
 
-- **ORION Runtime:** operaciones matemáticas, presupuestos de memoria, generación autoregresiva, forward de capas, decoder V1 y validación del perfil Qwen2.
+- **ORION Runtime:** operaciones matemáticas, presupuestos de memoria, generación autoregresiva, forward de capas, decoder V1, matrices F32/BF16/TERNARY5 y validación del perfil Qwen2.
 - **ORX:** contenedor binario con directorio, bloques, checksums y codecs.
 - **ORMF:** esquema versionado del manifiesto interno del modelo, con constructor validado.
 - **OTK/OTV:** bloques propios del tokenizador byte-BPE y su vocabulario.
@@ -53,7 +53,7 @@ Construir un asistente conversacional que:
 │   │   ├── src/memory.rs    # arena scratch de capacidad fija
 │   │   ├── src/manifest.rs  # parser ORMF v1.0/v1.1
 │   │   ├── src/generation.rs # loop de generación, muestreo y EOS
-│   │   ├── src/linear.rs     # matrices F32 o TERNARY5 con escalas por fila
+│   │   ├── src/linear.rs     # matrices F32, BF16 o TERNARY5 con escalas por fila
 │   │   ├── src/attention.rs  # RoPE y atención incremental GQA
 │   │   ├── src/kv_cache.rs   # KV cache fija por capas
 │   │   ├── src/decoder_layer.rs # forward incremental de un bloque decoder
@@ -104,6 +104,10 @@ cargo run -p orion-tools --bin orion-tokenizer-import -- --input tokenizer.json 
 rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
+
+## Alcance real de 0.0.1.33
+
+`MatrixWeights` ya acepta matrices BF16 row-major respaldadas por `u16`; el matvec convierte cada peso a F32 al usarlo y acumula en F64, sin expandir la matriz completa. El embedding lookup BF16 convierte solo la fila pedida. La pila decoder usa también esa matriz compartida como LM head. Las entradas, formas y valores finitos se validan con pruebas de salida transaccional. Esto habilita las primitivas matemáticas para el perfil Qwen2, pero todavía no existe el loader `QWEN2_DECODER_V1` ni una conversión Safetensors→ORX completa, y no equivale a generar conversaciones con un checkpoint real.
 
 ## Decisión de entrenamiento de 0.0.1.32
 
