@@ -301,7 +301,7 @@ def convert_oasst_messages(
     output_count = 0
     source_file_size = input_path.stat().st_size
 
-    with tempfile.TemporaryDirectory(prefix="orion-oasst-adapter-") as temporary:
+    with tempfile.TemporaryDirectory(prefix=".orion-oasst-adapter-", dir=output_path.parent) as temporary:
         database_path = Path(temporary) / "messages.sqlite3"
         staged_output = Path(temporary) / "converted.jsonl"
         with sqlite3.connect(database_path) as database:
