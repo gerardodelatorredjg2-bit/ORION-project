@@ -228,9 +228,7 @@ pub(crate) fn bf16_matvec_f32_validated(
     if weights.len() != expected || activations.len() != columns || output.len() != rows {
         return Err(LinearError::InvalidLength);
     }
-    if activations.iter().any(|value| !value.is_finite())
-        || weights.iter().any(|value| !bf16_to_f32(*value).is_finite())
-    {
+    if activations.iter().any(|value| !value.is_finite()) {
         return Err(LinearError::NonFiniteInput);
     }
 
