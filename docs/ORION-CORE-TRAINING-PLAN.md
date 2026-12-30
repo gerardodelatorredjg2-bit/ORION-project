@@ -109,6 +109,14 @@ El catálogo con revisiones exactas se mantiene en `training/corpus/source-regis
 
 `training/corpus/pilot-manifest.template.json` contiene solo OASST1 y FineWeb-2 y mantiene ambas fuentes en `pending`. El auditor debe bloquear cualquier split hasta que un revisor humano registre la decisión, la fecha, evidencia y notas. No se debe sustituir `pending` por `approved` para ejecutar una prueba técnica.
 
+## 6.3. Adaptador local OASST1: 0.0.1.36
+
+El repo incluye training/orion_corpus/oasst.py y su contrato en [OASST-ADAPTER.md](OASST-ADAPTER.md). Convierte un export local de mensajes OASST1 a conversaciones SFT, pero exige que el registro de fuentes contenga una revisión humana aprobada para la SHA fijada. Con el estado actual pending, el adaptador falla antes de leer los mensajes.
+
+Hay que exportar los splits Hub train y validation por separado. La selección de respuestas usa rank 0 cuando hay varias alternativas; permite rank ausente para una respuesta singleton y nunca promociona una respuesta inferior si la preferida está filtrada. El adaptador no descarga datos y cada JSONL SFT producido debe pasar después por el auditor principal.
+
+Este paso solo implementa y prueba la transformación. No se ha convertido OASST1 real, aprobado su uso ni ejecutado SFT.
+
 ## 7. Herramientas de entrenamiento y despliegue
 
 - Entrenamiento/investigación: Python y PyTorch en el entorno de entrenamiento; Transformers/TRL pueden utilizarse para generación y SFT si las pruebas de compatibilidad lo confirman.

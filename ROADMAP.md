@@ -488,6 +488,25 @@ Las nuevas primitivas no convierten todavía el checkpoint Qwen en un artefacto 
 
 El hito añade contrato y validación de almacenamiento, no kernels ni carga Qwen. El lector ORMF entiende BF16, pero la ruta de inferencia existente continúa ejecutando matrices F32/TERNARY5. El loader `ORION_DECODER_V1` y ODC1 conservan su semántica histórica.
 
+## 0.0.1.36 — Adaptador local OASST1 a conversaciones SFT
+
+- [x] Añadir adaptador local para exports OASST1 JSONL/JSONL.GZ, sin red ni descargas.
+- [x] Exigir source registry, revisión humana aprobada, identidad OASST1 y SHA fijada.
+- [x] Exigir train/validation exports separados; no etiquetar el ready.messages combinado como train.
+- [x] Reconstruir árboles con message_id, parent_id y message_tree_id.
+- [x] Filtrar deleted, review_result, synthetic, tree_state, idioma y texto.
+- [x] Preservar nodos hermanos filtrados para seleccionar rank correctamente.
+- [x] Seleccionar rank=0 cuando hay varias respuestas; aceptar rank nulo solo para singleton.
+- [x] Evitar promover respuestas inferiores si rank=0 fue filtrada.
+- [x] Abortar ante JSON, UTF-8 o estructura malformada; no sobrescribir outputs.
+- [x] Integrar con el auditor principal y probar salida SFT, hashes, splits y rights gate.
+- [x] Añadir smoke CLI a CI y documentar el adaptador.
+- [ ] Revisar legal/privacidad OASST1 y documentar una decisión humana con evidencia; hasta entonces, el adaptador permanece bloqueado.
+- [ ] Exportar por separado un lote pequeño train/validation después de la aprobación y auditarlo.
+- [ ] Revisar manualmente muestras y congelar una evaluación independiente antes de destilar ejemplos.
+
+El código de conversión ya está probado con fixtures, pero no se han procesado datos reales. El estado de derechos de OASST1 permanece pending, y la plantilla piloto sigue bloqueada.
+
 ## 0.0.1.35 — Inventario de fuentes y plan de piloto ORION-Core
 
 - [x] Fijar revisiones inmutables de candidatos y registrar papel de cada fuente.

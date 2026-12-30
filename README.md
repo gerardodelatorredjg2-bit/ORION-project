@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.35 — inventario de fuentes y plan de piloto ORION-Core**. Ya están fijadas revisiones de candidatos para SFT, preentrenamiento y evaluación; el manifiesto piloto continúa bloqueado porque ninguna fuente ha recibido revisión humana de derechos. No se han descargado corpus, ejecutado entrenamiento ni creado pesos ORION-Core.
+> Estado: **0.0.1.36 — adaptador local OASST1→SFT**. El conversor de conversaciones está implementado y probado, pero exige una revisión humana aprobada y una exportación local separada por split. OASST1 sigue en pending: no se han procesado datos reales, descargado corpus ni entrenado pesos ORION-Core.
 
 ## Objetivo
 
@@ -71,7 +71,7 @@ Construir un asistente conversacional que:
 │   │   └── benches/        # benchmark encode
 │   └── orion-import/       # Safetensors, mapas, dtype streaming y tokenizer.json
 ├── training/
-│   ├── orion_corpus/        # auditor offline de procedencia, derechos y deduplicación
+│   ├── orion_corpus/        # auditor de corpus y adaptador OASST1→SFT con rights gate
 │   └── tests/               # pruebas del pipeline de corpus
 ├── docs/
 ├── specifications/
@@ -115,11 +115,18 @@ PYTHONPATH=training python -m unittest discover -s training/tests -v
 PYTHONPATH=training python -m orion_corpus --help
 ~~~
 
+## Alcance real de 0.0.1.36
+
+Se añade training/orion_corpus/oasst.py, un adaptador offline que reconstruye conversaciones OASST1 a partir de message_id, parent_id y message_tree_id, y escribe registros SFT compatibles con el auditor existente. Exige la SHA inmutable de OASST1 y que el registro local tenga una aprobación humana documentada; con el estado real pending, falla antes de leer los mensajes. Acepta un archivo JSONL/JSONL.GZ de un único split exportado por separado (train o validation); no descarga Parquet ni etiqueta el archivo combinado como train.
+
+Filtra mensajes sintéticos, borrados, no revisados, de idioma distinto y textos inválidos. Conserva todos los nodos estructurales en SQLite para seleccionar la respuesta más preferida: usa rank 0 cuando hay varias respuestas, permite rank ausente cuando solo existe una y nunca promueve una alternativa inferior si la preferida fue filtrada. Ante JSON/UTF-8/estructura malformada, aborta. La salida no sobrescribe archivos y contiene SHA y metadatos de los mensajes de origen. Hay pruebas de reconstrucción multi-turn, singleton, exclusión de alternativas, derechos pendientes, JSON malformado y auditoría posterior. La guía está en [OASST-ADAPTER](docs/OASST-ADAPTER.md). No se ha procesado corpus real ni ejecutado entrenamiento.
+
 ## Alcance real de 0.0.1.35
+
 
 Se añade un inventario versionado en `training/corpus/source-registry.json` con revisiones exactas de OASST1, FineWeb-2, Wikipedia en español, xP3x y Global-MMLU. El plan asigna OASST1 a la preparación SFT, FineWeb-2 a una posible muestra de preentrenamiento tras revisar los derechos del contenido, Wikipedia y xP3x a fases posteriores condicionadas, y Global-MMLU exclusivamente a evaluación. Cada entrada conserva riesgos, filtros y papel propuesto.
 
-El archivo `training/corpus/pilot-manifest.template.json` solo incluye OASST1 y FineWeb-2 español y deja ambas fuentes en `rights_review.status=pending`. Dos pruebas verifican que los SHAs y estados están fijados y que el auditor bloquea cualquier intento de producir splits desde esa plantilla. No se han descargado datos ni aprobado derechos automáticamente. El plan está en [ORION-CORE-DATA-PLAN](docs/ORION-CORE-DATA-PLAN.md).
+El archivo `training/corpus/pilot-manifest.template.json` solo incluye OASST1 y FineWeb-2 español y deja ambas fuentes en `rights_review.status=pending`. Dos pruebas verifican que los SHAs y estados están fijados y que el auditor bloquea cualquier intento de producir splits desde esa plantilla. No se han descargado datos ni aprobado derechos automáticamente. El plan está en [ORION-CORE-DATA-PLAN](docs/ORION-CORE-DATA-PLAN.md), [OASST-ADAPTER](docs/OASST-ADAPTER.md).
 
 ## Alcance real de 0.0.1.34
 

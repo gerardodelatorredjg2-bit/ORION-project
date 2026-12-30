@@ -12,6 +12,10 @@ Los candidatos, revisiones inmutables, licencias declaradas, riesgos y papeles p
 
 La plantilla deja OASST1 y FineWeb-2 español en `rights_review.status = "pending"`. Por diseño no puede producir splits con esas fuentes. El auditor no decide derechos, no descarga datos y no interpreta una etiqueta de licencia como aprobación humana. El plan de fuentes y sus filtros está en [ORION-CORE-DATA-PLAN.md](ORION-CORE-DATA-PLAN.md).
 
+## Adaptador OASST1
+
+Para generar SFT desde un export OASST1 local, véase [OASST-ADAPTER.md](OASST-ADAPTER.md). La herramienta requiere una revisión humana aprobada en el source registry, la revisión inmutable fijada y exports independientes de train y validation. No descarga datos, no usa el archivo combinado como train, no modifica la decisión de derechos y no sustituye este auditor: cada JSONL producido debe volver a pasar por el manifiesto y la deduplicación de corpus.
+
 ## Archivos de entrada
 
 ### 1. Manifiesto de corpus

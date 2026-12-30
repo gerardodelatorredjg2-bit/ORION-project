@@ -39,6 +39,7 @@ jobs:
         run: |
           python -m unittest discover -s training/tests -v
           python -m orion_corpus --help
+          python -m orion_corpus.oasst --help
 
       - name: Prepare pinned Qwen tokenizer golden reference
         run: |
