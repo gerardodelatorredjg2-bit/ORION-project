@@ -100,7 +100,7 @@ def _open_input(path: Path) -> BinaryIO:
     return path.open("rb")
 
 
-def _read_rows(handle: BinaryIO, digest: Any, counters: Counter[str]):
+def _read_rows(handle: BinaryIO, digest: Any):
     line_number = 0
     while True:
         raw = handle.readline(MAX_LINE_BYTES + 1)
@@ -109,24 +109,17 @@ def _read_rows(handle: BinaryIO, digest: Any, counters: Counter[str]):
         line_number += 1
         digest.update(raw)
         if len(raw) > MAX_LINE_BYTES:
-            while raw and not raw.endswith(b"\n"):
-                raw = handle.readline(64 * 1024)
-                digest.update(raw)
-            counters["line_too_large"] += 1
-            continue
+            raise OasstImportError(f"la línea {line_number} supera el límite de 8 MiB")
         try:
             line = raw.decode("utf-8")
-        except UnicodeDecodeError:
-            counters["invalid_utf8"] += 1
-            continue
+        except UnicodeDecodeError as exc:
+            raise OasstImportError(f"UTF-8 inválido en la línea {line_number}") from exc
         if not line.strip():
-            counters["blank_line"] += 1
-            continue
+            raise OasstImportError(f"línea vacía en el export OASST1: {line_number}")
         try:
             row = _parse_json(line, where=f"line {line_number}")
-        except ValueError:
-            counters["invalid_json"] += 1
-            continue
+        except ValueError as exc:
+            raise OasstImportError(str(exc)) from exc
         yield line_number, row
 
 
@@ -222,6 +215,8 @@ def _insert_row(
         raise
 
     counters["stored_structural_messages"] += 1
+    if role == "assistant" and rank_value is not None and rank_value > 0:
+        counters["ranked_alternative_messages"] += 1
     if eligible:
         counters["accepted_source_messages"] += 1
     else:
@@ -390,7 +385,7 @@ def convert_oasst_messages(
 
             try:
                 with _open_input(input_path) as handle:
-                    for line_number, row in _read_rows(handle, input_digest, counters):
+                    for line_number, row in _read_rows(handle, input_digest):
                         counters["input_records"] += 1
                         _insert_row(
                             database,
