@@ -1,0 +1,196 @@
+{
+  "schema_version": "orion-core-source-registry-1",
+  "registry_date": "2026-12-29",
+  "project": "ORION-Core",
+  "status": "candidate_inventory_only",
+  "policy": {
+    "default_rights_status": "pending",
+    "no_source_is_approved": true,
+    "download_or_ingestion_authorized": false,
+    "evaluation_sources_must_not_enter_training_or_teacher_prompts": true,
+    "rights_review_is_human_attestation_not_automated_legal_advice": true
+  },
+  "sources": [
+    {
+      "id": "oasst1-human-conversations",
+      "dataset_id": "OpenAssistant/oasst1",
+      "revision": "fdf72ae0827c1cda404aff25b6603abec9e3399b",
+      "uri": "https://huggingface.co/datasets/OpenAssistant/oasst1",
+      "role": "sft_candidate",
+      "source_kind": "public_dataset",
+      "declared_license": "Apache-2.0",
+      "evidence": [
+        "Dataset card reports human-generated, human-annotated conversation messages in 35 languages, including Spanish.",
+        "Dataset card reports 84,437 train and 4,401 validation messages in the Hub parquet export.",
+        "Repository LICENSE file is Apache License 2.0."
+      ],
+      "proposed_filter": {
+        "tree_state": "ready_for_export",
+        "deleted": false,
+        "review_result": true,
+        "synthetic": false,
+        "roles": [
+          "prompter",
+          "assistant"
+        ],
+        "language_priority": [
+          "es",
+          "en"
+        ],
+        "reconstruction": "reconstruct conversation branches from message_tree_id, parent_id and message_id; preserve provenance; select one deterministic assistant branch",
+        "assistant_rank_policy": "rank 0 only, subject to confirming rank semantics in source documentation"
+      },
+      "known_risks": [
+        "Crowd-sourced content still requires review of privacy, consent, PII and contribution terms.",
+        "The flat export is a message table, not ready-made ORION SFT conversations.",
+        "The source contains a synthetic flag; records marked synthetic must be excluded from this human-conversation candidate.",
+        "The native validation split must not be merged into training."
+      ],
+      "decision": "priority_candidate_after_human_rights_and_privacy_review",
+      "rights_review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "fineweb2-spanish-pretraining",
+      "dataset_id": "HuggingFaceFW/fineweb-2",
+      "revision": "af9c13333eb981300149d5ca60a8e9d659b276b9",
+      "uri": "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2",
+      "config": "spa_Latn",
+      "role": "pretraining_candidate",
+      "source_kind": "public_dataset",
+      "declared_license": "ODC-By-1.0 (dataset/database license declared by repository)",
+      "evidence": [
+        "Dataset card describes FineWeb-2 as a multilingual web-text corpus with 1,000+ languages.",
+        "Repository exposes spa_Latn train and test shards.",
+        "Dataset metadata declares ODC-By; the repository card describes ODC-By 1.0."
+      ],
+      "proposed_filter": {
+        "training_split": "train",
+        "holdout_split": "test",
+        "required_columns": [
+          "text",
+          "url",
+          "date",
+          "language",
+          "language_score",
+          "language_script"
+        ],
+        "preserve_fields": [
+          "url",
+          "date",
+          "language",
+          "language_score",
+          "language_script",
+          "dump",
+          "file_path"
+        ],
+        "language": "spa_Latn"
+      },
+      "known_risks": [
+        "ODC-By licenses the database, not automatically each included webpage or text; third-party copyright, privacy and other rights may apply.",
+        "The web corpus requires URL-level provenance and policy screening before any ingestion.",
+        "Dataset Viewer is unavailable for the queried language config; exact row counts and a reproducible streaming export still need verification.",
+        "No data should be admitted solely because the Hub tag says odc-by."
+      ],
+      "decision": "defer_until_document_level_rights_and_filtering_are_reviewed",
+      "rights_review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "wikipedia-spanish-reference",
+      "dataset_id": "wikimedia/wikipedia",
+      "revision": "b04c8d1ceb2f5cd4588862100d08de323dccfbaa",
+      "uri": "https://huggingface.co/datasets/wikimedia/wikipedia",
+      "config": "20231101.es",
+      "role": "pretraining_or_reference_text_candidate",
+      "source_kind": "public_dataset",
+      "declared_license": "CC-BY-SA-3.0 and GFDL (as declared by dataset repository)",
+      "evidence": [
+        "Hub Dataset Viewer exposes the 20231101.es config with 1,841,155 rows and columns id, url, title and text.",
+        "Dataset card describes cleaned multilingual Wikipedia articles sourced from Wikimedia dumps."
+      ],
+      "proposed_filter": {
+        "training_split": "train",
+        "preserve_fields": [
+          "id",
+          "url",
+          "title"
+        ],
+        "language": "es"
+      },
+      "known_risks": [
+        "Attribution and ShareAlike obligations require specific review before model/data redistribution.",
+        "The dataset card declares both CC-BY-SA-3.0 and GFDL; the exact license path for each source content and export must be checked.",
+        "No validation or test split exists in this config, so it cannot create an independent holdout by itself."
+      ],
+      "decision": "exclude_from_first_pilot_until_sharealike_and_attribution_review",
+      "rights_review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "xp3x-multilingual-instructions",
+      "dataset_id": "CohereLabs/xP3x",
+      "revision": "7df3179967e3cfea74d74180e196984f0ef2a3ab",
+      "uri": "https://huggingface.co/datasets/CohereLabs/xP3x",
+      "role": "later_sft_candidate",
+      "source_kind": "public_dataset",
+      "declared_license": "Apache-2.0 repository tag; constituent-source terms require separate mapping",
+      "evidence": [
+        "Dataset card describes prompts and targets spanning 277 languages and 16 NLP tasks.",
+        "Dataset schema exposes inputs, targets, language, split, template, dataset and config.",
+        "Repository tag declares Apache-2.0."
+      ],
+      "proposed_filter": {
+        "preserve_fields": [
+          "language",
+          "split",
+          "template",
+          "dataset",
+          "config"
+        ],
+        "keep_underlying_dataset_identity": true
+      },
+      "known_risks": [
+        "The compiled dataset includes many upstream datasets; an Apache-2.0 tag on the aggregate does not prove rights for every upstream text.",
+        "Source-level licensing and source-specific restrictions must be resolved before use.",
+        "Potentially translated/templated task data is not equivalent to natural conversational SFT."
+      ],
+      "decision": "defer_until_upstream_license_map_exists",
+      "rights_review": {
+        "status": "pending"
+      }
+    },
+    {
+      "id": "global-mmlu-es-evaluation-only",
+      "dataset_id": "CohereLabs/Global-MMLU",
+      "revision": "0e619dbeb34206cd48705a1a0ea7fb21cae09993",
+      "uri": "https://huggingface.co/datasets/CohereLabs/Global-MMLU",
+      "config": "es",
+      "role": "evaluation_only",
+      "source_kind": "public_dataset",
+      "declared_license": "Apache-2.0 repository tag",
+      "evidence": [
+        "Dataset metadata describes a 42-language evaluation benchmark including Spanish.",
+        "Hub Dataset Viewer exposes 285 dev examples and 14,042 test examples for config es."
+      ],
+      "proposed_filter": {
+        "development_split": "dev",
+        "sealed_test_split": "test",
+        "never_use_for_training": true,
+        "never_use_as_teacher_prompt_or_synthetic_generation_seed": true
+      },
+      "known_risks": [
+        "The benchmark includes machine translations and human post-edits; preserve this distinction in reporting.",
+        "Keep the test split sealed; do not expose it to the teacher during data generation.",
+        "Dataset terms and attribution should be rechecked before redistribution of examples."
+      ],
+      "decision": "reserve_as_evaluation_only_after_review",
+      "rights_review": {
+        "status": "pending"
+      }
+    }
+  ]
+}
