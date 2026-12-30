@@ -102,7 +102,7 @@ class CorpusAuditTests(unittest.TestCase):
                 source_id="oasst1-human-conversations",
             )
             input_path.write_text(
-                json.dumps(record, ensure_ascii=False) + "\\n",
+                json.dumps(record, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
 
@@ -124,7 +124,6 @@ class CorpusAuditTests(unittest.TestCase):
             self.assertTrue((output_dir / "audit-report.json").exists())
 
 
-class CorpusAuditTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
