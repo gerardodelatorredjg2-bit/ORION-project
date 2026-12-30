@@ -1,5 +1,19 @@
 # Changelog
 
+## ORION 0.0.1.33
+
+- Añade `MatrixWeights::Bf16(&[u16])` para matrices BF16 row-major sin expansión permanente.
+- Ejecuta matvec BF16×F32 con conversión exacta BF16→F32 en registros y acumulación F64.
+- Añade embedding lookup BF16 que convierte solo la fila solicitada y valida antes de modificar la salida.
+- Conecta BF16 al embedding inicial, al decoder y al LM head atado.
+- Valida tamaños, formas y valores finitos; añade pruebas para matrices rectangulares, subnormales, NaN/Inf y salida transaccional.
+- Conserva las rutas F32 y TERNARY5 existentes.
+- Documenta las primitivas en `docs/DECODER-MODEL.md`.
+
+Este hito añade cómputo BF16 a las primitivas del decoder CPU; no integra todavía el loader `QWEN2_DECODER_V1`, la conversión Safetensors ni un checkpoint ORX ejecutable.
+
+
+
 ## ORION 0.0.1.32
 
 - Fija la estrategia inicial de entrenamiento del estudiante propio ORION-Core: preentrenamiento desde cero más destilación textual a nivel de datos.
