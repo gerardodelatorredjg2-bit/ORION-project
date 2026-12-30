@@ -143,6 +143,8 @@ class CorpusAuditTests(unittest.TestCase):
         self.assertEqual(report["accepted_records"], 2)
         self.assertEqual(report["records_by_split"], {"train": 1, "validation": 0, "test": 1})
         self.assertEqual(report["duplicate_content_replacements"], 1)
+        self.assertEqual(report["deduplicated_records"], 1)
+        self.assertEqual(report["rejected_records"], 0)
         test_output = (self.output / "test.jsonl").read_text()
         self.assertIn("test-copy", test_output)
         self.assertNotIn("train-copy", test_output)
@@ -252,6 +254,31 @@ class CorpusAuditTests(unittest.TestCase):
         teacher = report["sources"][0]["teacher"]
         self.assertEqual(teacher["model_id"], "example/teacher")
         self.assertEqual(teacher["revision"], "abcdef0123456789")
+
+    def test_rejects_nonstandard_json_constants(self) -> None:
+        self.write_manifest(source())
+        self.write_records(
+            [
+                '{"id":"nan","source_id":"dataset-a","language":"es","split":"train","kind":"text","text":NaN}\n',
+                text_record("valid", "Contenido válido."),
+            ]
+        )
+        report = self.run_audit(allow_rejected=True)
+        self.assertEqual(report["rejected_by_reason"]["invalid_json"], 1)
+        self.assertEqual(report["accepted_records"], 1)
+
+    def test_records_deduplication_even_when_it_does_not_block_strict_mode(self) -> None:
+        self.write_manifest(source())
+        self.write_records(
+            [
+                text_record("first", "Duplicado esperado."),
+                text_record("second", "Duplicado esperado."),
+            ]
+        )
+        report = self.run_audit()
+        self.assertEqual(report["status"], "ready")
+        self.assertEqual(report["deduplicated_records"], 1)
+        self.assertEqual(report["rejected_records"], 0)
 
     def test_refuses_output_overwrite_without_force(self) -> None:
         self.write_manifest(source())
