@@ -1,5 +1,18 @@
 # Changelog
 
+## ORION 0.0.1.32
+
+- Añade `MatrixWeights::Bf16` para conservar matrices BF16 en 16 bits y ejecutarlas directamente con activaciones F32.
+- Añade conversión exacta BF16→F32 en registros y matvec row-major BF16 con acumulación F64, sin expandir la matriz en memoria.
+- Valida finitud de pesos BF16 al construir la matriz y comprueba dimensiones/activaciones en el kernel.
+- Añade lookup de embeddings BF16 que convierte solo la fila seleccionada y preflight transaccional de NaN/Inf.
+- Conecta la tabla BF16 de embeddings con la ruta del decoder y mantiene la cabeza LM atada sobre la misma matriz.
+- Añade tests para proyecciones rectangulares y multfila, equivalencia con F32, subnormales, tamaños compactos, embeddings, entradas no finitas y errores de forma.
+
+Este hito añade primitivas BF16 ejecutables por el decoder, pero aún no carga el checkpoint Qwen desde ORX. Faltan el loader Qwen2 dedicado, el almacenamiento caller-owned BF16 desde Safetensors, el mapeo real de tensores y la comparación golden de logits.
+
+
+
 ## ORION 0.0.1.31
 
 - Añade el ID de arquitectura independiente `QWEN2_DECODER_V1` y el bloque de configuración QDC1 versionado; no altera ODC1 ni ORION_DECODER_V1.
