@@ -233,12 +233,14 @@ pub fn embedding_lookup_bf16_f32(
         .checked_add(embedding_size)
         .ok_or(MathError::InvalidLength)?;
     let embedding = table.get(start..end).ok_or(MathError::InvalidLength)?;
+    if embedding
+        .iter()
+        .any(|weight| !bf16_to_f32(*weight).is_finite())
+    {
+        return Err(MathError::NonFiniteInput);
+    }
     for (target, &weight) in output.iter_mut().zip(embedding) {
-        let value = bf16_to_f32(weight);
-        if !value.is_finite() {
-            return Err(MathError::NonFiniteInput);
-        }
-        *target = value;
+        *target = bf16_to_f32(weight);
     }
     Ok(())
 }
@@ -478,6 +480,17 @@ mod tests {
         embedding_lookup_f32(&table, 3, 2, 2, &mut output).expect("embedding lookup");
 
         assert_eq!(output, [4.0, 5.0]);
+    }
+
+    #[test]
+    fn bf16_embedding_lookup_rejects_non_finite_values_without_partial_output() {
+        let table = [0x3f80_u16, 0x7f80];
+        let mut output = [7.0_f32; 2];
+        assert_eq!(
+            embedding_lookup_bf16_f32(&table, 1, 2, 0, &mut output),
+            Err(MathError::NonFiniteInput)
+        );
+        assert_eq!(output, [7.0; 2]);
     }
 
     #[test]
