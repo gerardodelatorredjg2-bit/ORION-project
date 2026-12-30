@@ -460,8 +460,7 @@ mod tests {
     fn bf16_embedding_lookup_converts_only_the_selected_row() {
         let table = [0x3f80_u16, 0x4000, 0x4040, 0x4080, 0x40a0, 0x40c0];
         let mut output = [0.0_f32; 3];
-        embedding_lookup_bf16_f32(&table, 2, 3, 1, &mut output)
-            .expect("BF16 embedding lookup");
+        embedding_lookup_bf16_f32(&table, 2, 3, 1, &mut output).expect("BF16 embedding lookup");
         assert_eq!(output, [4.0, 5.0, 6.0]);
 
         let mut unchanged = [11.0_f32; 3];
