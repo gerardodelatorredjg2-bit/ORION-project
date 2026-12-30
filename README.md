@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.31 — perfil versionado Qwen2**. ORMF ya reconoce tensores BF16 y ORION tiene un mapa Qwen2/QDC1 separado de ORION_DECODER_V1, con RoPE split-half, bias Q/K/V y embeddings atados declarados. Es un contrato validado, no una carga de checkpoint: faltan kernel y loader BF16 y la conversión Safetensors.
+> Estado: **0.0.1.32 — primitivas BF16 en CPU**. El decoder ya admite matrices BF16, matvec BF16→F32 y embeddings BF16 sin expandir toda la matriz. El perfil Qwen2/QDC1 está definido; aún falta el loader específico que transforme y cargue el checkpoint Safetensors, así que todavía no genera conversaciones con Qwen.
 
 ## Objetivo
 
@@ -103,6 +103,10 @@ cargo run -p orion-tools --bin orion-tokenizer-import -- --input tokenizer.json 
 rustup target add aarch64-unknown-linux-gnu
 cargo check --workspace --target aarch64-unknown-linux-gnu
 ~~~
+
+## Alcance real de 0.0.1.32
+
+En 0.0.1.32, `MatrixWeights::Bf16` conserva las matrices en 16 bits y el kernel multiplica BF16×F32 con acumulación F64, convirtiendo cada peso dentro del bucle sin expandir la matriz. La ruta de embeddings copia y convierte solo la fila del token solicitado. Las pruebas comparan el resultado con una matriz F32 de referencia y comprueban valores no finitos, dimensiones y atomicidad de la salida. Estas primitivas ya pueden usarse al construir un `OrionDecoder` desde slices BF16 en memoria; el loader ORX Qwen2 todavía no construye esos slices desde el checkpoint.
 
 ## Alcance real de 0.0.1.31
 
