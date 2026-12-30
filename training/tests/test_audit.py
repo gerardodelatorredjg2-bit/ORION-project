@@ -159,6 +159,19 @@ class CorpusAuditTests(unittest.TestCase):
         self.assertEqual(report["records_by_split"]["validation"], 0)
         self.assertEqual(report["records_by_split"]["test"], 1)
 
+    def test_deduplicates_across_language_labels_to_prevent_split_leakage(self) -> None:
+        self.write_manifest(source())
+        self.write_records(
+            [
+                text_record("spanish", "Same exact sentence.", split="train", language="es"),
+                text_record("english-label", "Same exact sentence.", split="test", language="en"),
+            ]
+        )
+        report = self.run_audit()
+        self.assertEqual(report["accepted_records"], 1)
+        self.assertEqual(report["records_by_split"]["train"], 0)
+        self.assertEqual(report["records_by_split"]["test"], 1)
+
     def test_unapproved_source_blocks_all_split_outputs_even_when_allowed(self) -> None:
         self.write_manifest(source(status="pending"))
         self.write_records([text_record("pending-1", "No usar todavía.")])
