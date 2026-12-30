@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -178,6 +179,13 @@ def _normalise_record(
     where = f"line {line_number}"
     if not isinstance(record, dict):
         raise ValueError(f"{where}: cada registro debe ser un objeto JSON")
+    allowed_keys = {"id", "source_id", "language", "split", "kind", "text", "messages", "metadata"}
+    unknown_keys = set(record) - allowed_keys
+    if unknown_keys:
+        raise ValueError(f"{where}: campos desconocidos: {', '.join(sorted(unknown_keys))}")
+    metadata = record.get("metadata", {})
+    if not isinstance(metadata, dict):
+        raise ValueError(f"{where}: metadata debe ser un objeto")
     record_id = _require_string(record, "id", where=where, max_length=256)
     source_id = _require_string(record, "source_id", where=where, max_length=256)
     language = _require_string(record, "language", where=where, max_length=64)
@@ -244,6 +252,7 @@ def _normalise_record(
         "split": split,
         "kind": kind,
         **payload,
+        **({"metadata": metadata} if metadata else {}),
     }
     return normalised_record, fingerprint, True
 
@@ -355,87 +364,86 @@ def audit_corpus(
                 )
                 """
             )
-            for line_number, record, parse_error in _read_jsonl(
-                input_path.open("rb"), input_digest
-            ):
-                input_records += 1
-                if parse_error:
-                    rejected_counts[parse_error] += 1
-                    if len(rejection_samples) < MAX_REJECTION_SAMPLES:
-                        rejection_samples.append({"line": line_number, "reason": parse_error})
-                    continue
-                try:
-                    normalised, fingerprint, _ = _normalise_record(
-                        record, sources, line_number=line_number
-                    )
-                except PermissionError as exc:
-                    reason = "source_not_approved"
-                    hard_block = True
-                    rejected_counts[reason] += 1
-                    if len(rejection_samples) < MAX_REJECTION_SAMPLES:
-                        rejection_samples.append({"line": line_number, "reason": reason, "detail": str(exc)})
-                    continue
-                except (ValueError, AuditError) as exc:
-                    detail = str(exc)
-                    reason = "duplicate_id" if "duplicate id" in detail else "invalid_record"
-                    rejected_counts[reason] += 1
-                    if len(rejection_samples) < MAX_REJECTION_SAMPLES:
-                        rejection_samples.append({"line": line_number, "reason": reason, "detail": detail})
-                    continue
+            with input_path.open("rb") as input_handle:
+                for line_number, record, parse_error in _read_jsonl(input_handle, input_digest):
+                    input_records += 1
+                    if parse_error:
+                        rejected_counts[parse_error] += 1
+                        if len(rejection_samples) < MAX_REJECTION_SAMPLES:
+                            rejection_samples.append({"line": line_number, "reason": parse_error})
+                        continue
+                    try:
+                        normalised, fingerprint, _ = _normalise_record(
+                            record, sources, line_number=line_number
+                        )
+                    except PermissionError as exc:
+                        reason = "source_not_approved"
+                        hard_block = True
+                        rejected_counts[reason] += 1
+                        if len(rejection_samples) < MAX_REJECTION_SAMPLES:
+                            rejection_samples.append({"line": line_number, "reason": reason, "detail": str(exc)})
+                        continue
+                    except ValueError as exc:
+                        detail = str(exc)
+                        reason = "invalid_record"
+                        rejected_counts[reason] += 1
+                        if len(rejection_samples) < MAX_REJECTION_SAMPLES:
+                            rejection_samples.append({"line": line_number, "reason": reason, "detail": detail})
+                        continue
 
-                candidate_records += 1
-                existing_id = database.execute(
-                    "SELECT fingerprint FROM records WHERE record_id = ?",
-                    (normalised["id"],),
-                ).fetchone()
-                if existing_id is not None:
-                    rejected_counts["duplicate_id"] += 1
-                    if len(rejection_samples) < MAX_REJECTION_SAMPLES:
-                        rejection_samples.append({"line": line_number, "reason": "duplicate_id"})
-                    continue
+                    candidate_records += 1
+                    existing_id = database.execute(
+                        "SELECT fingerprint FROM records WHERE record_id = ?",
+                        (normalised["id"],),
+                    ).fetchone()
+                    if existing_id is not None:
+                        rejected_counts["duplicate_id"] += 1
+                        if len(rejection_samples) < MAX_REJECTION_SAMPLES:
+                            rejection_samples.append({"line": line_number, "reason": "duplicate_id"})
+                        continue
 
-                existing_content = database.execute(
-                    "SELECT record_id, split FROM records WHERE fingerprint = ?",
-                    (fingerprint,),
-                ).fetchone()
-                if existing_content is not None:
-                    old_id, old_split = existing_content
-                    rejected_counts["duplicate_content"] += 1
-                    new_priority = SPLIT_PRIORITY[normalised["split"]]
-                    old_priority = SPLIT_PRIORITY[old_split]
-                    if new_priority >= old_priority:
+                    existing_content = database.execute(
+                        "SELECT record_id, split FROM records WHERE fingerprint = ?",
+                        (fingerprint,),
+                    ).fetchone()
+                    if existing_content is not None:
+                        old_id, old_split = existing_content
+                        rejected_counts["duplicate_content"] += 1
+                        new_priority = SPLIT_PRIORITY[normalised["split"]]
+                        old_priority = SPLIT_PRIORITY[old_split]
+                        if new_priority >= old_priority:
+                            if len(rejection_samples) < MAX_REJECTION_SAMPLES:
+                                rejection_samples.append({
+                                    "line": line_number,
+                                    "reason": "duplicate_content",
+                                    "kept_split": old_split,
+                                })
+                            continue
+                        database.execute("DELETE FROM records WHERE fingerprint = ?", (fingerprint,))
+                        duplicate_replacements += 1
                         if len(rejection_samples) < MAX_REJECTION_SAMPLES:
                             rejection_samples.append({
                                 "line": line_number,
-                                "reason": "duplicate_content",
-                                "kept_split": old_split,
+                                "reason": "duplicate_content_replaced",
+                                "replaced_id": old_id,
                             })
-                        continue
-                    database.execute("DELETE FROM records WHERE fingerprint = ?", (fingerprint,))
-                    duplicate_replacements += 1
-                    if len(rejection_samples) < MAX_REJECTION_SAMPLES:
-                        rejection_samples.append({
-                            "line": line_number,
-                            "reason": "duplicate_content_replaced",
-                            "replaced_id": old_id,
-                        })
 
-                database.execute(
-                    """
-                    INSERT INTO records
-                    (fingerprint, record_id, line_number, split, language, source_id, serialized)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        fingerprint,
-                        normalised["id"],
-                        line_number,
-                        normalised["split"],
-                        normalised["language"],
-                        normalised["source_id"],
-                        _canonical_json(normalised),
-                    ),
-                )
+                    database.execute(
+                        """
+                        INSERT INTO records
+                        (fingerprint, record_id, line_number, split, language, source_id, serialized)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            fingerprint,
+                            normalised["id"],
+                            line_number,
+                            normalised["split"],
+                            normalised["language"],
+                            normalised["source_id"],
+                            _canonical_json(normalised),
+                        ),
+                    )
             database.commit()
 
             for split in ("train", "validation", "test"):
@@ -529,10 +537,7 @@ def audit_corpus(
                 for split in ("train", "validation", "test"):
                     source = temporary_dir / f"{split}.jsonl"
                     destination = output_dir / source.name
-                    destination.replace(destination) if False else None
-                    import os
                     os.replace(source, destination)
-            import os
             os.replace(temporary_report, output_dir / "audit-report.json")
 
     return report
