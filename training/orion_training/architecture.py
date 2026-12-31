@@ -101,7 +101,15 @@ class DecoderArchitecture:
         if self.attention_bias is not False:
             raise ArchitectureError("ORION_DECODER_V1 no admite bias de atención")
 
-        if self.parameter_count > MAX_U64:
+        head_dim = self.hidden_size // self.query_heads
+        kv_width = self.kv_heads * head_dim
+        matrix_count = self.vocabulary_size * self.hidden_size + self.layer_count * (
+            2 * self.hidden_size * self.hidden_size
+            + 2 * kv_width * self.hidden_size
+            + 3 * self.intermediate_size * self.hidden_size
+        )
+        norm_count = (2 * self.layer_count + 1) * self.hidden_size
+        if matrix_count + norm_count > MAX_U64:
             raise ArchitectureError("parameter_count supera el límite u64")
 
     @property
