@@ -117,6 +117,12 @@ Cada archivo ORSQ v1 contiene un encabezado con versión, vocabulario, conteos y
 
 La CI verifica todo con fixtures sintéticos, incluidos los objetivos SFT, la integridad del ORSQ y que validation pueda prepararse cuando no existe un archivo test. Esto es el dataset local que el trainer futuro podrá consumir, no un entrenamiento ya ejecutado.
 
+## 3.4. Lector y verificación de ORSQ: 0.0.1.41
+
+`orion_training.orsq` valida los archivos binarios del dataset antes de pasarlos al trainer. Comprueba encabezado/versionado, vocabulario, secuencias, número de tokens, IDs dentro del rango, máscara bit-packed, bits de padding y SHA-256 del cuerpo. El lector opera por registro y no materializa todos los datos. El preparador ORSQ lo ejecuta sobre train y validation antes de emitir el manifiesto de salida.
+
+El lector aplica un límite por defecto de 16.384 tokens por secuencia y un máximo absoluto de 1.048.576. La configuración inicial ORION-Core limita la ventana a 2.048 tokens. La CLI `orion_training.orsq` permite inspeccionar datasets locales; los checksums detectan corrupción accidental, no son firmas digitales.
+
 ## 4. Por qué no elegir Qwen3-0.6B como maestro
 
 `Qwen/Qwen3-0.6B` se mantiene como baseline de comparación, no como maestro principal. Tiene 0.6B parámetros y su tarjeta declara soporte para más de 100 idiomas, pero el estudiante de ORION pretende comenzar en torno a 0.5B. Un maestro de tamaño casi igual ofrece menos margen para transferir capacidades que uno de 4B.
