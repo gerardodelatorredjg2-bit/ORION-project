@@ -145,6 +145,19 @@ class TokenizerTrainingTests(unittest.TestCase):
         self.assertTrue((self.output_path / "tokenizer.otk").is_file())
         self.assertTrue((self.output_path / "token_vocab.otv").is_file())
         self.assertTrue((self.output_path / "tokenizer-manifest.json").is_file())
+        tokenizer_json = json.loads(
+            (self.output_path / "tokenizer.json").read_text(encoding="utf-8")
+        )
+        bytelevel_nodes = (
+            tokenizer_json["pre_tokenizer"]["pretokenizers"][1],
+            tokenizer_json["post_processor"],
+            tokenizer_json["decoder"],
+        )
+        for node in bytelevel_nodes:
+            self.assertEqual(node["type"], "ByteLevel")
+            self.assertFalse(node["add_prefix_space"])
+            self.assertFalse(node["trim_offsets"])
+            self.assertFalse(node["use_regex"])
         saved = json.loads(
             (self.output_path / "tokenizer-manifest.json").read_text(encoding="utf-8")
         )
