@@ -8,6 +8,7 @@
 - Verifica run/preflight/sequence manifests, hashes de train y validation, tokenizer y arquitectura antes de crear el checkpoint.
 - Lee train.orsq para optimización y validation.orsq para evaluación; no abre ni resuelve test.orsq.
 - Implementa batches con padding a la derecha, labels y loss mask desplazados, acumulación de gradientes y clipping.
+- Aplica una inicialización normal estable con escala de proyecciones residuales y grupos AdamW que excluyen las normas del weight decay.
 - Exporta pesos F32 en shards Safetensors con índice, config y training report de procedencia.
 - Añade tests CPU sintéticos de entrenamiento, pérdidas, hashes, exportación, límites de escritura y exclusión de test.
 - Amplía CI con el job PyTorch de integración del entrenador y documenta el uso en docs/ORION-TRAINER.md.
