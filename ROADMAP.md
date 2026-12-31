@@ -2,6 +2,18 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.37 — Preflight reproducible de entrenamiento
+
+- [x] Implementar la puerta previa de entrenamiento ORION-Core.
+- [x] Exigir aprobación explícita del manifiesto de ejecución y campos sin marcadores pendientes.
+- [x] Comprobar SHA-256 del manifiesto de corpus y de cada split auditado.
+- [x] Validar JSONL, conteos y pertenencia de registros a train/validation/test.
+- [x] Restringir el entrenamiento a `train`, reservar `validation` y sellar `test`.
+- [x] Generar un informe reproducible `ready_to_start` sin iniciar entrenamiento.
+- [x] Evitar sobrescritura del informe y añadir CLI/smoke test en CI.
+
+La puerta previa no certifica derechos por sí sola: exige la aprobación humana registrada por el auditor. Tampoco ejecuta entrenamiento ni demuestra que exista un corpus real aprobado.
+
 ## 0.0.1 — Fundamentos
 
 - [x] Crear el workspace Rust.
