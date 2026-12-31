@@ -1,6 +1,6 @@
 # ORION-Core 0.5B — configuración candidata v1
 
-Estado: **configuración candidata cuantificada; tokenizer trainer integrado en ORION 0.0.1.39**. No hay pesos entrenados ni se declara compatibilidad física con 2 GiB. El perfil seleccionado para el primer objetivo es el grafo `ORION_DECODER_V1`, ya implementado por el runtime Rust.
+Estado: **configuración candidata; trainer de tokenizer y preparador de secuencias ORSQ integrados en ORION 0.0.1.40**. No hay pesos entrenados ni se declara compatibilidad física con 2 GiB. El perfil seleccionado para el primer objetivo es el grafo `ORION_DECODER_V1`, ya implementado por el runtime Rust.
 
 ## Identidad del modelo
 
@@ -74,6 +74,10 @@ Quedan fuera del presupuesto el runtime, allocator, tokenizer cargado, buffer de
 ## Tokenizer
 
 El vocabulario del modelo tiene 32.768 IDs: 256 bytes base, 32.499 merges ByteLevel BPE y 13 tokens especiales ORION añadidos al final. El flujo offline y sus hashes están descritos en [ORION-TOKENIZER-TRAINING](ORION-TOKENIZER-TRAINING.md). El manifiesto del experimento usa el `tokenizer_id` y `tokenizer_bundle_sha256` del artefacto revisado.
+
+## Datos para entrenamiento
+
+Los ejemplos auditados se convierten a ORSQ v1 con el preparador [ORION-SEQUENCE-DATASET](ORION-SEQUENCE-DATASET.md). Los lotes SFT supervisan únicamente contenido assistant y sus tokens de cierre; user/system permanecen como contexto sin pérdida. El conjunto test se mantiene sellado y no se abre durante preparación.
 
 ## Entrenamiento
 

@@ -2,6 +2,19 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.40 — Preparación de secuencias ORSQ
+
+- [x] Validar un run manifest aprobado y compatibilidad de arquitectura/tokenizer.
+- [x] Verificar SHA-256 y conteos de train/validation contra el auditor y la identidad del corpus.
+- [x] Exigir fuentes aprobadas y mantener test fuera de las entradas del preparador.
+- [x] Convertir texto y conversaciones SFT con una plantilla ORION versionada en documentación.
+- [x] Enmascarar pérdida de BOS, cabeceras, contenido user/system y ventanas solapadas.
+- [x] Supervisar contenido assistant, cierre de turno y EOS; texto normal usa causal LM.
+- [x] Escribir ORSQ v1 con IDs u32, máscaras bit-packed, digest de cuerpo y manifiesto de salida.
+- [x] Añadir tests sintéticos de integridad, pérdida SFT y separación de splits.
+
+La herramienta crea datos de entrenamiento/validación, no ejecuta el optimizer. El conjunto test permanece sellado y no se lee.
+
 ## 0.0.1.39 — Entrenador del tokenizer ORION
 
 - [x] Entrenar ByteLevel BPE en streaming solo desde `train.jsonl` auditado.

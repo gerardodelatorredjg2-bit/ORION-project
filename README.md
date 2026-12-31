@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.39 — entrenador del tokenizer ORION integrado y probado**. El entrenador crea ByteLevel BPE desde `train.jsonl` auditado, valida hashes y aprobación humana de las fuentes utilizadas, y exporta OTK/OTV v2 aceptados por el importador Rust. Las pruebas usan datos sintéticos; el corpus real sigue pendiente y no hay pesos ORION-Core entrenados.
+> Estado: **0.0.1.40 — preparación de secuencias ORSQ con máscaras SFT**. El pipeline convierte train/validation auditados con un tokenizer ORION fijado a archivos binarios ORSQ; supervisa respuestas del asistente y mantiene `test` sellado. Las pruebas usan datos sintéticos; el corpus real sigue pendiente y no hay pesos ORION-Core entrenados.
 
 ## Objetivo
 
@@ -37,7 +37,7 @@ Construir un asistente conversacional que:
 - **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto desde slices o rangos de archivo.
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
-- **ORION-Core:** primera familia generalista propia; configuración candidata exacta de 0.5B, entrenador ByteLevel BPE con gate de derechos, auditor de corpus y preflight verificable. Consulta la [configuración ORION-Core-0.5B](docs/ORION-CORE-0.5B-CONFIG.md) y la [guía de entrenamiento del tokenizer](docs/ORION-TOKENIZER-TRAINING.md).
+- **ORION-Core:** primera familia generalista propia; configuración candidata de 0.5B, auditor de corpus, trainer de ByteLevel BPE, preparador ORSQ con máscaras SFT y preflight. Consulta la [configuración ORION-Core-0.5B](docs/ORION-CORE-0.5B-CONFIG.md), la [guía del tokenizer](docs/ORION-TOKENIZER-TRAINING.md) y la [especificación de secuencias ORSQ](docs/ORION-SEQUENCE-DATASET.md).
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
 - **orion-import:** índice Safetensors simple/multi-shard, mapeo explícito, conversión de dtypes y conversor offline estricto de `tokenizer.json`.
 
@@ -115,6 +115,14 @@ El auditor de corpus se prueba sin dependencias Python externas:
 PYTHONPATH=training python -m unittest discover -s training/tests -v
 PYTHONPATH=training python -m orion_corpus --help
 ~~~
+
+## Alcance real de 0.0.1.40
+
+Se añade `training/orion_training/sequence_data.py`, que convierte los splits auditados `train.jsonl` y `validation.jsonl` en archivos binarios ORSQ v1, siempre que el manifiesto de ejecución aprobado declare el tokenizer exacto y la arquitectura `ORION_DECODER_V1`. Comprueba hashes, conteos, aprobación humana de las fuentes usadas, identidad del corpus y digest del bundle OTK/OTV. **No recibe ruta para test ni abre `test.jsonl`**.
+
+Para registros SFT construye la plantilla `BOS + mensajes con im_start/role/im_sep/content/im_end + EOS`. El loss mask deja en cero BOS, cabeceras, texto del usuario y del sistema; marca el contenido del asistente, el fin de su turno y EOS como objetivos. Los registros de texto normal se supervisan completos. Las muestras que superan el contexto se dividen en ventanas con un token de solapamiento, enmascarado en la ventana nueva para no duplicar objetivos. ORSQ almacena IDs u32 y máscaras compactadas por bits, con SHA-256 del cuerpo en su encabezado. El preparador limita cada mensaje a 131.072 caracteres y cada conversación a 262.144 tokens para acotar memoria.
+
+CI crea un tokenizer de fixture, lo empaqueta/importa a OTK/OTV, construye ORSQ con secuencias sintéticas, inspecciona máscaras y comprueba que puede preparar validation aunque el archivo de test no exista. Esto valida el formato y el control de separación; **no significa que haya corpus real aprobado ni entrenamiento de pesos**. La especificación está en [ORION-SEQUENCE-DATASET](docs/ORION-SEQUENCE-DATASET.md).
 
 ## Alcance real de 0.0.1.39
 
