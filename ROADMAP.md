@@ -2,6 +2,21 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.45 — Paridad numérica PyTorch ↔ Rust
+
+- [x] Fijar un fixture sintético determinista con pesos no nulos para todos los tensores ORION_DECODER_V1.
+- [x] Generar logits dorados con el forward PyTorch de referencia y verificarlos en CI CPU.
+- [x] Empaquetar los mismos bytes Safetensors en ORX mediante `orion-pack`.
+- [x] Cargar el ORX con `load_decoder_artifact` del runtime Rust.
+- [x] Ejecutar el prompt con la sesión autoregresiva y KV cache del decoder Rust.
+- [x] Comparar logits en posiciones seleccionadas con tolerancia absoluta máxima de 3e-5 y comprobar el mismo token greedy.
+- [x] Ejecutar CI completa: Rust, Clippy, tests, AArch64, benchmarks y PyTorch CPU.
+- [ ] Extender la paridad a varios pasos de `advance` y contextos mayores.
+- [ ] Comparar todos los logits para una gama más amplia de configuraciones, precisiones y longitudes.
+- [ ] Repetir la paridad con un checkpoint ORION-Core real después de entrenarlo con un corpus aprobado.
+
+Este hito comprueba coherencia de la arquitectura y el formato en una configuración pequeña de 1.236 parámetros. No prueba la calidad del modelo 0.5B ni sustituye una evaluación con pesos y datos reales.
+
 ## 0.0.1.44 — Conversor de checkpoints Safetensors a ORX
 
 - [x] Añadir CLI `orion-pack` para el checkpoint F32 del trainer ORION_DECODER_V1.

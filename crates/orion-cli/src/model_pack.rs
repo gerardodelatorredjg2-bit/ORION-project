@@ -976,6 +976,10 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orion_runtime::decoder_layer::DecoderLayerScratch;
+    use orion_runtime::decoder_model::{DecoderModelScratch, OrionDecoder};
+    use orion_runtime::generation::AutoregressiveModel;
+    use orion_runtime::model_loader::load_decoder_artifact;
     use orion_tokenizer::{train_byte_bpe, BpeTrainingConfig};
     use serde_json::json;
 
@@ -990,7 +994,15 @@ mod tests {
         for tensor in tensors {
             let count = tensor.dimensions.iter().product::<u64>() as usize;
             let start = payload.len();
-            payload.resize(start + count * 4, 0);
+            for index in 0..count {
+                let value = if matches!(tensor.tensor_id, 2 | 16 | 21) {
+                    1.0_f32
+                } else {
+                    let phase = (u64::from(tensor.tensor_id) * 13 + index as u64 * 7) % 29;
+                    (phase as f32 - 14.0) * 0.01
+                };
+                payload.extend_from_slice(&value.to_le_bytes());
+            }
             header.insert(
                 tensor.name.clone(),
                 json!({
@@ -1157,6 +1169,99 @@ mod tests {
             inspect_decoder_load_requirements(&mut orx, &mut manifest, &mut decoder_config)
                 .unwrap();
         assert_eq!(requirements.weight_buffer_elements, 1236);
+
+        // Load the exact ORX through the production loader, then execute the
+        // Rust decoder session on the prompt used to produce the PyTorch golden.
+        let mut manifest_buffer = vec![0_u8; requirements.manifest_buffer_bytes];
+        let mut config_buffer = vec![0_u8; requirements.config_buffer_bytes];
+        let mut tokenizer_buffer = vec![0_u8; requirements.tokenizer_buffer_bytes];
+        let mut vocabulary_buffer = vec![0_u8; requirements.vocabulary_buffer_bytes];
+        let mut tensor_buffer = vec![0_u8; requirements.tensor_buffer_bytes];
+        let mut weight_storage = vec![0.0_f32; requirements.weight_buffer_elements];
+        let mut packed_weight_storage = vec![0_u8; requirements.packed_weight_buffer_bytes];
+        let artifact = load_decoder_artifact(
+            &mut orx,
+            &mut manifest_buffer,
+            &mut config_buffer,
+            &mut tokenizer_buffer,
+            &mut vocabulary_buffer,
+            &mut tensor_buffer,
+            &mut weight_storage,
+            &mut packed_weight_storage,
+        )
+        .unwrap();
+
+        let decoder_config = artifact.config;
+        let hidden = decoder_config.layer.hidden_size;
+        let kv_width = decoder_config.layer.kv_heads * decoder_config.layer.head_dim;
+        let intermediate = decoder_config.layer.intermediate_size;
+        let mut scratch_hidden = vec![0.0_f32; hidden];
+        let mut scratch_final_normalized = vec![0.0_f32; hidden];
+        let mut scratch_residual = vec![0.0_f32; hidden];
+        let mut scratch_normalized = vec![0.0_f32; hidden];
+        let mut scratch_query = vec![0.0_f32; hidden];
+        let mut scratch_key = vec![0.0_f32; kv_width];
+        let mut scratch_value = vec![0.0_f32; kv_width];
+        let mut scratch_attention = vec![0.0_f32; hidden];
+        let mut scratch_scores = vec![0.0_f64; decoder_config.max_context];
+        let mut scratch_gate = vec![0.0_f32; intermediate];
+        let mut scratch_up = vec![0.0_f32; intermediate];
+        let scratch = DecoderModelScratch {
+            hidden: &mut scratch_hidden,
+            final_normalized: &mut scratch_final_normalized,
+            layer: DecoderLayerScratch {
+                residual: &mut scratch_residual,
+                normalized: &mut scratch_normalized,
+                query: &mut scratch_query,
+                key: &mut scratch_key,
+                value: &mut scratch_value,
+                attention: &mut scratch_attention,
+                scores: &mut scratch_scores,
+                gate: &mut scratch_gate,
+                up: &mut scratch_up,
+            },
+        };
+        let decoder =
+            OrionDecoder::new(decoder_config, artifact.weights.as_decoder_weights()).unwrap();
+        let mut keys = vec![0.0_f32; requirements.kv_buffer_elements_each];
+        let mut values = vec![0.0_f32; requirements.kv_buffer_elements_each];
+        let mut session = decoder
+            .create_session(&mut keys, &mut values, scratch)
+            .unwrap();
+        let prompt = [1_u32, 2, 3, 4];
+        let mut logits = vec![0.0_f32; decoder_config.vocabulary_size];
+        session.prefill(&prompt, &mut logits).unwrap();
+        assert_eq!(session.context_len(), prompt.len());
+        assert!(logits.iter().all(|value| value.is_finite()));
+
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../fixtures/orion-decoder-v1-parity.json"
+        ))
+        .unwrap();
+        let indices = fixture["sampled_logit_indices"].as_array().unwrap();
+        let expected = fixture["sampled_logits"].as_array().unwrap();
+        assert_eq!(indices.len(), expected.len());
+        for (index, expected_value) in indices.iter().zip(expected) {
+            let index = index.as_u64().unwrap() as usize;
+            let expected_value = expected_value.as_f64().unwrap() as f32;
+            let actual = logits[index];
+            let difference = (actual - expected_value).abs();
+            assert!(
+                difference <= 3.0e-5,
+                "logit[{index}] differs from PyTorch golden: actual={actual}, expected={expected_value}, abs_diff={difference}"
+            );
+        }
+        let mut greedy_token = 0_usize;
+        for index in 1..logits.len() {
+            if logits[index] > logits[greedy_token] {
+                greedy_token = index;
+            }
+        }
+        assert_eq!(
+            greedy_token,
+            fixture["expected_greedy_token"].as_u64().unwrap() as usize
+        );
+
         let _ = fs::remove_dir_all(&temp);
     }
 

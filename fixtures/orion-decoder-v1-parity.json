@@ -1,0 +1,50 @@
+{
+  "schema_version": "orion-decoder-parity-1",
+  "provenance": "Golden logits computed with the PyTorch ORION_DECODER_V1 reference forward on a deterministic synthetic checkpoint.",
+  "torch_reference": "2.10.0+cpu",
+  "config": {
+    "vocabulary_size": 270,
+    "hidden_size": 4,
+    "layer_count": 1,
+    "query_heads": 2,
+    "kv_heads": 1,
+    "intermediate_size": 8,
+    "max_context": 8,
+    "rms_epsilon": 0.00001,
+    "rope_theta": 10000.0,
+    "rope_layout": "interleaved",
+    "tied_embeddings": true,
+    "attention_bias": false
+  },
+  "prompt": [1, 2, 3, 4],
+  "weight_formula": "For tensor ID t and row-major element index i: (((t*13 + i*7) % 29) - 14) * 0.01; RMSNorm vectors (IDs 2, 16, 21) are all ones.",
+  "tensor_ids": {
+    "token_embeddings.weight": 1,
+    "final_norm.weight": 2,
+    "layers.0.attention_norm.weight": 16,
+    "layers.0.query_projection.weight": 17,
+    "layers.0.key_projection.weight": 18,
+    "layers.0.value_projection.weight": 19,
+    "layers.0.attention_output.weight": 20,
+    "layers.0.ffn_norm.weight": 21,
+    "layers.0.gate_projection.weight": 22,
+    "layers.0.up_projection.weight": 23,
+    "layers.0.down_projection.weight": 24
+  },
+  "sampled_logit_indices": [0, 1, 2, 3, 6, 7, 14, 28, 57, 100, 200, 269],
+  "sampled_logits": [
+    0.2499171942472458,
+    0.26787644624710083,
+    0.2858356833457947,
+    0.3037949204444885,
+    -0.15323708951473236,
+    -0.13527782261371613,
+    -0.20295529067516327,
+    0.23195792734622955,
+    0.23195792734622955,
+    -0.02752232924103737,
+    0.002451463369652629,
+    -0.11731857806444168
+  ],
+  "expected_greedy_token": 5
+}
