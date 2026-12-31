@@ -639,8 +639,9 @@ def train_decoder(
         lr=recipe["learning_rate"],
         weight_decay=recipe["weight_decay"],
     )
-    scaler = torch.cuda.amp.GradScaler(
-        enabled=(precision == "fp16" and device.type == "cuda")
+    scaler = torch.amp.GradScaler(
+        "cuda",
+        enabled=(precision == "fp16" and device.type == "cuda"),
     )
 
     destination = Path(output_dir)
