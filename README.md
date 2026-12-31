@@ -37,7 +37,7 @@ Construir un asistente conversacional que:
 - **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto desde slices o rangos de archivo.
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
-- **ORION-Core:** primera familia generalista propia; configuración candidata exacta de 0.5B, plan de destilación, auditor de corpus y preflight de entrenamiento verificable.
+- **ORION-Core:** primera familia generalista propia; configuración candidata exacta de 0.5B, plan de destilación, auditor de corpus y preflight de entrenamiento verificable. Consulta la [configuración ORION-Core-0.5B](docs/ORION-CORE-0.5B-CONFIG.md).
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
 - **orion-import:** índice Safetensors simple/multi-shard, mapeo explícito, conversión de dtypes y conversor offline estricto de `tokenizer.json`.
 
