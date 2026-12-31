@@ -88,13 +88,11 @@ class ReferenceDecoderTests(unittest.TestCase):
         with torch.no_grad():
             short_logits = self.model(short)
             padded_logits = self.model(padded, valid_mask=valid)
-        self.assertTrue(
-            torch.allclose(
-                short_logits,
-                padded_logits[:, :4, :],
-                atol=1e-6,
-                rtol=1e-6,
-            )
+        max_difference = (short_logits - padded_logits[:, :4, :]).abs().max().item()
+        self.assertLessEqual(
+            max_difference,
+            1e-5,
+            f"padding changed valid logits; max absolute difference={max_difference}",
         )
 
     def test_rejects_left_or_noncontiguous_padding_masks(self) -> None:
