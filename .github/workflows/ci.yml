@@ -41,6 +41,7 @@ jobs:
           python -m orion_corpus --help
           python -m orion_corpus.oasst --help
           python -m orion_training.preflight --help
+          python -m orion_training.architecture > "$RUNNER_TEMP/orion-core-architecture.json"
 
       - name: Prepare pinned Qwen tokenizer golden reference
         run: |

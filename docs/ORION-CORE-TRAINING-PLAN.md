@@ -57,6 +57,40 @@ Este esquema permite agregar líneas sin cambiar la familia ni confundir el tipo
 
 Estas son familias previstas, no modelos ya entrenados.
 
+## 3.1. Configuración candidata del primer modelo: 0.0.1.38
+
+La primera configuración cuantificada es `ORION-Core-0.5B-Base`, compatible con el perfil `ORION_DECODER_V1` que ya ejecuta el runtime Rust:
+
+| Parámetro | Valor |
+|---|---:|
+| Capas | 30 |
+| hidden_size | 1.024 |
+| query_heads / kv_heads | 16 / 4 |
+| head_dim | 64 |
+| intermediate_size | 4.096 |
+| Vocabulario | 32.768 tokens |
+| Contexto inicial | 2.048 tokens |
+| RMSNorm epsilon | 1e-5 |
+| RoPE | intercalado, theta 10.000 |
+| Embeddings | atados; sin LM head separado |
+| Bias Q/K/V | no |
+
+El conteo exacto es **489.747.456 parámetros**: 489.684.992 parámetros matriciales y 62.464 parámetros de normalización. El vocabulario incluye los 13 tokens especiales ORION previstos. La configuración de entrenamiento y el verificador están en `training/orion_training/architecture.py`; la plantilla no está aprobada y conserva tokenizer/rights pendientes.
+
+### Presupuesto teórico de inferencia
+
+Para contexto 2.048 y KV cache F32, el estimador obtiene:
+
+| Variante de pesos | Peso del modelo | Total conocido con KV, scratch y logits |
+|---|---:|---:|
+| F32 | 1.959 MB | 1.989 MiB |
+| BF16 en matrices + normas F32 | 980 MB | 1.054 MiB |
+| TERNARY5 + escalas F32 + normas F32 | 99,7 MB | 215,3 MiB |
+
+Las estimaciones cuantizadas incluyen el padding por tensor y una escala F32 por fila de matriz. El total conocido añade KV cache, scratch y logits. No incluye runtime, allocator, tokenizer cargado, temporales de entrada/salida, sistema operativo, otras aplicaciones ni overhead del formato. **No es una medición RSS ni demuestra compatibilidad con 2 GiB.**
+
+Esta configuración es un objetivo inicial para un primer modelo generalista que coincida con el runtime propio. Antes de un entrenamiento completo se necesita un piloto pequeño, datos aprobados, un tokenizer entrenado y una exportación golden que verifique los pesos contra `ORION_DECODER_V1`. El número 0.5B no garantiza capacidad conversacional; la calidad deberá medirse.
+
 ## 4. Por qué no elegir Qwen3-0.6B como maestro
 
 `Qwen/Qwen3-0.6B` se mantiene como baseline de comparación, no como maestro principal. Tiene 0.6B parámetros y su tarjeta declara soporte para más de 100 idiomas, pero el estudiante de ORION pretende comenzar en torno a 0.5B. Un maestro de tamaño casi igual ofrece menos margen para transferir capacidades que uno de 4B.

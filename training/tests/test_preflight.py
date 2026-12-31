@@ -227,6 +227,44 @@ class TrainingPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(PreflightError, "el split validation debe contener registros"):
             self.preflight()
 
+    def configure_orion_v1(self) -> None:
+        self.run_config["model"]["model_id"] = "ORION-Core-UnitTest"
+        self.run_config["model"]["architecture_id"] = "ORION_DECODER_V1"
+        self.run_config["model"]["parameter_target"] = 139584
+        self.run_config["model"]["architecture_config"] = {
+            "schema_version": "orion-decoder-config-1",
+            "vocabulary_size": 1024,
+            "hidden_size": 64,
+            "layer_count": 2,
+            "query_heads": 4,
+            "kv_heads": 2,
+            "intermediate_size": 128,
+            "max_context": 128,
+            "rms_epsilon": 1e-5,
+            "rope_theta": 10000.0,
+            "rope_layout": "interleaved",
+            "tied_embeddings": True,
+            "attention_bias": False,
+        }
+        self.run_config["model"]["tokenizer"]["vocabulary_size"] = 1024
+        self.write_run_manifest()
+
+    def test_preflight_validates_orion_v1_config_and_exact_parameter_count(self) -> None:
+        self.configure_orion_v1()
+        report = self.preflight()
+        self.assertEqual(report["model"]["architecture_id"], "ORION_DECODER_V1")
+        self.assertEqual(report["model"]["parameter_target"], 139584)
+        self.assertEqual(report["architecture_summary"]["parameter_count"], 139584)
+        self.assertEqual(report["architecture_summary"]["head_dim"], 16)
+        self.assertEqual(report["architecture_summary"]["kv_width"], 32)
+
+    def test_preflight_rejects_wrong_orion_v1_parameter_target(self) -> None:
+        self.configure_orion_v1()
+        self.run_config["model"]["parameter_target"] += 1
+        self.write_run_manifest()
+        with self.assertRaisesRegex(PreflightError, "parameter_target no coincide"):
+            self.preflight()
+
     def test_refuses_to_overwrite_preflight_report(self) -> None:
         report = self.preflight()
         write_report_exclusive(self.preflight_report, report)

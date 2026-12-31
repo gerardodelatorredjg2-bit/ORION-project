@@ -2,6 +2,16 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.38 — Configuración candidata ORION-Core 0.5B
+
+- [x] Definir dimensiones de un decoder de 489.747.456 parámetros compatible con ORION_DECODER_V1.
+- [x] Fijar GQA 16Q/4KV, head_dim 64, SwiGLU 4096, RoPE intercalado y embeddings atados.
+- [x] Calcular pesos F32/BF16/TERNARY5, escalas, KV cache, scratch y logits.
+- [x] Validar el conteo exacto y la compatibilidad de la configuración dentro del preflight.
+- [x] Actualizar la plantilla del experimento sin aprobar todavía datos, tokenizer ni entrenamiento.
+
+Esta configuración es el primer objetivo técnico de ORION-Core. No hay pesos ni un entrenamiento ejecutado. La posibilidad de funcionar en 2 GiB debe verificarse con RSS en hardware real.
+
 ## 0.0.1.37 — Preflight reproducible de entrenamiento
 
 - [x] Implementar la puerta previa de entrenamiento ORION-Core.
