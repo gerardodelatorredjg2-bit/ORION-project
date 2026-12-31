@@ -18,9 +18,12 @@ use std::process::ExitCode;
 
 use orion_import::{
     inspect_safetensors_shard_set, ImportLimits, ShardSetIndex, TargetDType, TensorMapping,
-    TensorTransform, ValidatedShardTensorMapping,
+    TensorTransform,
 };
-use orion_runtime::manifest::{ManifestSpec, TensorDescriptor, TensorDType, NO_SCALE_TENSOR};
+use orion_runtime::manifest::{
+    ManifestSpec, TensorDescriptor, TensorDType, MANIFEST_HEADER_LEN, MAX_TENSORS,
+    NO_SCALE_TENSOR, TENSOR_DESCRIPTOR_LEN,
+};
 use orion_runtime::model_loader::{
     inspect_decoder_load_requirements, DECODER_CONFIG_BLOCK_LEN, DECODER_CONFIG_MAGIC,
 };
@@ -116,7 +119,7 @@ struct CliArgs {
 
 struct FiniteF32Reader {
     file: File,
-    carry: [u8; 3],
+    carry: [u8; 4],
     carry_len: usize,
 }
 
@@ -281,6 +284,9 @@ fn validate_architecture(config: &CheckpointConfig) -> PackResult<u64> {
     if config.vocabulary_size != a.vocabulary_size || config.max_context != a.max_context {
         return Err(invalid("las dimensiones duplicadas en config.json no coinciden"));
     }
+    if a.layer_count > (MAX_TENSORS - 2) / 9 {
+        return Err(invalid("layer_count supera el límite de descriptores ORMF"));
+    }
     if a.vocabulary_size == 0
         || a.hidden_size == 0
         || a.layer_count == 0
@@ -357,8 +363,13 @@ fn expected_tensors(config: &ArchitectureConfig) -> PackResult<Vec<ExpectedTenso
         .ok_or_else(|| invalid("overflow al calcular kv_width"))?;
     let intermediate = u64::from(config.intermediate_size);
     let mut tensors = Vec::new();
+    let tensor_count = usize::try_from(config.layer_count)
+        .ok()
+        .and_then(|count| count.checked_mul(9))
+        .and_then(|count| count.checked_add(2))
+        .ok_or_else(|| invalid("overflow al calcular el número de tensores"))?;
     tensors
-        .try_reserve_exact(2 + config.layer_count as usize * 9)
+        .try_reserve_exact(tensor_count)
         .map_err(|_| invalid("no hay memoria para el mapa de tensores"))?;
     tensors.push(ExpectedTensor {
         name: "token_embeddings.weight".to_string(),
@@ -520,7 +531,17 @@ fn write_decoder_config(config: &ArchitectureConfig) -> Vec<u8> {
     bytes
 }
 
-fn open_output_temp(output: &Path) -> PackResult<(PathBuf, File)> {
+struct TempFileGuard {
+    path: PathBuf,
+}
+
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
+}
+
+fn open_output_temp(output: &Path) -> PackResult<(TempFileGuard, File)> {
     let parent = output
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
@@ -533,8 +554,10 @@ fn open_output_temp(output: &Path) -> PackResult<(PathBuf, File)> {
         .file_name()
         .ok_or_else(|| invalid("la ruta de salida no tiene nombre de archivo"))?;
     let final_path = parent.join(file_name);
-    if fs::symlink_metadata(&final_path).is_ok() {
-        return Err(invalid("el archivo ORX de salida ya existe; no se sobrescribe"));
+    match fs::symlink_metadata(&final_path) {
+        Ok(_) => return Err(invalid("el archivo ORX de salida ya existe; no se sobrescribe")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(Box::new(error)),
     }
     let temp_name = format!(
         "{}.tmp-{}",
@@ -547,7 +570,7 @@ fn open_output_temp(output: &Path) -> PackResult<(PathBuf, File)> {
         .write(true)
         .create_new(true)
         .open(&temp_path)?;
-    Ok((temp_path, file))
+    Ok((TempFileGuard { path: temp_path }, file))
 }
 
 fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
@@ -705,7 +728,8 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
         tensors: &descriptors,
     };
 
-    let (temp_path, mut output_file) = open_output_temp(&args.output)?;
+    let (temp_guard, mut output_file) = open_output_temp(&args.output)?;
+    let temp_path = temp_guard.path.clone();
     let write_result = write_model_orx_from_sources(
         ModelOrxSourceSpec {
             manifest,
@@ -716,7 +740,6 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
     );
     if let Err(error) = write_result {
         drop(output_file);
-        let _ = fs::remove_file(&temp_path);
         return Err(invalid(format!("no se pudo escribir el contenedor ORX: {error}")));
     }
     output_file.flush()?;
@@ -725,8 +748,8 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
 
     let mut verification_file = File::open(&temp_path)?;
     let mut reader = OrxReader::open(&mut verification_file)?;
-    let manifest_capacity = 80_usize
-        .checked_add(descriptors.len().checked_mul(48).ok_or_else(|| invalid("overflow en ORMF"))?)
+    let manifest_capacity = MANIFEST_HEADER_LEN
+        .checked_add(descriptors.len().checked_mul(TENSOR_DESCRIPTOR_LEN).ok_or_else(|| invalid("overflow en ORMF"))?)
         .ok_or_else(|| invalid("overflow en ORMF"))?;
     let mut manifest_buffer = vec![0_u8; manifest_capacity];
     let mut config_buffer = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
@@ -738,7 +761,6 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
     if requirements.weight_buffer_elements as u64 != parameter_count {
         drop(reader);
         drop(verification_file);
-        let _ = fs::remove_file(&temp_path);
         return Err(invalid("el ORX final no conserva el conteo exacto de parámetros"));
     }
     drop(reader);
@@ -747,7 +769,6 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
     for (shard_name, expected_sha) in &report.checkpoint.shards {
         let actual_sha = sha256_file(&root.join(shard_name))?;
         if !actual_sha.eq_ignore_ascii_case(expected_sha) {
-            let _ = fs::remove_file(&temp_path);
             return Err(invalid(format!(
                 "el shard {shard_name} cambió durante el empaquetado"
             )));
@@ -763,7 +784,8 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
         args.output.file_name().ok_or_else(|| invalid("la salida no tiene nombre"))?,
     );
     fs::hard_link(&temp_path, &final_path)?;
-    fs::remove_file(&temp_path)?;
+    // TempFileGuard elimina el temporal al salir, también cuando cualquier
+    // validación intermedia falla o el proceso devuelve un error.
 
     Ok(serde_json::json!({
         "status": "completed",
@@ -1053,4 +1075,5 @@ mod tests {
         let error = reader.read_exact(&mut actual).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         let _ = fs::remove_file(path);
-    }}
+    }
+}
