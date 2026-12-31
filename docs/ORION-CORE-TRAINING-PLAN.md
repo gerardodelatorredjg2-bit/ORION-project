@@ -91,6 +91,18 @@ Las estimaciones cuantizadas incluyen el padding por tensor y una escala F32 por
 
 Esta configuración es un objetivo inicial para un primer modelo generalista que coincida con el runtime propio. Antes de un entrenamiento completo se necesita un piloto pequeño, datos aprobados, un tokenizer entrenado y una exportación golden que verifique los pesos contra `ORION_DECODER_V1`. El número 0.5B no garantiza capacidad conversacional; la calidad deberá medirse.
 
+## 3.2. Tokenizer del primer modelo: 0.0.1.39
+
+El tokenizer previsto para `ORION-Core-0.5B-Base` es ByteLevel BPE con 32.768 IDs: 256 bytes base, 32.499 merges y 13 tokens especiales ORION. El trainer usa `tokenizers==0.19.1` solo durante el proceso offline de preparación; el runtime final carga los bloques OTK/OTV v2 y no depende de esa biblioteca.
+
+El flujo lee en streaming exclusivamente `train.jsonl`. Verifica el hash del manifiesto y del split, el conteo de registros, el `corpus_id` y que cada fuente con registros tenga `rights_review.status=approved` en el manifiesto y en el informe de auditoría. Los splits validation y test no se abren. Cambios en el archivo, registros fuera de train y textos con tokens de control ORION literales bloquean la ejecución.
+
+El perfil usa NFC, el regex ByteLevel aceptado por el importador y un alfabeto base de 256 bytes. Los merges se entrenan antes de agregar los 13 tokens especiales; se exige el vocabulario exacto, sin IDs inventados para completar la cuenta. El JSON intermedio se normaliza a las reglas OTK v2 y se vuelve a cargar con la biblioteca Tokenizers; después `orion-tokenizer-import` valida y convierte el resultado a `tokenizer.otk` y `token_vocab.otv`.
+
+El manifiesto del artefacto registra el ID del tokenizer, SHA-256 de JSON/OTK/OTV, procedencia del corpus y un `tokenizer_bundle_sha256` canónico del par OTK/OTV. Ese digest se copia a `model.tokenizer.sha256` en el manifiesto del experimento cuando se apruebe y congele el artefacto.
+
+La CI prueba exportación e importación con un conjunto pequeño de datos sintéticos. Esta comprobación no crea el tokenizer real de ORION-Core: las fuentes reales siguen pendientes de revisión humana y el modelo de lenguaje aún no se ha entrenado.
+
 ## 4. Por qué no elegir Qwen3-0.6B como maestro
 
 `Qwen/Qwen3-0.6B` se mantiene como baseline de comparación, no como maestro principal. Tiene 0.6B parámetros y su tarjeta declara soporte para más de 100 idiomas, pero el estudiante de ORION pretende comenzar en torno a 0.5B. Un maestro de tamaño casi igual ofrece menos margen para transferir capacidades que uno de 4B.

@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.38 — configuración verificable de ORION-Core 0.5B**. Se fija una primera configuración candidata compatible con `ORION_DECODER_V1`: 489.747.456 parámetros, vocabulario 32.768 y contexto 2.048. El preflight calcula su arquitectura y memoria estimada. Todavía no hay corpus real aprobado, entrenamiento ejecutado ni pesos ORION-Core.
+> Estado: **0.0.1.39 — entrenador del tokenizer ORION integrado y probado**. El entrenador crea ByteLevel BPE desde `train.jsonl` auditado, valida hashes y aprobación humana de las fuentes utilizadas, y exporta OTK/OTV v2 aceptados por el importador Rust. Las pruebas usan datos sintéticos; el corpus real sigue pendiente y no hay pesos ORION-Core entrenados.
 
 ## Objetivo
 
@@ -37,7 +37,7 @@ Construir un asistente conversacional que:
 - **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto desde slices o rangos de archivo.
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
-- **ORION-Core:** primera familia generalista propia; configuración candidata exacta de 0.5B, plan de destilación, auditor de corpus y preflight de entrenamiento verificable. Consulta la [configuración ORION-Core-0.5B](docs/ORION-CORE-0.5B-CONFIG.md).
+- **ORION-Core:** primera familia generalista propia; configuración candidata exacta de 0.5B, entrenador ByteLevel BPE con gate de derechos, auditor de corpus y preflight verificable. Consulta la [configuración ORION-Core-0.5B](docs/ORION-CORE-0.5B-CONFIG.md) y la [guía de entrenamiento del tokenizer](docs/ORION-TOKENIZER-TRAINING.md).
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
 - **orion-import:** índice Safetensors simple/multi-shard, mapeo explícito, conversión de dtypes y conversor offline estricto de `tokenizer.json`.
 
@@ -72,7 +72,8 @@ Construir un asistente conversacional que:
 │   └── orion-import/       # Safetensors, mapas, dtype streaming y tokenizer.json
 ├── training/
 │   ├── orion_corpus/        # auditor de corpus y adaptador OASST1→SFT con rights gate
-│   └── tests/               # pruebas del pipeline de corpus
+│   ├── orion_training/      # preflight de modelo y entrenador de tokenizer
+│   └── tests/               # pruebas del pipeline de corpus y tokenizer
 ├── docs/
 ├── specifications/
 ├── .github/workflows/
@@ -114,6 +115,14 @@ El auditor de corpus se prueba sin dependencias Python externas:
 PYTHONPATH=training python -m unittest discover -s training/tests -v
 PYTHONPATH=training python -m orion_corpus --help
 ~~~
+
+## Alcance real de 0.0.1.39
+
+Se añade `training/orion_training/tokenizer_train.py`, un entrenador ByteLevel BPE que consume en streaming exclusivamente `train.jsonl` generado por el auditor. Antes de entrenar verifica el SHA-256 del manifiesto del corpus, el hash/conteo de `train.jsonl`, la identidad del corpus y que todas las fuentes realmente utilizadas estén marcadas `approved` tanto en el manifiesto como en el informe de auditoría. No lee validation/test, no descarga fuentes y no otorga aprobación de derechos.
+
+El perfil resultante usa NFC, el regex ByteLevel compatible con el importador OTK v2, 256 tokens base y agrega los 13 tokens especiales ORION al final. El tamaño de vocabulario debe alcanzarse exactamente; no se rellenan IDs sin entrenar. El JSON se normaliza de forma canónica y se convierte con `orion-tokenizer-import` a `tokenizer.otk` y `token_vocab.otv`. El manifiesto registra hashes individuales y `tokenizer_bundle_sha256` para vincular el par al experimento. CI ejecuta un test integral con datos sintéticos, comprueba el par OTK/OTV mediante el importador Rust y verifica hashes/IDs.
+
+La dependencia de entrenamiento está fijada en `training/requirements-tokenizer.txt`. La guía completa está en [ORION-TOKENIZER-TRAINING](docs/ORION-TOKENIZER-TRAINING.md). Los fixtures sintéticos demuestran que el pipeline funciona, pero **no equivalen a un tokenizer entrenado con el corpus real ni a un modelo de lenguaje entrenado**. Las fuentes reales siguen pendientes de revisión humana.
 
 ## Alcance real de 0.0.1.36
 
