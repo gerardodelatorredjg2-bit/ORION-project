@@ -267,6 +267,15 @@ fn hex(bytes: &[u8]) -> String {
     output
 }
 
+fn tokenizer_bundle_sha256(tokenizer: &[u8], vocabulary: &[u8]) -> String {
+    let mut artifacts = BTreeMap::new();
+    artifacts.insert("tokenizer.otk", hex(&orx_format::sha256(tokenizer)));
+    artifacts.insert("token_vocab.otv", hex(&orx_format::sha256(vocabulary)));
+    let identity = serde_json::to_vec(&artifacts)
+        .expect("serializar BTreeMap de hashes no debería fallar");
+    hex(&orx_format::sha256(&identity))
+}
+
 fn validate_architecture(config: &CheckpointConfig) -> PackResult<u64> {
     let a = &config.architecture_config;
     if config.model_id.trim().is_empty() {
@@ -429,6 +438,11 @@ fn validate_report(
         || report.checkpoint.shards.is_empty()
     {
         return Err(invalid("training-report.json no describe un checkpoint Safetensors F32 compatible"));
+    }
+    if report.provenance.tokenizer_bundle_sha256.len() != 64
+        || !report.provenance.tokenizer_bundle_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return Err(invalid("training-report no contiene un tokenizer_bundle_sha256 válido"));
     }
     for (name, digest) in &report.checkpoint.shards {
         if name.is_empty()
@@ -599,6 +613,14 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
         &args.tokenizer_otv,
         config.vocabulary_size,
     )?;
+    let actual_tokenizer_bundle_sha = tokenizer_bundle_sha256(&tokenizer, &vocabulary);
+    if !actual_tokenizer_bundle_sha.eq_ignore_ascii_case(
+        &report.provenance.tokenizer_bundle_sha256,
+    ) {
+        return Err(invalid(
+            "los archivos OTK/OTV no coinciden con tokenizer_bundle_sha256 del entrenamiento",
+        ));
+    }
     let index_path = root.join(CHECKPOINT_INDEX);
     let index_meta = fs::symlink_metadata(&index_path)?;
     if index_meta.file_type().is_symlink() || !index_meta.is_file() {
@@ -977,6 +999,16 @@ mod tests {
         });
         fs::write(&index_path, serde_json::to_vec(&index_doc).unwrap()).unwrap();
         let shard_sha = sha256_file(&checkpoint.join("model-00001-of-00001.safetensors")).unwrap();
+        let tokenizer = train_byte_bpe(
+            &["synthetic ORION tokenizer fixture", "synthetic ORION tokenizer fixture"],
+            BpeTrainingConfig {
+                vocabulary_size: 270,
+                min_frequency: 2,
+            },
+            &[SpecialTokenKind::Bos, SpecialTokenKind::Eos],
+        )
+        .unwrap();
+        let (otk, otv) = tokenizer.serialize().unwrap();
         let report = TrainingReport {
             schema_version: TRAINING_REPORT_SCHEMA.to_string(),
             status: "completed".to_string(),
@@ -985,6 +1017,9 @@ mod tests {
             parameter_count: config.parameter_count,
             test_opened: false,
             test_included: false,
+            provenance: TrainingProvenance {
+                tokenizer_bundle_sha256: tokenizer_bundle_sha256(&otk, &otv),
+            },
             checkpoint: CheckpointReport {
                 format: "Safetensors".to_string(),
                 dtype: "F32".to_string(),
@@ -997,16 +1032,6 @@ mod tests {
         fs::write(checkpoint.join(CONFIG_FILE), serde_json::to_vec(&config).unwrap()).unwrap();
         fs::write(checkpoint.join(TRAINING_REPORT_FILE), serde_json::to_vec(&report).unwrap()).unwrap();
 
-        let tokenizer = train_byte_bpe(
-            &["synthetic ORION tokenizer fixture", "synthetic ORION tokenizer fixture"],
-            BpeTrainingConfig {
-                vocabulary_size: 270,
-                min_frequency: 2,
-            },
-            &[SpecialTokenKind::Bos, SpecialTokenKind::Eos],
-        )
-        .unwrap();
-        let (otk, otv) = tokenizer.serialize().unwrap();
         let otk_path = temp.join("tokenizer.otk");
         let otv_path = temp.join("token_vocab.otv");
         fs::write(&otk_path, otk).unwrap();
@@ -1026,7 +1051,7 @@ mod tests {
         assert!(output.is_file());
 
         let mut orx = OrxReader::open(File::open(&output).unwrap()).unwrap();
-        let mut manifest = vec![0_u8; 80 + 11 * 48];
+        let mut manifest = vec![0_u8; MANIFEST_HEADER_LEN + 11 * TENSOR_DESCRIPTOR_LEN];
         let mut decoder_config = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
         let requirements = inspect_decoder_load_requirements(
             &mut orx,
