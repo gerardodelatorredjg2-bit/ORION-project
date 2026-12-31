@@ -583,9 +583,23 @@ def train_tokenizer(
             timeout=120,
         )
         if conversion.returncode != 0:
+            try:
+                tokenizer_document = json.loads(
+                    tokenizer_json_path.read_text(encoding="utf-8")
+                )
+                pretokenizer_details = json.dumps(
+                    tokenizer_document.get("pre_tokenizer"),
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+            except (OSError, json.JSONDecodeError):
+                pretokenizer_details = "<no disponible>"
             raise TokenizerTrainingError(
                 "orion-tokenizer-import rechazó el tokenizer.json: "
                 + (conversion.stderr.strip() or conversion.stdout.strip())
+                + "; pre_tokenizer emitido="
+                + pretokenizer_details
             )
 
         merge_count = vocab_size - 256 - len(SPECIAL_TOKENS)
