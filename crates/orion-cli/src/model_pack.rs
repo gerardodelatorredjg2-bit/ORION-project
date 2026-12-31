@@ -88,7 +88,13 @@ struct TrainingReport {
     parameter_count: u64,
     test_opened: bool,
     test_included: bool,
+    provenance: TrainingProvenance,
     checkpoint: CheckpointReport,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct TrainingProvenance {
+    tokenizer_bundle_sha256: String,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -127,7 +133,7 @@ impl FiniteF32Reader {
     fn new(file: File) -> Self {
         Self {
             file,
-            carry: [0; 3],
+            carry: [0; 4],
             carry_len: 0,
         }
     }
