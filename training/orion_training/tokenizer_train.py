@@ -634,7 +634,27 @@ def train_tokenizer(
                     tokenizer_json_path.read_text(encoding="utf-8")
                 )
                 pretokenizer_details = json.dumps(
-                    tokenizer_document.get("pre_tokenizer"),
+                    {
+                        "root_keys": sorted(tokenizer_document),
+                        "normalizer": tokenizer_document.get("normalizer"),
+                        "pre_tokenizer": tokenizer_document.get("pre_tokenizer"),
+                        "post_processor": tokenizer_document.get("post_processor"),
+                        "decoder": tokenizer_document.get("decoder"),
+                        "model_keys": sorted(tokenizer_document.get("model", {})),
+                        "model": {
+                            key: tokenizer_document.get("model", {}).get(key)
+                            for key in (
+                                "type",
+                                "dropout",
+                                "unk_token",
+                                "continuing_subword_prefix",
+                                "end_of_word_suffix",
+                                "fuse_unk",
+                                "byte_fallback",
+                            )
+                        },
+                        "added_tokens_sample": tokenizer_document.get("added_tokens", [])[:1],
+                    },
                     ensure_ascii=False,
                     sort_keys=True,
                     separators=(",", ":"),
