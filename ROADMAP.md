@@ -2,6 +2,17 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.41 — Lector streaming ORSQ v1
+
+- [x] Implementar un lector ORSQ seguro por registros.
+- [x] Validar encabezado, flags, secuencias, tokens, máscaras y bits de padding.
+- [x] Verificar SHA-256 del cuerpo en apertura y durante iteración.
+- [x] Limitar tamaño de secuencia para mantener memoria acotada.
+- [x] Conectar la relectura/validación ORSQ al preparador train/validation.
+- [x] Añadir CLI de inspección y pruebas de corrupción/truncamiento.
+
+El lector permite que el trainer futuro consuma secuencias verificadas sin cargar el dataset completo; aún no ejecuta optimización de pesos.
+
 ## 0.0.1.40 — Preparación de secuencias ORSQ
 
 - [x] Validar un run manifest aprobado y compatibilidad de arquitectura/tokenizer.
