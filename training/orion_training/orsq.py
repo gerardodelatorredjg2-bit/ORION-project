@@ -17,6 +17,7 @@ ORSQ_HEADER = struct.Struct("<4sHHIIQQ32s")
 ORSQ_RECORD_HEADER = struct.Struct("<II")
 ORSQ_HEADER_BYTES = ORSQ_HEADER.size
 DEFAULT_MAX_SEQUENCE_LENGTH = 16_384
+MAX_SEQUENCE_LENGTH_LIMIT = 1_048_576
 COPY_CHUNK_BYTES = 64 * 1024
 
 
@@ -62,9 +63,12 @@ class OrsqReader:
         if (
             isinstance(max_sequence_length, bool)
             or not isinstance(max_sequence_length, int)
-            or max_sequence_length < 2
+            or not 2 <= max_sequence_length <= MAX_SEQUENCE_LENGTH_LIMIT
         ):
-            raise OrsqError("max_sequence_length debe ser un entero de al menos 2")
+            raise OrsqError(
+                "max_sequence_length debe estar entre 2 y "
+                f"{MAX_SEQUENCE_LENGTH_LIMIT}"
+            )
 
         try:
             file_bytes = source.stat().st_size
