@@ -590,6 +590,29 @@ def train_tokenizer(
             )
 
         merge_count = vocab_size - 256 - len(SPECIAL_TOKENS)
+        artifact_hashes = {
+            "tokenizer.json": {
+                "sha256": _sha256_file(tokenizer_json_path, label="tokenizer.json"),
+                "bytes": tokenizer_json_path.stat().st_size,
+            },
+            "tokenizer.otk": {
+                "sha256": _sha256_file(otk_path, label="tokenizer.otk"),
+                "bytes": otk_path.stat().st_size,
+            },
+            "token_vocab.otv": {
+                "sha256": _sha256_file(otv_path, label="token_vocab.otv"),
+                "bytes": otv_path.stat().st_size,
+            },
+        }
+        bundle_identity = json.dumps(
+            {
+                "tokenizer.otk": artifact_hashes["tokenizer.otk"]["sha256"],
+                "token_vocab.otv": artifact_hashes["token_vocab.otv"]["sha256"],
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        tokenizer_bundle_sha256 = hashlib.sha256(bundle_identity).hexdigest()
         report = {
             "schema_version": ARTIFACT_SCHEMA,
             "tool_version": TOOL_VERSION,
@@ -602,6 +625,7 @@ def train_tokenizer(
             "pretokenizer_regex": HF_BYTELEVEL_REGEX,
             "tokenizers_version": tokenizers_version,
             "vocabulary_size": vocab_size,
+            "tokenizer_bundle_sha256": tokenizer_bundle_sha256,
             "base_byte_tokens": 256,
             "merge_count": merge_count,
             "special_token_ids": special_ids,
@@ -613,20 +637,7 @@ def train_tokenizer(
             "train_records": info["train_records"],
             "train_source_counts": info["train_source_counts"],
             "approved_source_ids": info["approved_source_ids"],
-            "artifacts": {
-                "tokenizer.json": {
-                    "sha256": _sha256_file(tokenizer_json_path, label="tokenizer.json"),
-                    "bytes": tokenizer_json_path.stat().st_size,
-                },
-                "tokenizer.otk": {
-                    "sha256": _sha256_file(otk_path, label="tokenizer.otk"),
-                    "bytes": otk_path.stat().st_size,
-                },
-                "token_vocab.otv": {
-                    "sha256": _sha256_file(otv_path, label="token_vocab.otv"),
-                    "bytes": otv_path.stat().st_size,
-                },
-            },
+            "artifacts": artifact_hashes,
             "notes": [
                 "Solo se entrena con train.jsonl; validation y test no se leen.",
                 "Todas las fuentes usadas deben tener rights_review.status=approved.",
