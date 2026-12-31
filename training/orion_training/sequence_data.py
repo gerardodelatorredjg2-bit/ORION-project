@@ -343,6 +343,7 @@ def _load_corpus_and_run(
     records_by_split = _object(
         audit.get("records_by_split"), label="audit.records_by_split"
     )
+    approved_source_ids, _source_totals = _approved_source_ids(corpus, audit)
     expected: dict[str, dict[str, Any]] = {}
     for split, path in (("train", train_jsonl), ("validation", validation_jsonl)):
         output = _object(
@@ -370,7 +371,7 @@ def _load_corpus_and_run(
                 split=split,
                 expected_sha256=sha,
                 expected_records=count,
-                approved_source_ids=_approved_source_ids(corpus, audit)[0],
+                approved_source_ids=approved_source_ids,
             )
         }
 
@@ -382,6 +383,7 @@ def _load_corpus_and_run(
         "corpus_id": corpus_id,
         "corpus_manifest_sha256": corpus_sha,
         "audit_report_sha256": audit_sha,
+        "approved_source_ids": sorted(approved_source_ids),
         "splits": expected,
     }
 
@@ -565,10 +567,13 @@ def _iter_split_records(
                 digest.update(raw)
                 if len(raw) > MAX_JSONL_LINE_BYTES:
                     raise SequenceDataError(f"{split}.jsonl línea {line_number} supera 8 MiB")
+                if not raw.strip():
+                    raise SequenceDataError(f"{split}.jsonl línea {line_number} está vacía")
                 record = _object(
                     _parse_json(raw, label=f"{split}.jsonl línea {line_number}"),
                     label=f"{split}.jsonl línea {line_number}",
                 )
+                _validate_record_shape(record, split=split, line_number=line_number)
                 source_id = _text(
                     record.get("source_id"),
                     label=f"{split}.jsonl línea {line_number}.source_id",
@@ -732,6 +737,7 @@ def prepare_sequence_data(
                 records=iterator,
                 vocabulary_size=vocabulary_size,
             )
+            split_reports[split]["records"] = checked["records"]
 
         sequence_bundle = json.dumps(
             {
