@@ -17,6 +17,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .architecture import ArchitectureError, DecoderArchitecture
+
 TOOL_VERSION = "0.1.0"
 RUN_SCHEMA = "orion-training-run-1"
 AUDIT_SCHEMA = "orion-corpus-audit-1"
@@ -413,6 +415,7 @@ def run_preflight(
         "run_id": run["run_id"],
         "purpose": run["purpose"],
         "model": run["model"],
+        "architecture_summary": run["architecture_summary"],
         "recipe": run["recipe"],
         "corpus_id": corpus_id,
         "run_manifest_sha256": hashlib.sha256(run_bytes).hexdigest(),
