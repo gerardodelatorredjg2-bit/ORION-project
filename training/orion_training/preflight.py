@@ -197,8 +197,8 @@ def _validate_run_manifest(run: dict[str, Any]) -> dict[str, Any]:
     model = _object(run.get("model"), label="run.model")
     _text(model, "model_id", label="run.model")
     _text(model, "family", label="run.model")
-    _positive_int(model, "parameter_target", label="run.model")
-    _text(model, "architecture_id", label="run.model")
+    parameter_target = _positive_int(model, "parameter_target", label="run.model")
+    architecture_id = _text(model, "architecture_id", label="run.model")
 
     tokenizer = _object(model.get("tokenizer"), label="run.model.tokenizer")
     _text(tokenizer, "id", label="run.model.tokenizer")
@@ -229,6 +229,37 @@ def _validate_run_manifest(run: dict[str, Any]) -> dict[str, Any]:
     if precision not in {"fp32", "fp16", "bf16"}:
         raise PreflightError("run.recipe.precision debe ser fp32, fp16 o bf16")
 
+    architecture_summary: dict[str, Any] | None = None
+    if architecture_id == "ORION_DECODER_V1":
+        architecture_config = _object(
+            model.get("architecture_config"),
+            label="run.model.architecture_config",
+        )
+        try:
+            decoder = DecoderArchitecture.from_mapping(architecture_config)
+        except ArchitectureError as exc:
+            raise PreflightError(f"run.model.architecture_config: {exc}") from exc
+        if decoder.vocabulary_size != vocabulary_size:
+            raise PreflightError(
+                "architecture_config.vocabulary_size no coincide con tokenizer.vocabulary_size"
+            )
+        if decoder.parameter_count != parameter_target:
+            raise PreflightError(
+                "run.model.parameter_target no coincide con el conteo exacto "
+                f"de ORION_DECODER_V1 ({decoder.parameter_count})"
+            )
+        if sequence_length > decoder.max_context:
+            raise PreflightError(
+                "run.recipe.sequence_length supera architecture_config.max_context"
+            )
+        architecture_summary = {
+            "architecture_id": architecture_id,
+            "parameter_count": decoder.parameter_count,
+            "head_dim": decoder.head_dim,
+            "kv_width": decoder.kv_width,
+            "memory_estimates": decoder.memory_estimates(),
+        }
+
     data = _object(run.get("data"), label="run.data")
     expected_corpus_id = _text(data, "expected_corpus_id", label="run.data")
     training_splits = data.get("training_splits")
@@ -250,12 +281,13 @@ def _validate_run_manifest(run: dict[str, Any]) -> dict[str, Any]:
         "model": {
             "model_id": model["model_id"],
             "family": model["family"],
-            "parameter_target": model["parameter_target"],
-            "architecture_id": model["architecture_id"],
+            "parameter_target": parameter_target,
+            "architecture_id": architecture_id,
             "tokenizer_id": tokenizer["id"],
             "tokenizer_sha256": tokenizer_sha,
             "vocabulary_size": vocabulary_size,
         },
+        "architecture_summary": architecture_summary,
         "recipe": {
             "seed": seed,
             "sequence_length": sequence_length,
