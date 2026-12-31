@@ -998,8 +998,7 @@ mod tests {
                 let value = if matches!(tensor.tensor_id, 2 | 16 | 21) {
                     1.0_f32
                 } else {
-                    let phase =
-                        (u64::from(tensor.tensor_id) * 13 + index as u64 * 7) % 29;
+                    let phase = (u64::from(tensor.tensor_id) * 13 + index as u64 * 7) % 29;
                     (phase as f32 - 14.0) * 0.01
                 };
                 payload.extend_from_slice(&value.to_le_bytes());
@@ -1226,16 +1225,19 @@ mod tests {
             OrionDecoder::new(decoder_config, artifact.weights.as_decoder_weights()).unwrap();
         let mut keys = vec![0.0_f32; requirements.kv_buffer_elements_each];
         let mut values = vec![0.0_f32; requirements.kv_buffer_elements_each];
-        let mut session = decoder.create_session(&mut keys, &mut values, scratch).unwrap();
+        let mut session = decoder
+            .create_session(&mut keys, &mut values, scratch)
+            .unwrap();
         let prompt = [1_u32, 2, 3, 4];
         let mut logits = vec![0.0_f32; decoder_config.vocabulary_size];
         session.prefill(&prompt, &mut logits).unwrap();
         assert_eq!(session.context_len(), prompt.len());
         assert!(logits.iter().all(|value| value.is_finite()));
 
-        let fixture: serde_json::Value =
-            serde_json::from_str(include_str!("../../../fixtures/orion-decoder-v1-parity.json"))
-                .unwrap();
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../fixtures/orion-decoder-v1-parity.json"
+        ))
+        .unwrap();
         let indices = fixture["sampled_logit_indices"].as_array().unwrap();
         let expected = fixture["sampled_logits"].as_array().unwrap();
         assert_eq!(indices.len(), expected.len());
