@@ -554,7 +554,53 @@ def train_tokenizer(
     try:
         destination.mkdir(parents=False, exist_ok=False)
         tokenizer_json_path = destination / "tokenizer.json"
-        tokenizer_json_path.write_text(tokenizer.to_str(pretty=True) + "\n", encoding="utf-8")
+        tokenizer_document = json.loads(tokenizer.to_str(pretty=True))
+        pretokenizer = tokenizer_document.get("pre_tokenizer")
+        if (
+            not isinstance(pretokenizer, dict)
+            or pretokenizer.get("type") != "Sequence"
+            or not isinstance(pretokenizer.get("pretokenizers"), list)
+            or len(pretokenizer["pretokenizers"]) != 2
+            or pretokenizer["pretokenizers"][0].get("type") != "Split"
+            or pretokenizer["pretokenizers"][1].get("type") != "ByteLevel"
+        ):
+            raise TokenizerTrainingError(
+                "la biblioteca produjo un pre-tokenizer distinto del perfil ByteLevel ORION"
+            )
+
+        # tokenizers 0.19.1 serializa trim_offsets=true en ByteLevel aunque
+        # el offset trimming no interviene en la secuencia de IDs. ORION OTK v2
+        # fija explícitamente false en PreTokenizer/PostProcessor/Decoder para
+        # obtener un JSON canónico compatible con el importador Rust.
+        bytelevel_nodes = (
+            pretokenizer["pretokenizers"][1],
+            tokenizer_document.get("post_processor"),
+            tokenizer_document.get("decoder"),
+        )
+        for index, node in enumerate(bytelevel_nodes):
+            if not isinstance(node, dict) or node.get("type") != "ByteLevel":
+                raise TokenizerTrainingError(
+                    f"nodo ByteLevel ORION no válido en posición {index}"
+                )
+            node["add_prefix_space"] = False
+            node["trim_offsets"] = False
+            node["use_regex"] = False
+
+        tokenizer_json = json.dumps(
+            tokenizer_document,
+            ensure_ascii=False,
+            sort_keys=True,
+            indent=2,
+            allow_nan=False,
+        ) + "\n"
+        try:
+            from tokenizers import Tokenizer
+            Tokenizer.from_str(tokenizer_json)
+        except Exception as exc:
+            raise TokenizerTrainingError(
+                f"tokenizer.json normalizado no puede recargarse: {exc}"
+            ) from exc
+        tokenizer_json_path.write_text(tokenizer_json, encoding="utf-8")
 
         otk_path = destination / "tokenizer.otk"
         otv_path = destination / "token_vocab.otv"
