@@ -262,6 +262,17 @@ class TrainerTests(unittest.TestCase):
         self.assertEqual(report["status"], "completed")
         self.assertEqual(report["optimizer"], "AdamW")
         self.assertEqual(report["optimizer_steps"], 1)
+        self.assertEqual(
+            report["initializer"],
+            "normal_std_0.02_residual_projections_scaled_1_sqrt_2_layers",
+        )
+        optimizer_groups = report["optimizer_parameter_groups"]
+        self.assertEqual(
+            optimizer_groups["decay_parameter_count"]
+            + optimizer_groups["no_decay_parameter_count"],
+            self.architecture.parameter_count,
+        )
+        self.assertEqual(optimizer_groups["no_decay_parameter_count"], 320)
         self.assertTrue(math.isfinite(report["train_loss"]))
         self.assertTrue(math.isfinite(report["validation_loss"]))
         self.assertFalse(report["test_opened"])
@@ -284,6 +295,7 @@ class TrainerTests(unittest.TestCase):
         self.assertIn("final_norm.weight", all_tensors)
         self.assertNotIn("lm_head.weight", all_tensors)
         self.assertEqual(tuple(all_tensors["token_embeddings.weight"].shape), (300, 64))
+        self.assertLess(float(all_tensors["token_embeddings.weight"].std()), 0.1)
         self.assertEqual(
             sum(tensor.numel() for tensor in all_tensors.values()),
             self.architecture.parameter_count,
