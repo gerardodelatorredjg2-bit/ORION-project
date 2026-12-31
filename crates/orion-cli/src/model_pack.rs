@@ -21,19 +21,19 @@ use orion_import::{
     TensorTransform,
 };
 use orion_runtime::manifest::{
-    ManifestSpec, TensorDescriptor, TensorDType, MANIFEST_HEADER_LEN, MAX_TENSORS,
-    NO_SCALE_TENSOR, TENSOR_DESCRIPTOR_LEN,
+    ManifestSpec, TensorDType, TensorDescriptor, MANIFEST_HEADER_LEN, MAX_TENSORS, NO_SCALE_TENSOR,
+    TENSOR_DESCRIPTOR_LEN,
 };
 use orion_runtime::model_loader::{
     inspect_decoder_load_requirements, DECODER_CONFIG_BLOCK_LEN, DECODER_CONFIG_MAGIC,
 };
 use orion_runtime::model_pack::{write_model_orx_from_sources, ModelOrxSourceSpec};
+use orion_tokenizer::{SpecialTokenKind, Tokenizer};
 use orx_format::reader::OrxReader;
 use orx_format::writer::{BlockData, BlockSourceInput};
 use orx_format::{
-    Sha256, BLOCK_MODEL_CONFIG, BLOCK_TOKENIZER, BLOCK_TOKEN_VOCAB, BLOCK_TENSOR_DATA, CODEC_RAW,
+    Sha256, BLOCK_MODEL_CONFIG, BLOCK_TENSOR_DATA, BLOCK_TOKENIZER, BLOCK_TOKEN_VOCAB, CODEC_RAW,
 };
-use orion_tokenizer::{SpecialTokenKind, Tokenizer};
 
 const ARCHITECTURE_ID: &str = "ORION_DECODER_V1";
 const ARCHITECTURE_SCHEMA: &str = "orion-decoder-config-1";
@@ -164,17 +164,11 @@ impl Read for FiniteF32Reader {
         if self.carry_len > 0 {
             let needed = 4 - self.carry_len;
             let copied = needed.min(count);
-            self.carry[self.carry_len..self.carry_len + copied]
-                .copy_from_slice(&buffer[..copied]);
+            self.carry[self.carry_len..self.carry_len + copied].copy_from_slice(&buffer[..copied]);
             self.carry_len += copied;
             cursor += copied;
             if self.carry_len == 4 {
-                Self::validate_value([
-                    self.carry[0],
-                    self.carry[1],
-                    self.carry[2],
-                    self.carry[3],
-                ])?;
+                Self::validate_value([self.carry[0], self.carry[1], self.carry[2], self.carry[3]])?;
                 self.carry_len = 0;
             }
         }
@@ -207,19 +201,20 @@ impl Seek for FiniteF32Reader {
 }
 
 fn invalid(message: impl Into<String>) -> Box<dyn Error> {
-    Box::new(io::Error::new(
-        io::ErrorKind::InvalidData,
-        message.into(),
-    ))
+    Box::new(io::Error::new(io::ErrorKind::InvalidData, message.into()))
 }
 
 fn checked_regular_file(path: &Path, max_bytes: u64, label: &str) -> PackResult<Vec<u8>> {
     let metadata = fs::symlink_metadata(path)?;
     if metadata.file_type().is_symlink() || !metadata.is_file() {
-        return Err(invalid(format!("{label} debe ser un archivo regular y no un enlace simbólico")));
+        return Err(invalid(format!(
+            "{label} debe ser un archivo regular y no un enlace simbólico"
+        )));
     }
     if metadata.len() > max_bytes {
-        return Err(invalid(format!("{label} supera el límite de {max_bytes} bytes")));
+        return Err(invalid(format!(
+            "{label} supera el límite de {max_bytes} bytes"
+        )));
     }
     Ok(fs::read(path)?)
 }
@@ -271,8 +266,8 @@ fn tokenizer_bundle_sha256(tokenizer: &[u8], vocabulary: &[u8]) -> String {
     let mut artifacts = BTreeMap::new();
     artifacts.insert("tokenizer.otk", hex(&orx_format::sha256(tokenizer)));
     artifacts.insert("token_vocab.otv", hex(&orx_format::sha256(vocabulary)));
-    let identity = serde_json::to_vec(&artifacts)
-        .expect("serializar BTreeMap de hashes no debería fallar");
+    let identity =
+        serde_json::to_vec(&artifacts).expect("serializar BTreeMap de hashes no debería fallar");
     hex(&orx_format::sha256(&identity))
 }
 
@@ -288,10 +283,14 @@ fn validate_architecture(config: &CheckpointConfig) -> PackResult<u64> {
         || !a.tied_embeddings
         || a.attention_bias
     {
-        return Err(invalid("config.json no cumple el contrato ORION_DECODER_V1"));
+        return Err(invalid(
+            "config.json no cumple el contrato ORION_DECODER_V1",
+        ));
     }
     if config.vocabulary_size != a.vocabulary_size || config.max_context != a.max_context {
-        return Err(invalid("las dimensiones duplicadas en config.json no coinciden"));
+        return Err(invalid(
+            "las dimensiones duplicadas en config.json no coinciden",
+        ));
     }
     if a.layer_count > (MAX_TENSORS - 2) / 9 {
         return Err(invalid("layer_count supera el límite de descriptores ORMF"));
@@ -312,15 +311,25 @@ fn validate_architecture(config: &CheckpointConfig) -> PackResult<u64> {
         || !a.rope_theta.is_finite()
         || a.rope_theta <= 0.0
     {
-        return Err(invalid("las dimensiones de ORION_DECODER_V1 no son válidas"));
+        return Err(invalid(
+            "las dimensiones de ORION_DECODER_V1 no son válidas",
+        ));
     }
     let rope_theta = a.rope_theta as f32;
     let rms_epsilon = a.rms_epsilon as f32;
-    if !rope_theta.is_finite() || rope_theta <= 0.0 || !rms_epsilon.is_finite() || rms_epsilon <= 0.0 {
-        return Err(invalid("rope_theta o rms_epsilon no se pueden representar como F32"));
+    if !rope_theta.is_finite()
+        || rope_theta <= 0.0
+        || !rms_epsilon.is_finite()
+        || rms_epsilon <= 0.0
+    {
+        return Err(invalid(
+            "rope_theta o rms_epsilon no se pueden representar como F32",
+        ));
     }
     if config.tensor_dtype != "F32" {
-        return Err(invalid("esta versión del empaquetador solo admite checkpoint F32"));
+        return Err(invalid(
+            "esta versión del empaquetador solo admite checkpoint F32",
+        ));
     }
 
     let hidden = u64::from(a.hidden_size);
@@ -360,7 +369,9 @@ fn validate_architecture(config: &CheckpointConfig) -> PackResult<u64> {
         .checked_add(norm_count)
         .ok_or_else(|| invalid("overflow al sumar parámetros"))?;
     if total != config.parameter_count {
-        return Err(invalid("parameter_count no coincide con architecture_config"));
+        return Err(invalid(
+            "parameter_count no coincide con architecture_config",
+        ));
     }
     Ok(total)
 }
@@ -392,7 +403,11 @@ fn expected_tensors(config: &ArchitectureConfig) -> PackResult<Vec<ExpectedTenso
     });
     for layer in 0..config.layer_count {
         let base = 16_u32
-            .checked_add(layer.checked_mul(16).ok_or_else(|| invalid("overflow tensor id"))?)
+            .checked_add(
+                layer
+                    .checked_mul(16)
+                    .ok_or_else(|| invalid("overflow tensor id"))?,
+            )
             .ok_or_else(|| invalid("overflow tensor id"))?;
         let prefix = format!("layers.{layer}.");
         let specs = [
@@ -418,10 +433,7 @@ fn expected_tensors(config: &ArchitectureConfig) -> PackResult<Vec<ExpectedTenso
     Ok(tensors)
 }
 
-fn validate_report(
-    config: &CheckpointConfig,
-    report: &TrainingReport,
-) -> PackResult<()> {
+fn validate_report(config: &CheckpointConfig, report: &TrainingReport) -> PackResult<()> {
     if report.schema_version != TRAINING_REPORT_SCHEMA
         || report.status != "completed"
         || report.model_id != config.model_id
@@ -430,26 +442,38 @@ fn validate_report(
         || report.test_opened
         || report.test_included
     {
-        return Err(invalid("training-report.json no acredita un checkpoint ORION completado y compatible"));
+        return Err(invalid(
+            "training-report.json no acredita un checkpoint ORION completado y compatible",
+        ));
     }
     if report.checkpoint.format != "Safetensors"
         || report.checkpoint.dtype != "F32"
         || report.checkpoint.index != CHECKPOINT_INDEX
         || report.checkpoint.shards.is_empty()
     {
-        return Err(invalid("training-report.json no describe un checkpoint Safetensors F32 compatible"));
+        return Err(invalid(
+            "training-report.json no describe un checkpoint Safetensors F32 compatible",
+        ));
     }
     if report.provenance.tokenizer_bundle_sha256.len() != 64
-        || !report.provenance.tokenizer_bundle_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || !report
+            .provenance
+            .tokenizer_bundle_sha256
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
     {
-        return Err(invalid("training-report no contiene un tokenizer_bundle_sha256 válido"));
+        return Err(invalid(
+            "training-report no contiene un tokenizer_bundle_sha256 válido",
+        ));
     }
     for (name, digest) in &report.checkpoint.shards {
         if name.is_empty()
             || digest.len() != 64
             || !digest.bytes().all(|byte| byte.is_ascii_hexdigit())
         {
-            return Err(invalid("training-report contiene un nombre o SHA-256 de shard no válido"));
+            return Err(invalid(
+                "training-report contiene un nombre o SHA-256 de shard no válido",
+            ));
         }
     }
     Ok(())
@@ -461,26 +485,44 @@ fn validate_index_and_tensors(
     expected: &[ExpectedTensor],
     report: &TrainingReport,
 ) -> PackResult<()> {
-    let actual_names: BTreeSet<&str> =
-        shard_set.tensors.iter().map(|tensor| tensor.name.as_str()).collect();
+    let actual_names: BTreeSet<&str> = shard_set
+        .tensors
+        .iter()
+        .map(|tensor| tensor.name.as_str())
+        .collect();
     let expected_names: BTreeSet<&str> =
         expected.iter().map(|tensor| tensor.name.as_str()).collect();
     if actual_names != expected_names {
-        return Err(invalid("el checkpoint Safetensors no contiene exactamente los tensores esperados"));
+        return Err(invalid(
+            "el checkpoint Safetensors no contiene exactamente los tensores esperados",
+        ));
     }
     if shard_set.total_tensor_bytes != report.checkpoint.total_tensor_bytes {
-        return Err(invalid("total_tensor_bytes no coincide con training-report.json"));
+        return Err(invalid(
+            "total_tensor_bytes no coincide con training-report.json",
+        ));
     }
 
-    let actual_shards: BTreeSet<&str> =
-        shard_set.shards.iter().map(|shard| shard.file_name.as_str()).collect();
-    let report_shards: BTreeSet<&str> =
-        report.checkpoint.shards.keys().map(String::as_str).collect();
+    let actual_shards: BTreeSet<&str> = shard_set
+        .shards
+        .iter()
+        .map(|shard| shard.file_name.as_str())
+        .collect();
+    let report_shards: BTreeSet<&str> = report
+        .checkpoint
+        .shards
+        .keys()
+        .map(String::as_str)
+        .collect();
     if actual_shards != report_shards {
-        return Err(invalid("el conjunto de archivos shard no coincide con training-report.json"));
+        return Err(invalid(
+            "el conjunto de archivos shard no coincide con training-report.json",
+        ));
     }
     if report.checkpoint.weight_map.len() != shard_set.tensors.len() {
-        return Err(invalid("weight_map del training report no coincide con los tensores Safetensors"));
+        return Err(invalid(
+            "weight_map del training report no coincide con los tensores Safetensors",
+        ));
     }
     for tensor in &shard_set.tensors {
         if report.checkpoint.weight_map.get(&tensor.name) != Some(&tensor.shard_name) {
@@ -501,9 +543,7 @@ fn validate_index_and_tensors(
     Ok(())
 }
 
-fn build_mappings<'a>(
-    expected: &'a [ExpectedTensor],
-) -> Vec<TensorMapping<'a>> {
+fn build_mappings<'a>(expected: &'a [ExpectedTensor]) -> Vec<TensorMapping<'a>> {
     expected
         .iter()
         .enumerate()
@@ -517,15 +557,20 @@ fn build_mappings<'a>(
         .collect()
 }
 
-fn read_and_validate_tokenizer(otk: &Path, otv: &Path, vocab_size: u32) -> PackResult<(Vec<u8>, Vec<u8>)> {
+fn read_and_validate_tokenizer(
+    otk: &Path,
+    otv: &Path,
+    vocab_size: u32,
+) -> PackResult<(Vec<u8>, Vec<u8>)> {
     let tokenizer = checked_regular_file(otk, MAX_TOKENIZER_BYTES, "OTK")?;
     let vocabulary = checked_regular_file(otv, MAX_TOKENIZER_BYTES, "OTV")?;
     let parsed = Tokenizer::parse(&tokenizer, &vocabulary)
         .map_err(|error| invalid(format!("tokenizer OTK/OTV no válido: {error}")))?;
-    if parsed.vocab_size() != vocab_size
-        || parsed.special_token_id(SpecialTokenKind::Eos).is_none()
+    if parsed.vocab_size() != vocab_size || parsed.special_token_id(SpecialTokenKind::Eos).is_none()
     {
-        return Err(invalid("el vocabulario OTK/OTV no coincide con el modelo o no contiene EOS"));
+        return Err(invalid(
+            "el vocabulario OTK/OTV no coincide con el modelo o no contiene EOS",
+        ));
     }
     Ok((tokenizer, vocabulary))
 }
@@ -569,15 +614,15 @@ fn open_output_temp(output: &Path) -> PackResult<(TempFileGuard, File)> {
         .ok_or_else(|| invalid("la ruta de salida no tiene nombre de archivo"))?;
     let final_path = parent.join(file_name);
     match fs::symlink_metadata(&final_path) {
-        Ok(_) => return Err(invalid("el archivo ORX de salida ya existe; no se sobrescribe")),
+        Ok(_) => {
+            return Err(invalid(
+                "el archivo ORX de salida ya existe; no se sobrescribe",
+            ))
+        }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(Box::new(error)),
     }
-    let temp_name = format!(
-        "{}.tmp-{}",
-        file_name.to_string_lossy(),
-        std::process::id()
-    );
+    let temp_name = format!("{}.tmp-{}", file_name.to_string_lossy(), std::process::id());
     let temp_path = parent.join(temp_name);
     let file = OpenOptions::new()
         .read(true)
@@ -590,14 +635,13 @@ fn open_output_temp(output: &Path) -> PackResult<(TempFileGuard, File)> {
 fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
     let root_meta = fs::symlink_metadata(&args.checkpoint_dir)?;
     if root_meta.file_type().is_symlink() || !root_meta.is_dir() {
-        return Err(invalid("checkpoint-dir debe ser una carpeta real y no un enlace simbólico"));
+        return Err(invalid(
+            "checkpoint-dir debe ser una carpeta real y no un enlace simbólico",
+        ));
     }
     let root = fs::canonicalize(&args.checkpoint_dir)?;
-    let config_bytes = checked_regular_file(
-        &root.join(CONFIG_FILE),
-        MAX_CONFIG_BYTES,
-        "config.json",
-    )?;
+    let config_bytes =
+        checked_regular_file(&root.join(CONFIG_FILE), MAX_CONFIG_BYTES, "config.json")?;
     let report_bytes = checked_regular_file(
         &root.join(TRAINING_REPORT_FILE),
         MAX_REPORT_BYTES,
@@ -614,9 +658,8 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
         config.vocabulary_size,
     )?;
     let actual_tokenizer_bundle_sha = tokenizer_bundle_sha256(&tokenizer, &vocabulary);
-    if !actual_tokenizer_bundle_sha.eq_ignore_ascii_case(
-        &report.provenance.tokenizer_bundle_sha256,
-    ) {
+    if !actual_tokenizer_bundle_sha.eq_ignore_ascii_case(&report.provenance.tokenizer_bundle_sha256)
+    {
         return Err(invalid(
             "los archivos OTK/OTV no coinciden con tokenizer_bundle_sha256 del entrenamiento",
         ));
@@ -627,18 +670,20 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
         return Err(invalid("el índice Safetensors debe ser un archivo regular"));
     }
     let mut index_reader = File::open(&index_path)?;
-    let shard_set = inspect_safetensors_shard_set(
-        &mut index_reader,
-        ImportLimits::default(),
-        |name| open_shard_file(&root, name),
-    )?;
+    let shard_set =
+        inspect_safetensors_shard_set(&mut index_reader, ImportLimits::default(), |name| {
+            open_shard_file(&root, name)
+        })?;
 
     let expected = expected_tensors(&config.architecture_config)?;
     let expected_count: u64 = expected.iter().try_fold(0_u64, |sum, tensor| {
-        let count = tensor.dimensions.iter().try_fold(1_u64, |product, dimension| {
-            product.checked_mul(*dimension)
-        }).ok_or_else(|| invalid("overflow en las dimensiones de un tensor"))?;
-        sum.checked_add(count).ok_or_else(|| invalid("overflow en el conteo de parámetros"))
+        let count = tensor
+            .dimensions
+            .iter()
+            .try_fold(1_u64, |product, dimension| product.checked_mul(*dimension))
+            .ok_or_else(|| invalid("overflow en las dimensiones de un tensor"))?;
+        sum.checked_add(count)
+            .ok_or_else(|| invalid("overflow en el conteo de parámetros"))
     })?;
     if expected_count != parameter_count {
         return Err(invalid("el mapa de tensores no suma parameter_count"));
@@ -659,8 +704,7 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
         if source.name != expected_tensor.name
             || source.dtype != "F32"
             || source.shape != expected_tensor.dimensions
-            || source.element_count
-                != expected_tensor.dimensions.iter().product::<u64>()
+            || source.element_count != expected_tensor.dimensions.iter().product::<u64>()
             || mapping.mapping.target_dtype != TargetDType::F32
             || mapping.mapping.transform != TensorTransform::Copy
             || mapping.mapping.target_tensor_id != expected_tensor.tensor_id
@@ -681,8 +725,13 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
             scale_tensor_id: NO_SCALE_TENSOR,
         });
     }
-    if descriptors.windows(2).any(|pair| pair[0].tensor_id >= pair[1].tensor_id) {
-        return Err(invalid("los descriptores ORMF no están ordenados por tensor_id"));
+    if descriptors
+        .windows(2)
+        .any(|pair| pair[0].tensor_id >= pair[1].tensor_id)
+    {
+        return Err(invalid(
+            "los descriptores ORMF no están ordenados por tensor_id",
+        ));
     }
 
     let model_config = write_decoder_config(&config.architecture_config);
@@ -762,7 +811,9 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
     );
     if let Err(error) = write_result {
         drop(output_file);
-        return Err(invalid(format!("no se pudo escribir el contenedor ORX: {error}")));
+        return Err(invalid(format!(
+            "no se pudo escribir el contenedor ORX: {error}"
+        )));
     }
     output_file.flush()?;
     drop(output_file);
@@ -771,19 +822,23 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
     let mut verification_file = File::open(&temp_path)?;
     let mut reader = OrxReader::open(&mut verification_file)?;
     let manifest_capacity = MANIFEST_HEADER_LEN
-        .checked_add(descriptors.len().checked_mul(TENSOR_DESCRIPTOR_LEN).ok_or_else(|| invalid("overflow en ORMF"))?)
+        .checked_add(
+            descriptors
+                .len()
+                .checked_mul(TENSOR_DESCRIPTOR_LEN)
+                .ok_or_else(|| invalid("overflow en ORMF"))?,
+        )
         .ok_or_else(|| invalid("overflow en ORMF"))?;
     let mut manifest_buffer = vec![0_u8; manifest_capacity];
     let mut config_buffer = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
-    let requirements = inspect_decoder_load_requirements(
-        &mut reader,
-        &mut manifest_buffer,
-        &mut config_buffer,
-    )?;
+    let requirements =
+        inspect_decoder_load_requirements(&mut reader, &mut manifest_buffer, &mut config_buffer)?;
     if requirements.weight_buffer_elements as u64 != parameter_count {
         drop(reader);
         drop(verification_file);
-        return Err(invalid("el ORX final no conserva el conteo exacto de parámetros"));
+        return Err(invalid(
+            "el ORX final no conserva el conteo exacto de parámetros",
+        ));
     }
     drop(reader);
     drop(verification_file);
@@ -800,10 +855,15 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
     let output_sha = sha256_file(&temp_path)?;
     let output_bytes = fs::metadata(&temp_path)?.len();
     let parent = fs::canonicalize(
-        args.output.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new(".")),
+        args.output
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new(".")),
     )?;
     let final_path = parent.join(
-        args.output.file_name().ok_or_else(|| invalid("la salida no tiene nombre"))?,
+        args.output
+            .file_name()
+            .ok_or_else(|| invalid("la salida no tiene nombre"))?,
     );
     fs::hard_link(&temp_path, &final_path)?;
     // TempFileGuard elimina el temporal al salir, también cuando cualquier
@@ -846,7 +906,10 @@ fn parse_args() -> Result<Option<CliArgs>, String> {
             "--output" => "output",
             _ => return Err(format!("opción desconocida: {argument}")),
         };
-        if values.insert(key.to_string(), PathBuf::from(value)).is_some() {
+        if values
+            .insert(key.to_string(), PathBuf::from(value))
+            .is_some()
+        {
             return Err(format!("opción repetida: {argument}"));
         }
     }
@@ -892,7 +955,10 @@ fn main() -> ExitCode {
     };
     match pack_checkpoint(args) {
         Ok(report) => {
-            println!("{}", serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_string()));
+            println!(
+                "{}",
+                serde_json::to_string(&report).unwrap_or_else(|_| "{}".to_string())
+            );
             ExitCode::SUCCESS
         }
         Err(error) => {
@@ -908,7 +974,10 @@ mod tests {
     use orion_tokenizer::{train_byte_bpe, BpeTrainingConfig};
     use serde_json::json;
 
-    fn write_safetensors(path: &Path, tensors: &[ExpectedTensor]) -> (u64, BTreeMap<String, String>) {
+    fn write_safetensors(
+        path: &Path,
+        tensors: &[ExpectedTensor],
+    ) -> (u64, BTreeMap<String, String>) {
         let mut header = serde_json::Map::new();
         header.insert("__metadata__".to_string(), json!({"format":"pt"}));
         let mut payload = Vec::new();
@@ -925,14 +994,18 @@ mod tests {
                     "data_offsets": [start, payload.len()]
                 }),
             );
-            weight_map.insert(tensor.name.clone(), "model-00001-of-00001.safetensors".to_string());
+            weight_map.insert(
+                tensor.name.clone(),
+                "model-00001-of-00001.safetensors".to_string(),
+            );
         }
         let mut header_bytes = serde_json::to_vec(&header).unwrap();
         while header_bytes.len() % 8 != 0 {
             header_bytes.push(b' ');
         }
         let mut file = File::create(path).unwrap();
-        file.write_all(&(header_bytes.len() as u64).to_le_bytes()).unwrap();
+        file.write_all(&(header_bytes.len() as u64).to_le_bytes())
+            .unwrap();
         file.write_all(&header_bytes).unwrap();
         file.write_all(&payload).unwrap();
         (payload.len() as u64, weight_map)
@@ -982,7 +1055,10 @@ mod tests {
         fs::write(&index_path, serde_json::to_vec(&index_doc).unwrap()).unwrap();
         let shard_sha = sha256_file(&checkpoint.join("model-00001-of-00001.safetensors")).unwrap();
         let tokenizer = train_byte_bpe(
-            &["synthetic ORION tokenizer fixture", "synthetic ORION tokenizer fixture"],
+            &[
+                "synthetic ORION tokenizer fixture",
+                "synthetic ORION tokenizer fixture",
+            ],
             BpeTrainingConfig {
                 vocabulary_size: 270,
                 min_frequency: 2,
@@ -1005,14 +1081,25 @@ mod tests {
             checkpoint: CheckpointReport {
                 format: "Safetensors".to_string(),
                 dtype: "F32".to_string(),
-                shards: BTreeMap::from([("model-00001-of-00001.safetensors".to_string(), shard_sha)]),
+                shards: BTreeMap::from([(
+                    "model-00001-of-00001.safetensors".to_string(),
+                    shard_sha,
+                )]),
                 index: CHECKPOINT_INDEX.to_string(),
                 total_tensor_bytes: total_size,
                 weight_map: weight_map.clone(),
             },
         };
-        fs::write(checkpoint.join(CONFIG_FILE), serde_json::to_vec(&config).unwrap()).unwrap();
-        fs::write(checkpoint.join(TRAINING_REPORT_FILE), serde_json::to_vec(&report).unwrap()).unwrap();
+        fs::write(
+            checkpoint.join(CONFIG_FILE),
+            serde_json::to_vec(&config).unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            checkpoint.join(TRAINING_REPORT_FILE),
+            serde_json::to_vec(&report).unwrap(),
+        )
+        .unwrap();
 
         let otk_path = temp.join("tokenizer.otk");
         let otv_path = temp.join("token_vocab.otv");
@@ -1061,12 +1148,9 @@ mod tests {
         let mut orx = OrxReader::open(File::open(&output).unwrap()).unwrap();
         let mut manifest = vec![0_u8; MANIFEST_HEADER_LEN + 11 * TENSOR_DESCRIPTOR_LEN];
         let mut decoder_config = vec![0_u8; DECODER_CONFIG_BLOCK_LEN];
-        let requirements = inspect_decoder_load_requirements(
-            &mut orx,
-            &mut manifest,
-            &mut decoder_config,
-        )
-        .unwrap();
+        let requirements =
+            inspect_decoder_load_requirements(&mut orx, &mut manifest, &mut decoder_config)
+                .unwrap();
         assert_eq!(requirements.weight_buffer_elements, 1236);
         let _ = fs::remove_dir_all(&temp);
     }
@@ -1097,10 +1181,8 @@ mod tests {
 
     #[test]
     fn finite_reader_rejects_nan_or_infinity() {
-        let path = std::env::temp_dir().join(format!(
-            "orion-finite-{}-nan.bin",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("orion-finite-{}-nan.bin", std::process::id()));
         let _ = fs::remove_file(&path);
         fs::write(&path, f32::NAN.to_le_bytes()).unwrap();
         let mut reader = FiniteF32Reader::new(File::open(&path).unwrap());
