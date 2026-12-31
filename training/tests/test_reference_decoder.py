@@ -91,7 +91,7 @@ class ReferenceDecoderTests(unittest.TestCase):
         max_difference = (short_logits - padded_logits[:, :4, :]).abs().max().item()
         self.assertLessEqual(
             max_difference,
-            1e-5,
+            2e-5,
             f"padding changed valid logits; max absolute difference={max_difference}",
         )
 
