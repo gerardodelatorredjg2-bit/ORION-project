@@ -13,8 +13,14 @@ path = "src/main.rs"
 name = "orion-tokenizer-import"
 path = "src/tokenizer_import.rs"
 
+[[bin]]
+name = "orion-pack"
+path = "src/model_pack.rs"
+
 [dependencies]
 orx-format = { path = "../orx-format" }
 orion-runtime = { path = "../orion-runtime" }
 orion-tokenizer = { path = "../orion-tokenizer" }
 orion-import = { path = "../orion-import" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

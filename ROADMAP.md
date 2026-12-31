@@ -2,6 +2,21 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.44 — Conversor de checkpoints Safetensors a ORX
+
+- [x] Añadir CLI `orion-pack` para el checkpoint F32 del trainer ORION_DECODER_V1.
+- [x] Definir mapa estricto nombre→tensor_id ORMF, con formas y conteo coincidentes con el loader Rust.
+- [x] Verificar los hashes de los shards y el mapa global Safetensors del training report.
+- [x] Verificar el hash exacto del bundle OTK/OTV asociado al entrenamiento.
+- [x] Rechazar pesos F32 no finitos y transferir matrices con buffer streaming de 64 KiB.
+- [x] Escribir ORMF + ODC1 + tokenizer + tensores ORX y validar el contenedor con el inspector del runtime.
+- [x] Completar CI de Rust, Clippy y test end-to-end de `orion-pack`.
+- [ ] Ejecutar generación real Rust desde un checkpoint aprobado.
+- [ ] Comparar logits del mismo checkpoint entre PyTorch y Rust con tolerancia numérica documentada.
+- [ ] Añadir ruta de conversión cuantizada TERNARY5 después de validar el camino F32.
+
+Este hito solo empaqueta pesos; el validador estructural del loader no equivale a ejecutar generación ni a demostrar paridad numérica. Los fixtures de CI son sintéticos.
+
 ## 0.0.1.43 — Entrenador ORSQ y checkpoints Safetensors
 
 - [x] Validar run manifest aprobado, informe preflight, hashes de procedencia y configuración exacta ORION_DECODER_V1.

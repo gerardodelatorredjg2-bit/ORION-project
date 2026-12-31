@@ -1,6 +1,16 @@
 # Changelog
 
-# Changelog
+## ORION 0.0.1.44
+
+- Añade el comando Rust `orion-pack` para empaquetar checkpoints Safetensors F32 de ORION_DECODER_V1 como ORX.
+- Define el mapa semántico de tensores y valida nombres, formas, IDs ORMF, dtype y conteo de parámetros.
+- Contrasta hashes SHA-256 de shards e índice global con el training report.
+- Verifica el hash exacto del bundle OTK/OTV asociado al entrenamiento.
+- Rechaza valores F32 no finitos y transmite los pesos al escritor ORX por streaming de 64 KiB.
+- Escribe ORMF, ODC1, tokenizer y tensores; valida el contenedor resultante con inspect_decoder_load_requirements.
+- Añade un test end-to-end con tokenizer y pesos sintéticos y un smoke test del CLI.
+
+Este hito acredita empaquetado y validación estructural, no generación real ni paridad de logits. No incluye pesos entrenados reales ni aprobación de corpus.
 
 ## ORION 0.0.1.43
 
