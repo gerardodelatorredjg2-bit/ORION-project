@@ -2,6 +2,17 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.42 — Decoder PyTorch de referencia
+
+- [x] Implementar un decoder PyTorch opcional con formas ORION_DECODER_V1.
+- [x] Replicar RoPE intercalado, GQA, RMSNorm, SwiGLU y embeddings atados.
+- [x] Excluir bias y cabeza LM independiente.
+- [x] Exponer conteo de parámetros y formas lógicas para validar contra ORMF/runtime.
+- [x] Probar forward, causalidad, padding y gradientes en un decoder pequeño.
+- [x] Separar la dependencia PyTorch del pipeline básico y crear un job CPU específico en CI.
+
+El decoder de referencia sirve para el siguiente paso de entrenamiento; aún no hay optimizer, checkpoint o pesos aprendidos.
+
 ## 0.0.1.41 — Lector streaming ORSQ v1
 
 - [x] Implementar un lector ORSQ seguro por registros.
