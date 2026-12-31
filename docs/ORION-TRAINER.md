@@ -4,13 +4,13 @@ Estado: el entrenador de referencia se integra en ORION 0.0.1.43. La CI prueba e
 
 ## Qué hace
 
-\`python -m orion_training.train_decoder\` conecta los artefactos previamente validados con el decoder PyTorch de referencia:
+`python -m orion_training.train_decoder` conecta los artefactos previamente validados con el decoder PyTorch de referencia:
 
 - Inicializa matrices y embeddings con normal `std=0.02`, escala las proyecciones residuales por `1/sqrt(2 * layer_count)` y mantiene las normas en uno.
 - Agrupa en AdamW los tensores de matriz con weight decay y excluye los parámetros 1D de normalización del decay.
 - Verifica el run manifest aprobado y el informe preflight, sus esquemas y el SHA-256 del run manifest.
 - Verifica el sequence manifest, el tokenizer, el corpus, la configuración exacta del decoder y la procedencia de los JSONL originales.
-- Abre solamente \`train.orsq\` y \`validation.orsq\`. No construye una ruta para \`test.orsq\`, no lee los metadatos del split test y no consume ejemplos de test.
+- Abre solamente `train.orsq` y `validation.orsq`. No construye una ruta para `test.orsq`, no lee los metadatos del split test y no consume ejemplos de test.
 - Vuelve a validar ORSQ por streaming y verifica encabezados, límites, IDs, máscaras y SHA-256 durante la iteración.
 - Agrupa secuencias con padding a la derecha; desplaza labels y loss mask una posición para el objetivo causal.
 - Entrena con AdamW, acumulación de gradientes, clipping de gradiente y evaluación de pérdida en validation.
@@ -24,7 +24,7 @@ Los artefactos deben regenerarse con el preparador ORSQ de esta revisión, porqu
 
 Desde el directorio raíz del repositorio, con las dependencias opcionales instaladas:
 
-\`\`\`bash
+```bash
 python -m pip install -r training/requirements-trainer.txt
 
 PYTHONPATH=training python -m orion_training.train_decoder \\
@@ -34,16 +34,16 @@ PYTHONPATH=training python -m orion_training.train_decoder \\
   --sequence-dir /ruta/sequences \\
   --output-dir /ruta/checkpoints/orion-core-run-001 \\
   --device auto
-\`\`\`
+```
 
-\`--device\` admite \`auto\`, \`cpu\` o \`cuda\`. Con CPU, usa \`fp32\` o \`bf16\` en la receta; \`fp16\` se reserva para CUDA. \`--shuffle-buffer\` limita el número de secuencias mantenidas para la mezcla aleatoria en streaming. \`--max-steps N\` permite limitar explícitamente una ejecución de prueba; ese override queda registrado en el informe y no debe confundirse con completar la receta aprobada.
+`--device` admite `auto`, `cpu` o `cuda`. Con CPU, usa `fp32` o `bf16` en la receta; `fp16` se reserva para CUDA. `--shuffle-buffer` limita el número de secuencias mantenidas para la mezcla aleatoria en streaming. `--max-steps N` permite limitar explícitamente una ejecución de prueba; ese override queda registrado en el informe y no debe confundirse con completar la receta aprobada.
 
 ## Artefactos resultantes
 
-- \`config.json\`: ID de modelo, arquitectura ORION V1, configuración exacta, parámetros y dtype.
-- \`model-00001-of-....safetensors\`: shards F32, un archivo por embedding, capa y norma final.
-- \`model.safetensors.index.json\`: mapa de nombres de tensor a shard y tamaño agregado.
-- \`training-report.json\`: pérdida train/validation, tokens supervisados, pasos, dispositivo, precisión, versiones y hashes de procedencia.
+- `config.json`: ID de modelo, arquitectura ORION V1, configuración exacta, parámetros y dtype.
+- `model-00001-of-....safetensors`: shards F32, un archivo por embedding, capa y norma final.
+- `model.safetensors.index.json`: mapa de nombres de tensor a shard y tamaño agregado.
+- `training-report.json`: pérdida train/validation, tokens supervisados, pasos, dispositivo, precisión, versiones y hashes de procedencia.
 
 Los checkpoints no incluyen el estado de AdamW ni permiten reanudar el optimizador. El index Safetensors conserva los nombres PyTorch; todavía hace falta el conversor específico a ORMF/ORX y la comprobación de paridad de logits con el runtime Rust.
 
