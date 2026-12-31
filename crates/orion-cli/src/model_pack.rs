@@ -25,7 +25,7 @@ use orion_runtime::manifest::{
     TENSOR_DESCRIPTOR_LEN,
 };
 use orion_runtime::model_loader::{
-    inspect_decoder_load_requirements, load_decoder_artifact, DECODER_CONFIG_BLOCK_LEN,
+    inspect_decoder_load_requirements, DECODER_CONFIG_BLOCK_LEN,
     DECODER_CONFIG_MAGIC,
 };
 use orion_runtime::model_pack::{write_model_orx_from_sources, ModelOrxSourceSpec};
@@ -980,6 +980,7 @@ mod tests {
     use orion_runtime::decoder_layer::DecoderLayerScratch;
     use orion_runtime::decoder_model::{DecoderModelScratch, OrionDecoder};
     use orion_runtime::generation::AutoregressiveModel;
+    use orion_runtime::model_loader::load_decoder_artifact;
     use orion_tokenizer::{train_byte_bpe, BpeTrainingConfig};
     use serde_json::json;
 
