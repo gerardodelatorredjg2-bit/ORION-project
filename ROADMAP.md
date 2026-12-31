@@ -11,7 +11,7 @@ Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 - [x] Implementar AdamW, clipping de gradiente, precision configurable y límite de pasos explícito para depuración.
 - [x] Exportar parámetros F32 en shards Safetensors con índice, configuración e informe de procedencia.
 - [x] Añadir pruebas sintéticas CPU que verifican pérdidas finitas, shards, conteo de parámetros, rechazo de manifiestos alterados y que test no se abre.
-- [ ] Completar CI integrada Rust + PyTorch para el entrenador ORSQ.
+- [x] Completar CI integrada Rust + PyTorch para el entrenador ORSQ.
 - [ ] Entrenar con un lote real solo después de aprobar manualmente los derechos y congelar los hashes de datos.
 - [ ] Añadir reanudación segura, estado del optimizador y scheduler después de validar la primera ejecución real.
 - [ ] Convertir Safetensors a ORX/ORMF con mapa semántico versionado y conversión por streaming.
