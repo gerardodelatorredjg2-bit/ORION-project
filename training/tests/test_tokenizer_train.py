@@ -139,6 +139,8 @@ class TokenizerTrainingTests(unittest.TestCase):
         self.assertEqual(report["vocabulary_size"], 300)
         self.assertEqual(report["merge_count"], 31)
         self.assertEqual(len(report["special_token_ids"]), 13)
+        self.assertEqual(min(report["special_token_ids"].values()), 287)
+        self.assertEqual(max(report["special_token_ids"].values()), 299)
         self.assertTrue((self.output_path / "tokenizer.json").is_file())
         self.assertTrue((self.output_path / "tokenizer.otk").is_file())
         self.assertTrue((self.output_path / "token_vocab.otv").is_file())
@@ -150,6 +152,18 @@ class TokenizerTrainingTests(unittest.TestCase):
         self.assertEqual(
             saved["artifacts"]["tokenizer.otk"]["sha256"],
             hashlib.sha256((self.output_path / "tokenizer.otk").read_bytes()).hexdigest(),
+        )
+        bundle_identity = json.dumps(
+            {
+                "tokenizer.otk": saved["artifacts"]["tokenizer.otk"]["sha256"],
+                "token_vocab.otv": saved["artifacts"]["token_vocab.otv"]["sha256"],
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        self.assertEqual(
+            saved["tokenizer_bundle_sha256"],
+            hashlib.sha256(bundle_identity).hexdigest(),
         )
 
     def test_rejects_source_without_human_rights_approval(self) -> None:
