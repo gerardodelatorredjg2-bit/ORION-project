@@ -358,7 +358,7 @@ class SequenceDataPreparationTests(unittest.TestCase):
         record = json.loads(self.train_path.read_text(encoding="utf-8"))
         record["messages"][0]["content"] = "x" * (MAX_TEXT_CHARS + 1)
         self.train_path.write_text(
-            json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\\n",
+            json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n",
             encoding="utf-8",
         )
         with self.assertRaisesRegex(SequenceDataError, "supera 131072 caracteres"):
