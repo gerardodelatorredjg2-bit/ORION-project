@@ -783,6 +783,10 @@ def prepare_sequence_data(
                 vocabulary_size=vocabulary_size,
             )
             split_reports[split]["records"] = checked["records"]
+            # Preserve the exact audited JSONL provenance in the ORSQ manifest.
+            split_reports[split]["source_file"] = f"{split}.jsonl"
+            split_reports[split]["source_sha256"] = checked["sha256"]
+            split_reports[split]["source_records"] = checked["records"]
             split_reports[split]["context_only_windows_skipped"] = window_stats[
                 "context_only_windows_skipped"
             ]
