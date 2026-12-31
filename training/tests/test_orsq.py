@@ -181,6 +181,18 @@ class OrsqReaderTests(unittest.TestCase):
         self.assertEqual(DEFAULT_MAX_SEQUENCE_LENGTH, 16_384)
         self.assertGreaterEqual(DEFAULT_MAX_SEQUENCE_LENGTH, 2)
 
+    def test_rejects_sequence_with_no_supervised_target(self) -> None:
+        make_orsq(self.path, [([1, 2, 3], [False, False, False])])
+        with self.assertRaisesRegex(OrsqError, "ningún objetivo"):
+            OrsqReader.open(self.path)
+
+    def test_rejects_absolute_sequence_length_limit(self) -> None:
+        with self.assertRaisesRegex(OrsqError, "1.048.576"):
+            OrsqReader.open(
+                self.path,
+                max_sequence_length=MAX_SEQUENCE_LENGTH_LIMIT + 1,
+            )
+
     def test_rejects_configured_length_above_absolute_memory_limit(self) -> None:
         with self.assertRaisesRegex(OrsqError, str(MAX_SEQUENCE_LENGTH_LIMIT)):
             OrsqReader.open(
