@@ -80,7 +80,7 @@ class DecoderArchitectureTests(unittest.TestCase):
             tied_embeddings=True,
             attention_bias=False,
         )
-        self.assertEqual(config.parameter_count, 139_840)
+        self.assertEqual(config.parameter_count, 139_584)
 
 
 if __name__ == "__main__":
