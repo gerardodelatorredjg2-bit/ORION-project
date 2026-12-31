@@ -172,3 +172,13 @@ jobs:
         env:
           PYTHONPATH: training
         run: python -m unittest discover -s training/tests -p "test_reference_decoder.py" -v
+
+      - name: Test ORION ORSQ trainer and Safetensors export
+        env:
+          PYTHONPATH: training
+        run: python -m unittest discover -s training/tests -p "test_train_decoder.py" -v
+
+      - name: Check training CLI
+        env:
+          PYTHONPATH: training
+        run: python -m orion_training.train_decoder --help

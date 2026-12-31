@@ -2,6 +2,24 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.43 — Entrenador ORSQ y checkpoints Safetensors
+
+- [x] Validar run manifest aprobado, informe preflight, hashes de procedencia y configuración exacta ORION_DECODER_V1.
+- [x] Verificar train.orsq y validation.orsq por streaming y volver a comprobar su integridad durante la iteración.
+- [x] Mantener el entrenamiento limitado a train y la evaluación limitada a validation; no abrir ni consultar test desde el entrenador.
+- [x] Aplicar desplazamiento causal de labels/loss mask, padding a la derecha y acumulación ponderada por cantidad de tokens supervisados.
+- [x] Implementar AdamW, clipping de gradiente, precision configurable y límite de pasos explícito para depuración.
+- [x] Exportar parámetros F32 en shards Safetensors con índice, configuración e informe de procedencia.
+- [x] Añadir pruebas sintéticas CPU que verifican pérdidas finitas, shards, conteo de parámetros, rechazo de manifiestos alterados y que test no se abre.
+- [x] Completar CI integrada Rust + PyTorch para el entrenador ORSQ.
+- [ ] Entrenar con un lote real solo después de aprobar manualmente los derechos y congelar los hashes de datos.
+- [ ] Añadir reanudación segura, estado del optimizador y scheduler después de validar la primera ejecución real.
+- [ ] Convertir Safetensors a ORX/ORMF con mapa semántico versionado y conversión por streaming.
+- [ ] Comparar logits del checkpoint convertido contra PyTorch y el runtime Rust.
+
+Este hito incorpora un bucle de entrenamiento ejecutable, no un modelo entrenado. Los tests usan exclusivamente ORSQ sintético; no existe todavía un corpus real aprobado ni un checkpoint ORION-Core real.
+
+
 ## 0.0.1.41 — Lector streaming ORSQ v1
 
 - [x] Implementar un lector ORSQ seguro por registros.
