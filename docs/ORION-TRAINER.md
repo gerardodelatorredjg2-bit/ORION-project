@@ -16,6 +16,8 @@ Estado: el entrenador de referencia se integra en ORION 0.0.1.43. La CI prueba e
 
 El preflight administrativo es un paso distinto y anterior: su función existente verifica la integridad de los tres JSONL y marca test como evaluación sellada. El proceso de entrenamiento de este módulo no vuelve a abrir los JSONL y no accede al artefacto test.
 
+Los artefactos deben regenerarse con el preparador ORSQ de esta revisión, porque el trainer exige que el sequence manifest conserve el nombre, SHA-256 y conteo de registros del JSONL auditado. Los manifiestos de secuencias más antiguos que no incluyan esa procedencia se rechazan de forma deliberada.
+
 ## Ejecución
 
 Desde el directorio raíz del repositorio, con las dependencias opcionales instaladas:
@@ -42,6 +44,10 @@ PYTHONPATH=training python -m orion_training.train_decoder \\
 - \`training-report.json\`: pérdida train/validation, tokens supervisados, pasos, dispositivo, precisión, versiones y hashes de procedencia.
 
 Los checkpoints no incluyen el estado de AdamW ni permiten reanudar el optimizador. El index Safetensors conserva los nombres PyTorch; todavía hace falta el conversor específico a ORMF/ORX y la comprobación de paridad de logits con el runtime Rust.
+
+## Presupuesto de memoria de entrenamiento
+
+El presupuesto de inferencia no debe confundirse con el de entrenamiento. Para el modelo objetivo de 489.747.456 parámetros, solo los parámetros F32 ocupan aproximadamente 1,82 GiB. AdamW completo añade dos estados F32 por parámetro y el backward necesita gradientes F32: el mínimo teórico conjunto ronda 7,30 GiB antes de activaciones, batches, allocator y runtime. Por tanto, este entrenador no promete que el entrenamiento 0.5B quepa en 2 GiB; la meta CPU/RAM limitada corresponde a la inferencia optimizada, no a este ciclo de entrenamiento de referencia.
 
 ## Garantías y límites
 
