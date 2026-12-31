@@ -2,6 +2,19 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.46 — Paridad incremental de KV cache
+
+- [x] Extender el fixture PyTorch con golden logits para el prompt seguido del token greedy esperado.
+- [x] Verificar el forward completo de PyTorch con la secuencia extendida `[1, 2, 3, 4, 5]`.
+- [x] Ejecutar Rust `prefill([1, 2, 3, 4])` y después `advance(5)` usando la misma sesión KV.
+- [x] Comparar doce logits del paso incremental con tolerancia absoluta máxima de 3e-5.
+- [x] Comprobar que PyTorch y Rust eligen el mismo siguiente token greedy.
+- [x] Pasar CI completa de Rust y PyTorch CPU.
+- [ ] Probar varios `advance` consecutivos, más longitudes/contextos y distintas semillas de pesos.
+- [ ] Probar el camino con un checkpoint real ORION-Core tras su entrenamiento autorizado.
+
+La prueba cubre prefill + un paso incremental, pero el modelo sigue siendo sintético y diminuto (1.236 parámetros); no prueba una generación larga ni la calidad del modelo 0.5B.
+
 ## 0.0.1.45 — Paridad numérica PyTorch ↔ Rust
 
 - [x] Fijar un fixture sintético determinista con pesos no nulos para todos los tensores ORION_DECODER_V1.
@@ -11,7 +24,7 @@ Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 - [x] Ejecutar el prompt con la sesión autoregresiva y KV cache del decoder Rust.
 - [x] Comparar logits en posiciones seleccionadas con tolerancia absoluta máxima de 3e-5 y comprobar el mismo token greedy.
 - [x] Ejecutar CI completa: Rust, Clippy, tests, AArch64, benchmarks y PyTorch CPU.
-- [ ] Extender la paridad a varios pasos de `advance` y contextos mayores.
+- [ ] Extender la paridad a varios `advance` consecutivos, longitudes y contextos mayores.
 - [ ] Comparar todos los logits para una gama más amplia de configuraciones, precisiones y longitudes.
 - [ ] Repetir la paridad con un checkpoint ORION-Core real después de entrenarlo con un corpus aprobado.
 
