@@ -1,0 +1,2 @@
+# Python fast tokenizer used to train ORION's own ByteLevel BPE and create golden references.
+tokenizers==0.19.1
