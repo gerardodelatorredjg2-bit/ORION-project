@@ -29,7 +29,8 @@ ORSQ_RECORD_HEADER = struct.Struct("<II")
 ORSQ_HEADER_BYTES = ORSQ_HEADER.size
 MAX_JSON_BYTES = 16 * 1024 * 1024
 MAX_JSONL_LINE_BYTES = 8 * 1024 * 1024
-MAX_TEXT_CHARS = 1_000_000
+MAX_TEXT_CHARS = 131_072
+MAX_RECORD_TOKENS = 262_144
 MAX_MESSAGES = 256
 SPECIAL_SPELLINGS = (
     "<|bos|>",
@@ -228,7 +229,9 @@ def _validate_record_shape(
 
     for content in contents:
         if len(content) > MAX_TEXT_CHARS or "\x00" in content:
-            raise SequenceDataError(f"{label}: contenido excesivo o con NUL")
+            raise SequenceDataError(
+                f"{label}: contenido supera {MAX_TEXT_CHARS} caracteres o contiene NUL"
+            )
         for spelling in SPECIAL_SPELLINGS:
             if spelling in content:
                 raise SequenceDataError(
@@ -495,7 +498,9 @@ def _encode_content(tokenizer: Any, content: str, *, label: str) -> list[int]:
     if not isinstance(content, str) or not content.strip():
         raise SequenceDataError(f"{label}: contenido vacío")
     if len(content) > MAX_TEXT_CHARS or "\x00" in content:
-        raise SequenceDataError(f"{label}: contenido excesivo o con NUL")
+        raise SequenceDataError(
+            f"{label}: contenido supera {MAX_TEXT_CHARS} caracteres o contiene NUL"
+        )
     for spelling in SPECIAL_SPELLINGS:
         if spelling in content:
             raise SequenceDataError(f"{label}: token de control literal {spelling}")
@@ -519,12 +524,26 @@ def _record_tokens(
 
     if record["kind"] == "text":
         content_ids = _encode_content(tokenizer, record["text"], label=label)
+        if len(ids) + len(content_ids) + 1 > MAX_RECORD_TOKENS:
+            raise SequenceDataError(
+                f"{label}: registro supera {MAX_RECORD_TOKENS} tokens"
+            )
         ids.extend(content_ids)
         masks.extend([True] * len(content_ids))
     else:
         for index, message in enumerate(record["messages"]):
             role = message["role"]
             assistant_target = role == "assistant"
+            content_ids = _encode_content(
+                tokenizer,
+                message["content"],
+                label=f"{label}.messages[{index}]",
+            )
+            additional_tokens = 3 + len(content_ids) + 1
+            if len(ids) + additional_tokens + 1 > MAX_RECORD_TOKENS:
+                raise SequenceDataError(
+                    f"{label}: conversación supera {MAX_RECORD_TOKENS} tokens"
+                )
             ids.extend(
                 (
                     special_ids["<|im_start|>"],
@@ -533,11 +552,6 @@ def _record_tokens(
                 )
             )
             masks.extend((False, False, False))
-            content_ids = _encode_content(
-                tokenizer,
-                message["content"],
-                label=f"{label}.messages[{index}]",
-            )
             ids.extend(content_ids)
             masks.extend([assistant_target] * len(content_ids))
             ids.append(special_ids["<|im_end|>"])
@@ -545,6 +559,10 @@ def _record_tokens(
 
     ids.append(special_ids["<|eos|>"])
     masks.append(True)
+    if len(ids) > MAX_RECORD_TOKENS:
+        raise SequenceDataError(
+            f"{label}: registro supera {MAX_RECORD_TOKENS} tokens"
+        )
     return ids, masks
 
 
