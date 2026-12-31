@@ -1,5 +1,16 @@
 # Changelog
 
+## ORION 0.0.1.42
+
+- Añade `orion_training.reference_decoder`, una implementación PyTorch opcional del decoder `ORION_DECODER_V1`.
+- Usa GQA, RoPE intercalado, RMSNorm pre-norm, SwiGLU, proyecciones sin bias y embeddings/LM head atados.
+- Mantiene nombres lógicos y formas de tensores alineados con las matrices y normas que carga el runtime Rust.
+- Expone el conteo de parámetros y las formas de tensores ORION para contrastarlos con `DecoderArchitecture`.
+- Añade tests CPU de forma de logits, conteo exacto, ausencia de bias/LM head separado, causalidad, atención con padding y gradientes.
+- Añade un job de CI separado con PyTorch CPU y Safetensors; los tests de corpus/tokenizer siguen sin depender de PyTorch.
+
+Este hito define y prueba un forward de referencia pequeño. No incluye todavía optimizer, scheduler, checkpoint de entrenamiento ni ejecución sobre el corpus ORION real.
+
 ## ORION 0.0.1.41
 
 - Añade `orion_training.orsq`, lector incremental del formato binario ORSQ v1.
