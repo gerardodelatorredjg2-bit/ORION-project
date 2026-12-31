@@ -148,6 +148,8 @@ class TokenizerTrainingTests(unittest.TestCase):
         tokenizer_json = json.loads(
             (self.output_path / "tokenizer.json").read_text(encoding="utf-8")
         )
+        self.assertEqual(tokenizer_json["model"]["continuing_subword_prefix"], "")
+        self.assertEqual(tokenizer_json["model"]["end_of_word_suffix"], "")
         bytelevel_nodes = (
             tokenizer_json["pre_tokenizer"]["pretokenizers"][1],
             tokenizer_json["post_processor"],
