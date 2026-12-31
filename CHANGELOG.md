@@ -1,5 +1,18 @@
 # Changelog
 
+## ORION 0.0.1.38
+
+- Define una configuración candidata exacta para `ORION-Core-0.5B-Base` usando el grafo existente `ORION_DECODER_V1`.
+- Fija 30 capas, hidden size 1024, 16 cabezas Q, 4 cabezas KV, dimensión intermedia 4096, vocabulario 32768 y contexto 2048.
+- Calcula exactamente 489.747.456 parámetros con embeddings atados, RoPE intercalado, RMSNorm y proyecciones sin bias.
+- Añade estimación de tamaños F32, BF16 y TERNARY5, escalas, KV cache, scratch y logits; identifica explícitamente lo que queda fuera del cálculo.
+- Extiende el preflight para comprobar que tokenizer, contexto y parameter_target coincidan con la configuración real y reportar el presupuesto estimado.
+- Actualiza la plantilla del experimento para dejar la arquitectura definida, manteniendo aprobación, tokenizer y datos en estado draft/pending.
+- Añade pruebas de parámetros, GQA, layout RoPE, bias, tamaños de tensor y estimación de memoria.
+- Documenta la propuesta en `docs/ORION-CORE-0.5B-CONFIG.md` y ejecuta la comprobación de configuración en CI.
+
+La configuración es un objetivo técnico verificable, no un checkpoint entrenado ni una afirmación de que el modelo quepa en 2 GiB. Los presupuestos son estimaciones de tensores/buffers conocidos; RSS, calidad, velocidad y entrenamiento real siguen pendientes.
+
 ## ORION 0.0.1.37
 
 - Implementa `training/orion_training/preflight.py` para comprobar la configuración aprobada de una ejecución ORION-Core antes de entrenar.
