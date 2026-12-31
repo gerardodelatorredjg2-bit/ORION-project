@@ -1,5 +1,15 @@
 # Changelog
 
+## ORION 0.0.1.45
+
+- Añade fixture PyTorch dorado con pesos deterministas no nulos para ORION_DECODER_V1.
+- Comprueba que el forward de referencia PyTorch reproduce los logits guardados en el fixture.
+- Extiende el test Rust del empaquetador para cargar el ORX mediante `load_decoder_artifact`, ejecutar el decoder con KV cache y comparar logits.
+- Comprueba tolerancia absoluta máxima de 3e-5 en logits seleccionados y coincidencia del siguiente token greedy.
+- Añade la prueba de golden logits al job PyTorch CPU de CI.
+
+La paridad se ha demostrado para una configuración sintética pequeña de 1.236 parámetros. No acredita todavía el modelo 0.5B ni un checkpoint real.
+
 ## ORION 0.0.1.44
 
 - Añade el comando Rust `orion-pack` para empaquetar checkpoints Safetensors F32 de ORION_DECODER_V1 como ORX.
