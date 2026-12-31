@@ -183,8 +183,12 @@ def build_reference_decoder(config: DecoderArchitecture) -> Any:
                 if tuple(valid_mask.shape) != tuple(input_ids.shape):
                     raise ReferenceDecoderError("valid_mask debe tener la misma forma que input_ids")
                 valid_mask = valid_mask.to(device=input_ids.device, dtype=torch.bool)
-                if not bool(torch.all(torch.any(valid_mask, dim=1))):
-                    raise ReferenceDecoderError("cada secuencia debe contener al menos un token válido")
+                if not bool(torch.all(valid_mask[:, 0])):
+                    raise ReferenceDecoderError("valid_mask debe usar padding a la derecha")
+                if sequence_length > 1:
+                    left_padding_transition = (~valid_mask[:, :-1]) & valid_mask[:, 1:]
+                    if bool(torch.any(left_padding_transition)):
+                        raise ReferenceDecoderError("valid_mask debe usar padding contiguo a la derecha")
 
             positions = torch.arange(
                 sequence_length,
