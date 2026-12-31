@@ -346,7 +346,7 @@ class SequenceDataPreparationTests(unittest.TestCase):
         record = json.loads(self.validation_path.read_text(encoding="utf-8"))
         record["messages"][1]["content"] += " cambio posterior a la auditoría"
         self.validation_path.write_text(
-            json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\\n",
+            json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n",
             encoding="utf-8",
         )
         with self.assertRaisesRegex(SequenceDataError, "SHA-256 de validation.jsonl"):
