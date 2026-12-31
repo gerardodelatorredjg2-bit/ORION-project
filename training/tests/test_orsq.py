@@ -187,7 +187,7 @@ class OrsqReaderTests(unittest.TestCase):
             OrsqReader.open(self.path)
 
     def test_rejects_absolute_sequence_length_limit(self) -> None:
-        with self.assertRaisesRegex(OrsqError, "1.048.576"):
+        with self.assertRaisesRegex(OrsqError, "1048576"):
             OrsqReader.open(
                 self.path,
                 max_sequence_length=MAX_SEQUENCE_LENGTH_LIMIT + 1,
