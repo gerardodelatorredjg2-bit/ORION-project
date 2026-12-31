@@ -213,6 +213,11 @@ def validate_training_inputs(
     sequence_manifest_path: Path,
     sequence_dir: Path,
 ) -> CheckedInputs:
+    sequence_root = Path(sequence_dir)
+    if sequence_root.is_symlink() or not sequence_root.is_dir():
+        raise TrainingError(
+            "sequence_dir debe ser una carpeta existente y no un enlace simbólico"
+        )
     run, run_bytes = _read_json(Path(run_manifest_path), label="run manifest")
     preflight, preflight_bytes = _read_json(
         Path(preflight_report_path),
@@ -641,7 +646,9 @@ def train_decoder(
     destination = Path(output_dir)
     if destination.exists() or destination.is_symlink():
         raise TrainingError(f"output_dir ya existe; no se sobrescribe: {destination}")
-    if destination == Path(sequence_dir) or Path(sequence_dir) in destination.parents:
+    sequence_root = Path(sequence_dir).resolve(strict=True)
+    resolved_destination = destination.resolve(strict=False)
+    if resolved_destination == sequence_root or resolved_destination.is_relative_to(sequence_root):
         raise TrainingError("output_dir no puede ubicarse dentro del directorio ORSQ")
     destination.parent.mkdir(parents=True, exist_ok=True)
 
