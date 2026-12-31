@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.44 — conversor Safetensors → ORX en validación**. ORION ya tiene decoder PyTorch, entrenador ORSQ y un empaquetador Rust explícito para ORION_DECODER_V1. Las pruebas actuales usan datos y pesos sintéticos; faltan la paridad de logits PyTorch/Rust y un checkpoint real, y las fuentes reales siguen pendientes de aprobación humana.
+> Estado: **0.0.1.44 — conversor Safetensors → ORX con CI completa superada**. El empaquetador valida hashes, tokenizer, formas y ORMF/ODC1 y pasa su test end-to-end sintético en Rust. Esto aún no demuestra generación ni paridad de logits; no hay pesos reales entrenados y las fuentes siguen pendientes de aprobación humana.
 
 ## Objetivo
 
