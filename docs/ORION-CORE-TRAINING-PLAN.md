@@ -121,7 +121,7 @@ La CI verifica todo con fixtures sintéticos, incluidos los objetivos SFT, la in
 
 `orion_training.orsq` valida los archivos binarios del dataset antes de pasarlos al trainer. Comprueba encabezado/versionado, vocabulario, secuencias, número de tokens, IDs dentro del rango, máscara bit-packed, bits de padding y SHA-256 del cuerpo. El lector opera por registro y no materializa todos los datos. El preparador ORSQ lo ejecuta sobre train y validation antes de emitir el manifiesto de salida.
 
-El lector aplica un límite por defecto de 16.384 tokens por secuencia y un máximo absoluto de 1.048.576. La configuración inicial ORION-Core limita la ventana a 2.048 tokens. La CLI `orion_training.orsq` permite inspeccionar datasets locales; los checksums detectan corrupción accidental, no son firmas digitales.
+El lector aplica un límite por defecto de 16.384 tokens por secuencia y un máximo absoluto de 1.048.576. La configuración inicial ORION-Core limita la ventana a 2.048 tokens. Las ventanas sin objetivos supervisados se omiten y cuentan como `context_only_windows_skipped`; las ventanas de respuesta preservan el contexto reciente. La CLI `orion_training.orsq` permite inspeccionar datasets locales; los checksums detectan corrupción accidental, no son firmas digitales.
 
 ## 4. Por qué no elegir Qwen3-0.6B como maestro
 
