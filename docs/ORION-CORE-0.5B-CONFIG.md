@@ -1,6 +1,6 @@
 # ORION-Core 0.5B — configuración candidata v1
 
-Estado: **configuración candidata; trainer de tokenizer y preparador de secuencias ORSQ integrados en ORION 0.0.1.40**. No hay pesos entrenados ni se declara compatibilidad física con 2 GiB. El perfil seleccionado para el primer objetivo es el grafo `ORION_DECODER_V1`, ya implementado por el runtime Rust.
+Estado: **configuración candidata; tokenizer, secuencias ORSQ y decoder PyTorch de referencia integrados hasta ORION 0.0.1.42**. No hay pesos entrenados ni se declara compatibilidad física con 2 GiB. El perfil seleccionado para el primer objetivo es el grafo `ORION_DECODER_V1`, ya implementado por el runtime Rust.
 
 ## Identidad del modelo
 
@@ -74,6 +74,10 @@ Quedan fuera del presupuesto el runtime, allocator, tokenizer cargado, buffer de
 ## Tokenizer
 
 El vocabulario del modelo tiene 32.768 IDs: 256 bytes base, 32.499 merges ByteLevel BPE y 13 tokens especiales ORION añadidos al final. El flujo offline y sus hashes están descritos en [ORION-TOKENIZER-TRAINING](ORION-TOKENIZER-TRAINING.md). El manifiesto del experimento usa el `tokenizer_id` y `tokenizer_bundle_sha256` del artefacto revisado.
+
+## Decoder de referencia
+
+El grafo PyTorch opcional está en `training/orion_training/reference_decoder.py`. Su implementación usa las mismas dimensiones, RoPE intercalado, GQA, RMSNorm, SwiGLU y embeddings atados definidos por este perfil. Los tests CPU utilizan una configuración pequeña; el modelo de 489.747.456 parámetros aún no se ha entrenado ni validado con pesos reales.
 
 ## Datos para entrenamiento
 
