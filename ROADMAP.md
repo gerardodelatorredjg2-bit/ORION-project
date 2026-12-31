@@ -2,6 +2,20 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.39 — Entrenador del tokenizer ORION
+
+- [x] Entrenar ByteLevel BPE en streaming solo desde `train.jsonl` auditado.
+- [x] Verificar SHA-256 de manifiesto y train split, conteos e identidad del corpus.
+- [x] Exigir `rights_review.status=approved` para cada fuente que aportó registros.
+- [x] Mantener validation/test fuera de la entrada del trainer.
+- [x] Reservar 256 bytes base y añadir los 13 tokens especiales ORION al final.
+- [x] Exigir el tamaño exacto de vocabulario, sin IDs rellenados.
+- [x] Normalizar y convertir el tokenizer a OTK/OTV v2 con el importador Rust existente.
+- [x] Emitir hashes de artefactos y digest canónico del par tokenizer.
+- [x] Añadir integración sintética a CI con el importador Rust, tests Python/Rust, AArch64 y benchmarks smoke.
+
+La integración está probada con fixtures sintéticos. El corpus real no está aprobado, el tokenizer real de ORION-Core no se ha generado y no existe aún un checkpoint de lenguaje entrenado.
+
 ## 0.0.1.38 — Configuración candidata ORION-Core 0.5B
 
 - [x] Definir dimensiones de un decoder de 489.747.456 parámetros compatible con ORION_DECODER_V1.
