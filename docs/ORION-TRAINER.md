@@ -6,6 +6,8 @@ Estado: el entrenador de referencia se integra en ORION 0.0.1.43. La CI prueba e
 
 \`python -m orion_training.train_decoder\` conecta los artefactos previamente validados con el decoder PyTorch de referencia:
 
+- Inicializa matrices y embeddings con normal `std=0.02`, escala las proyecciones residuales por `1/sqrt(2 * layer_count)` y mantiene las normas en uno.
+- Agrupa en AdamW los tensores de matriz con weight decay y excluye los parámetros 1D de normalización del decay.
 - Verifica el run manifest aprobado y el informe preflight, sus esquemas y el SHA-256 del run manifest.
 - Verifica el sequence manifest, el tokenizer, el corpus, la configuración exacta del decoder y la procedencia de los JSONL originales.
 - Abre solamente \`train.orsq\` y \`validation.orsq\`. No construye una ruta para \`test.orsq\`, no lee los metadatos del split test y no consume ejemplos de test.
