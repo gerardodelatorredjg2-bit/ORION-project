@@ -1262,6 +1262,36 @@ mod tests {
             fixture["expected_greedy_token"].as_u64().unwrap() as usize
         );
 
+        // Consume the selected next token through the incremental KV-cache path.
+        let mut advance_logits = vec![0.0_f32; decoder_config.vocabulary_size];
+        session
+            .advance(greedy_token as u32, &mut advance_logits)
+            .unwrap();
+        assert_eq!(session.context_len(), prompt.len() + 1);
+        assert!(advance_logits.iter().all(|value| value.is_finite()));
+        let advance_expected = fixture["advance_sampled_logits"].as_array().unwrap();
+        assert_eq!(indices.len(), advance_expected.len());
+        for (index, expected_value) in indices.iter().zip(advance_expected) {
+            let index = index.as_u64().unwrap() as usize;
+            let expected_value = expected_value.as_f64().unwrap() as f32;
+            let actual = advance_logits[index];
+            let difference = (actual - expected_value).abs();
+            assert!(
+                difference <= 3.0e-5,
+                "advance logit[{index}] differs from PyTorch golden: actual={actual}, expected={expected_value}, abs_diff={difference}"
+            );
+        }
+        let mut advance_greedy = 0_usize;
+        for index in 1..advance_logits.len() {
+            if advance_logits[index] > advance_logits[advance_greedy] {
+                advance_greedy = index;
+            }
+        }
+        assert_eq!(
+            advance_greedy,
+            fixture["advance_expected_greedy_token"].as_u64().unwrap() as usize
+        );
+
         let _ = fs::remove_dir_all(&temp);
     }
 

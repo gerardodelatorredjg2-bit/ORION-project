@@ -1,5 +1,15 @@
 # Changelog
 
+## ORION 0.0.1.46
+
+- Amplía el golden fixture PyTorch con logits para la secuencia extendida después del primer token greedy.
+- Verifica que el decoder de referencia PyTorch procesa el prompt completo de cinco tokens.
+- Extiende la prueba end-to-end Rust para ejecutar `prefill` y luego `advance` sobre la misma sesión KV.
+- Compara logits incrementales, longitud de contexto y selección del siguiente token greedy frente al golden PyTorch.
+- Mantiene el mismo checkpoint Safetensors sintético, el empaquetado ORX y la carga real del runtime.
+
+La validación demuestra prefill + un paso incremental para 1.236 parámetros sintéticos. No implica generación larga ni un checkpoint ORION-Core real.
+
 ## ORION 0.0.1.45
 
 - Añade fixture PyTorch dorado con pesos deterministas no nulos para ORION_DECODER_V1.
