@@ -310,26 +310,16 @@ class SequenceDataPreparationTests(unittest.TestCase):
         self.assertEqual(header["vocab_size"], 300)
         self.assertGreater(len(train_sequences), 1)
 
-        from tokenizers import Tokenizer
-        tokenizer = Tokenizer.from_file(str(self.tokenizer_dir / "tokenizer.json"))
-        user_ids = tokenizer.encode("¿Cuál es la capital de México?", add_special_tokens=False).ids
-        assistant_ids = tokenizer.encode(
-            "La respuesta de ORION.", add_special_tokens=False
-        ).ids
+        special_ids = self.tokenizer_report["special_token_ids"]
         first_ids, first_mask = train_sequences[0]
-
-        def find_subsequence(values: list[int], pattern: list[int]) -> int:
-            for index in range(len(values) - len(pattern) + 1):
-                if values[index : index + len(pattern)] == pattern:
-                    return index
-            return -1
-
-        user_start = find_subsequence(first_ids, user_ids)
-        assistant_start = find_subsequence(first_ids, assistant_ids[:4])
-        self.assertGreaterEqual(user_start, 0)
-        self.assertGreaterEqual(assistant_start, 0)
-        self.assertFalse(any(first_mask[user_start : user_start + len(user_ids)]))
-        self.assertTrue(all(first_mask[assistant_start : assistant_start + 4]))
+        user_role = first_ids.index(special_ids["<|user|>"])
+        assistant_role = first_ids.index(special_ids["<|assistant|>"])
+        user_content_start = user_role + 2  # role token, then im_sep
+        assistant_content_start = assistant_role + 2
+        self.assertFalse(any(first_mask[user_content_start : user_content_start + 4]))
+        self.assertTrue(all(first_mask[assistant_content_start : assistant_content_start + 4]))
+        self.assertFalse(first_mask[user_role])
+        self.assertFalse(first_mask[assistant_role])
         self.assertFalse(first_mask[0])  # BOS is context, not a prediction target.
 
         second_ids, second_mask = train_sequences[1]
@@ -353,8 +343,12 @@ class SequenceDataPreparationTests(unittest.TestCase):
         self.assertFalse(self.output_dir.exists())
 
     def test_rejects_validation_split_changed_after_audit(self) -> None:
-        with self.validation_path.open("ab") as handle:
-            handle.write(b" ")
+        record = json.loads(self.validation_path.read_text(encoding="utf-8"))
+        record["messages"][1]["content"] += " cambio posterior a la auditoría"
+        self.validation_path.write_text(
+            json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\\n",
+            encoding="utf-8",
+        )
         with self.assertRaisesRegex(SequenceDataError, "SHA-256 de validation.jsonl"):
             self._prepare()
         self.assertFalse(self.output_dir.exists())
