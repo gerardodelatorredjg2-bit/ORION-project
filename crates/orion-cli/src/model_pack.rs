@@ -25,7 +25,8 @@ use orion_runtime::manifest::{
     TENSOR_DESCRIPTOR_LEN,
 };
 use orion_runtime::model_loader::{
-    inspect_decoder_load_requirements, DECODER_CONFIG_BLOCK_LEN, DECODER_CONFIG_MAGIC,
+    inspect_decoder_load_requirements, load_decoder_artifact, DECODER_CONFIG_BLOCK_LEN,
+    DECODER_CONFIG_MAGIC,
 };
 use orion_runtime::model_pack::{write_model_orx_from_sources, ModelOrxSourceSpec};
 use orion_tokenizer::{SpecialTokenKind, Tokenizer};
