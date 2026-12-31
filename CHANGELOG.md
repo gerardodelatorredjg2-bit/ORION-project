@@ -1,5 +1,18 @@
 # Changelog
 
+## ORION 0.0.1.37
+
+- Implementa `training/orion_training/preflight.py` para comprobar la configuración aprobada de una ejecución ORION-Core antes de entrenar.
+- Verifica los esquemas de manifiesto, los campos obligatorios, los valores numéricos finitos, el tokenizer y sus hashes.
+- Comprueba que el SHA-256 del manifiesto de corpus siga coincidiendo con el registro de auditoría.
+- Vuelve a calcular los hashes de `train.jsonl`, `validation.jsonl` y `test.jsonl`, valida cada línea JSONL y confirma los conteos.
+- Restringe el conjunto de entrenamiento a `train`; deja `validation` solo para validación y `test` sellado para evaluación.
+- Añade un informe `ready_to_start` que declara explícitamente `training_started=false`; la herramienta no inicia entrenamiento ni modifica pesos/datos.
+- Publica informes exclusivamente, sin sobrescribir resultados previos, y añade una CLI con smoke test en CI.
+- Añade la guía de uso y las pruebas para cambios de hash, derechos pendientes, configuración no aprobada, fugas de test y salidas existentes.
+
+Este hito repara el control previo del pipeline. No implica que haya fuentes reales aprobadas, corpus procesado, entrenamiento iniciado ni pesos ORION-Core disponibles.
+
 ## ORION 0.0.1.36
 
 - Añade training/orion_corpus/oasst.py, adaptador local OASST1 flat-messages JSONL/JSONL.GZ → SFT ORION.
