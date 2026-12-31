@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.40 — preparación de secuencias ORSQ con máscaras SFT**. El pipeline convierte train/validation auditados con un tokenizer ORION fijado a archivos binarios ORSQ; supervisa respuestas del asistente y mantiene `test` sellado. Las pruebas usan datos sintéticos; el corpus real sigue pendiente y no hay pesos ORION-Core entrenados.
+> Estado: **0.0.1.41 — lector ORSQ v1 con validación incremental**. El preparador vuelve a leer y validar cada dataset antes de publicarlo; el lector comprueba encabezados, IDs, máscaras, límites y SHA-256 en streaming. Las pruebas usan datos sintéticos; el corpus real sigue pendiente y no hay pesos ORION-Core entrenados.
 
 ## Objetivo
 
@@ -115,6 +115,12 @@ El auditor de corpus se prueba sin dependencias Python externas:
 PYTHONPATH=training python -m unittest discover -s training/tests -v
 PYTHONPATH=training python -m orion_corpus --help
 ~~~
+
+## Alcance real de 0.0.1.41
+
+Se añade `training/orion_training/orsq.py`, lector de secuencias ORSQ v1 con límites de tamaño. Al abrir un archivo valida el encabezado, versión, flags, conteo de secuencias, longitud máxima, IDs dentro del vocabulario, longitud de máscaras, bits de padding y SHA-256 del cuerpo. La lectura se realiza registro por registro; no carga el dataset completo en RAM. La iteración vuelve a calcular el digest para detectar cambios posteriores a la apertura.
+
+El preparador ORSQ ahora verifica con este lector cada archivo `train.orsq` y `validation.orsq` antes de escribir `sequence-manifest.json`. Se añade una CLI `orion-orsq-inspect` para validar y resumir un artefacto, junto con pruebas de truncamiento, corrupción, IDs inválidos, máscaras, límites de secuencia y modificación del archivo. Esta mejora valida el formato; no entrena pesos ni cambia la política de test sellado.
 
 ## Alcance real de 0.0.1.40
 
