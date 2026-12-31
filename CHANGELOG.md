@@ -1,5 +1,20 @@
 # Changelog
 
+## ORION 0.0.1.39
+
+- Añade `orion_training.tokenizer_train`, entrenador ByteLevel BPE en streaming para el split `train.jsonl` auditado.
+- Comprueba el hash del manifiesto del corpus, SHA-256/conteo del train split y el `corpus_id`.
+- Exige estado de auditoría `ready` y revisión `approved` para todas las fuentes que aportaron registros, tanto en el manifiesto como en la auditoría.
+- Rechaza registros que no pertenezcan a `train`, textos con spellings literales de tokens especiales, datos inválidos y cambios del fichero durante la lectura.
+- Fija NFC y el perfil ByteLevel ya admitido por el runtime OTK/OTV v2.
+- Reserva 256 tokens base, aprende los merges y agrega los 13 tokens ORION al final; exige el tamaño exacto de vocabulario.
+- Normaliza los flags ByteLevel y los campos BPE vacíos en el JSON para igualar el contrato estricto del importador Rust.
+- Convierte `tokenizer.json` a `tokenizer.otk` y `token_vocab.otv` mediante `orion-tokenizer-import`.
+- Genera manifiesto de artefactos con SHA-256 individuales y `tokenizer_bundle_sha256`.
+- Añade tests sintéticos de integración para derechos, hashes, splits, IDs especiales y lectura OTK/OTV; CI fija `tokenizers==0.19.1` y ejecuta la importación Rust.
+
+Las pruebas no usan corpus real. No se han descargado ni aprobado fuentes del piloto, ni se ha entrenado aún el tokenizer real de ORION-Core o los pesos del modelo.
+
 ## ORION 0.0.1.38
 
 - Define una configuración candidata exacta para `ORION-Core-0.5B-Base` usando el grafo existente `ORION_DECODER_V1`.
