@@ -230,7 +230,7 @@ class TrainingPreflightTests(unittest.TestCase):
     def configure_orion_v1(self) -> None:
         self.run_config["model"]["model_id"] = "ORION-Core-UnitTest"
         self.run_config["model"]["architecture_id"] = "ORION_DECODER_V1"
-        self.run_config["model"]["parameter_target"] = 139840
+        self.run_config["model"]["parameter_target"] = 139584
         self.run_config["model"]["architecture_config"] = {
             "schema_version": "orion-decoder-config-1",
             "vocabulary_size": 1024,
@@ -253,8 +253,8 @@ class TrainingPreflightTests(unittest.TestCase):
         self.configure_orion_v1()
         report = self.preflight()
         self.assertEqual(report["model"]["architecture_id"], "ORION_DECODER_V1")
-        self.assertEqual(report["model"]["parameter_target"], 139840)
-        self.assertEqual(report["architecture_summary"]["parameter_count"], 139840)
+        self.assertEqual(report["model"]["parameter_target"], 139584)
+        self.assertEqual(report["architecture_summary"]["parameter_count"], 139584)
         self.assertEqual(report["architecture_summary"]["head_dim"], 16)
         self.assertEqual(report["architecture_summary"]["kv_width"], 32)
 
