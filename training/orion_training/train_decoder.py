@@ -567,6 +567,44 @@ def _save_safetensors_shards(
     }
 
 
+def _initialize_training_weights(model: Any, *, torch: Any, layer_count: int) -> str:
+    """Use a stable GPT-style init; tied token embeddings must not keep nn.Embedding's std=1."""
+    with torch.no_grad():
+        for _name, parameter in model.named_parameters():
+            if parameter.ndim == 1:
+                parameter.fill_(1.0)
+            else:
+                torch.nn.init.normal_(parameter, mean=0.0, std=0.02)
+        residual_scale = 1.0 / math.sqrt(2.0 * layer_count)
+        for layer in model.layers:
+            layer.attention_output.weight.mul_(residual_scale)
+            layer.down_projection.weight.mul_(residual_scale)
+    return "normal_std_0.02_residual_projections_scaled_1_sqrt_2_layers"
+
+
+def _adamw_parameter_groups(
+    model: Any,
+    *,
+    weight_decay: float,
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    decay_parameters = [
+        parameter for parameter in model.parameters() if parameter.ndim >= 2
+    ]
+    no_decay_parameters = [
+        parameter for parameter in model.parameters() if parameter.ndim < 2
+    ]
+    if not decay_parameters or not no_decay_parameters:
+        raise TrainingError("faltan grupos de parámetros para AdamW")
+    groups = [
+        {"params": decay_parameters, "weight_decay": weight_decay},
+        {"params": no_decay_parameters, "weight_decay": 0.0},
+    ]
+    return groups, {
+        "decay_parameter_count": sum(parameter.numel() for parameter in decay_parameters),
+        "no_decay_parameter_count": sum(parameter.numel() for parameter in no_decay_parameters),
+    }
+
+
 def _select_device(torch: Any, requested: str) -> Any:
     if requested == "auto":
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -632,12 +670,20 @@ def train_decoder(
         model = build_reference_decoder(checked.architecture)
     except ReferenceDecoderError:
         raise
+    initializer = _initialize_training_weights(
+        model,
+        torch=torch,
+        layer_count=checked.architecture.layer_count,
+    )
+    parameter_groups, optimizer_group_counts = _adamw_parameter_groups(
+        model,
+        weight_decay=recipe["weight_decay"],
+    )
     model.to(device)
     model.train()
     optimizer = torch.optim.AdamW(
-        model.parameters(),
+        parameter_groups,
         lr=recipe["learning_rate"],
-        weight_decay=recipe["weight_decay"],
     )
     scaler = torch.amp.GradScaler(
         "cuda",
@@ -783,6 +829,8 @@ def train_decoder(
             "recipe": recipe,
             "max_steps_override": max_steps,
             "optimizer": "AdamW",
+            "optimizer_parameter_groups": optimizer_group_counts,
+            "initializer": initializer,
             "gradient_accumulation_steps": accumulation,
             "gradient_clip_norm": 1.0,
             "epochs_requested": requested_epochs,
