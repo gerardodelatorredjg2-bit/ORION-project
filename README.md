@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.43 — entrenador ORSQ con CI sintética superada**. El decoder PyTorch y el ciclo de entrenamiento CPU pasan sus pruebas; el entrenador aplica AdamW, acumulación de gradientes, evaluación con validation y exportación Safetensors. La CI usa datos sintéticos: las fuentes reales siguen pendientes de aprobación humana y todavía no existen pesos entrenados de ORION-Core.
+> Estado: **0.0.1.44 — conversor Safetensors → ORX en validación**. ORION ya tiene decoder PyTorch, entrenador ORSQ y un empaquetador Rust explícito para ORION_DECODER_V1. Las pruebas actuales usan datos y pesos sintéticos; faltan la paridad de logits PyTorch/Rust y un checkpoint real, y las fuentes reales siguen pendientes de aprobación humana.
 
 ## Objetivo
 
