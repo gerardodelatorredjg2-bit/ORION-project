@@ -123,6 +123,14 @@ La CI verifica todo con fixtures sintéticos, incluidos los objetivos SFT, la in
 
 El lector aplica un límite por defecto de 16.384 tokens por secuencia y un máximo absoluto de 1.048.576. La configuración inicial ORION-Core limita la ventana a 2.048 tokens. Las ventanas sin objetivos supervisados se omiten y cuentan como `context_only_windows_skipped`; las ventanas de respuesta preservan el contexto reciente. La CLI `orion_training.orsq` permite inspeccionar datasets locales; los checksums detectan corrupción accidental, no son firmas digitales.
 
+## 3.5. Decoder de entrenamiento de referencia: 0.0.1.42
+
+`orion_training.reference_decoder` implementa el forward completo en PyTorch para los tensores `ORION_DECODER_V1`: embeddings compartidos, RMSNorm antes de atención y MLP, proyecciones Q/K/V/O sin bias, RoPE intercalado, GQA, SwiGLU y RMSNorm final. Los nombres y formas lógicas de los pesos se pueden contrastar con el manifiesto ORMF y el loader Rust. El modelo no crea una cabeza LM separada: la tabla de embeddings se usa también para los logits.
+
+La implementación importa PyTorch de forma perezosa; el pipeline de auditoría, tokenizer y ORSQ no depende de él. CI instala una build CPU fijada en un job separado para comprobar conteo exacto, shapes, forward finito, máscara causal, padding y gradientes con una configuración reducida.
+
+Este es todavía un modelo de referencia. No se ha implementado el loop del optimizer ni el guardado de checkpoints de entrenamiento en este hito. Tampoco se ha probado todavía equivalencia numérica de logits con los pesos de un checkpoint real en el runtime Rust.
+
 ## 4. Por qué no elegir Qwen3-0.6B como maestro
 
 `Qwen/Qwen3-0.6B` se mantiene como baseline de comparación, no como maestro principal. Tiene 0.6B parámetros y su tarjeta declara soporte para más de 100 idiomas, pero el estudiante de ORION pretende comenzar en torno a 0.5B. Un maestro de tamaño casi igual ofrece menos margen para transferir capacidades que uno de 4B.
