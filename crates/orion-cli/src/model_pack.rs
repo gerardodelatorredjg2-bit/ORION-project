@@ -910,6 +910,7 @@ mod tests {
 
     fn write_safetensors(path: &Path, tensors: &[ExpectedTensor]) -> (u64, BTreeMap<String, String>) {
         let mut header = serde_json::Map::new();
+        header.insert("__metadata__".to_string(), json!({"format":"pt"}));
         let mut payload = Vec::new();
         let mut weight_map = BTreeMap::new();
         for tensor in tensors {
@@ -926,29 +927,10 @@ mod tests {
             );
             weight_map.insert(tensor.name.clone(), "model-00001-of-00001.safetensors".to_string());
         }
-        let header_bytes = serde_json::to_vec(&json!({
-            "__metadata__": {"format":"pt"},
-            "tensors": header
-        }))
-        .unwrap();
-        let header_value: serde_json::Value = serde_json::from_slice(&header_bytes).unwrap();
-        let mut actual_header = serde_json::Map::new();
-        if let serde_json::Value::Object(object) = header_value {
-            for (key, value) in object {
-                actual_header.insert(key, value);
-            }
+        let mut header_bytes = serde_json::to_vec(&header).unwrap();
+        while header_bytes.len() % 8 != 0 {
+            header_bytes.push(b' ');
         }
-        // Safetensors stores tensor declarations at the root, not under "tensors".
-        let tensor_header = actual_header
-            .remove("tensors")
-            .and_then(|value| value.as_object().cloned())
-            .unwrap();
-        let mut root = serde_json::Map::new();
-        root.insert("__metadata__".to_string(), json!({"format":"pt"}));
-        for (key, value) in tensor_header {
-            root.insert(key, value);
-        }
-        let header_bytes = serde_json::to_vec(&root).unwrap();
         let mut file = File::create(path).unwrap();
         file.write_all(&(header_bytes.len() as u64).to_le_bytes()).unwrap();
         file.write_all(&header_bytes).unwrap();
@@ -1037,6 +1019,32 @@ mod tests {
         fs::write(&otk_path, otk).unwrap();
         fs::write(&otv_path, otv).unwrap();
         let output = temp.join("model.orx");
+
+        let alternate_tokenizer = train_byte_bpe(
+            &[
+                "a different synthetic tokenizer fixture",
+                "a different synthetic tokenizer fixture",
+            ],
+            BpeTrainingConfig {
+                vocabulary_size: 270,
+                min_frequency: 2,
+            },
+            &[SpecialTokenKind::Bos, SpecialTokenKind::Eos],
+        )
+        .unwrap();
+        let (alternate_otk, alternate_otv) = alternate_tokenizer.serialize().unwrap();
+        let alternate_otk_path = temp.join("alternate.otk");
+        let alternate_otv_path = temp.join("alternate.otv");
+        fs::write(&alternate_otk_path, alternate_otk).unwrap();
+        fs::write(&alternate_otv_path, alternate_otv).unwrap();
+        let mismatch = pack_checkpoint(CliArgs {
+            checkpoint_dir: checkpoint.clone(),
+            tokenizer_otk: alternate_otk_path,
+            tokenizer_otv: alternate_otv_path,
+            output: temp.join("mismatch.orx"),
+        })
+        .unwrap_err();
+        assert!(mismatch.to_string().contains("tokenizer_bundle_sha256"));
 
         let result = pack_checkpoint(CliArgs {
             checkpoint_dir: checkpoint.clone(),
