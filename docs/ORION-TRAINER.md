@@ -1,0 +1,53 @@
+# Entrenamiento ORION_DECODER_V1 desde ORSQ
+
+Estado: el entrenador de referencia se integra en ORION 0.0.1.43. La CI prueba el ciclo con fixtures sintéticos pequeños. No se ha ejecutado entrenamiento sobre un corpus real aprobado ni se ha creado un checkpoint real de ORION-Core.
+
+## Qué hace
+
+\`python -m orion_training.train_decoder\` conecta los artefactos previamente validados con el decoder PyTorch de referencia:
+
+- Verifica el run manifest aprobado y el informe preflight, sus esquemas y el SHA-256 del run manifest.
+- Verifica el sequence manifest, el tokenizer, el corpus, la configuración exacta del decoder y la procedencia de los JSONL originales.
+- Abre solamente \`train.orsq\` y \`validation.orsq\`. No construye una ruta para \`test.orsq\`, no lee los metadatos del split test y no consume ejemplos de test.
+- Vuelve a validar ORSQ por streaming y verifica encabezados, límites, IDs, máscaras y SHA-256 durante la iteración.
+- Agrupa secuencias con padding a la derecha; desplaza labels y loss mask una posición para el objetivo causal.
+- Entrena con AdamW, acumulación de gradientes, clipping de gradiente y evaluación de pérdida en validation.
+- Exporta los parámetros F32 a Safetensors, divididos por embedding, capa y norma final, con índice estándar y hashes por shard.
+
+El preflight administrativo es un paso distinto y anterior: su función existente verifica la integridad de los tres JSONL y marca test como evaluación sellada. El proceso de entrenamiento de este módulo no vuelve a abrir los JSONL y no accede al artefacto test.
+
+## Ejecución
+
+Desde el directorio raíz del repositorio, con las dependencias opcionales instaladas:
+
+\`\`\`bash
+python -m pip install -r training/requirements-trainer.txt
+
+PYTHONPATH=training python -m orion_training.train_decoder \\
+  --run-manifest /ruta/run.json \\
+  --preflight-report /ruta/preflight-report.json \\
+  --sequence-manifest /ruta/sequences/sequence-manifest.json \\
+  --sequence-dir /ruta/sequences \\
+  --output-dir /ruta/checkpoints/orion-core-run-001 \\
+  --device auto
+\`\`\`
+
+\`--device\` admite \`auto\`, \`cpu\` o \`cuda\`. Con CPU, usa \`fp32\` o \`bf16\` en la receta; \`fp16\` se reserva para CUDA. \`--shuffle-buffer\` limita el número de secuencias mantenidas para la mezcla aleatoria en streaming. \`--max-steps N\` permite limitar explícitamente una ejecución de prueba; ese override queda registrado en el informe y no debe confundirse con completar la receta aprobada.
+
+## Artefactos resultantes
+
+- \`config.json\`: ID de modelo, arquitectura ORION V1, configuración exacta, parámetros y dtype.
+- \`model-00001-of-....safetensors\`: shards F32, un archivo por embedding, capa y norma final.
+- \`model.safetensors.index.json\`: mapa de nombres de tensor a shard y tamaño agregado.
+- \`training-report.json\`: pérdida train/validation, tokens supervisados, pasos, dispositivo, precisión, versiones y hashes de procedencia.
+
+Los checkpoints no incluyen el estado de AdamW ni permiten reanudar el optimizador. El index Safetensors conserva los nombres PyTorch; todavía hace falta el conversor específico a ORMF/ORX y la comprobación de paridad de logits con el runtime Rust.
+
+## Garantías y límites
+
+- El directorio de salida debe ser nuevo; el entrenador nunca sobrescribe un checkpoint.
+- El directorio ORSQ no puede ser enlace simbólico, y la salida no puede quedar dentro del directorio ORSQ.
+- Los únicos splits de entrada del entrenador son train y validation. Si el archivo de test existe, el entrenador no lo abre.
+- La aprobación de derechos sigue siendo una decisión humana documentada. El software no aprueba fuentes ni convierte los fixtures de CI en autorización de datos.
+- La CI usa un decoder pequeño y ORSQ sintético. Esto demuestra integración técnica y no mide el entrenamiento de 489.747.456 parámetros.
+- No hay scheduler, reanudación de entrenamiento, optimizador distribuido, conversión ORX ni evaluación de calidad de un modelo real en este hito.
