@@ -301,6 +301,28 @@ class TrainerTests(unittest.TestCase):
             self._train()
         self.assertFalse(self.output_dir.exists())
 
+    def test_rejects_symlinked_sequence_directory(self) -> None:
+        original = self.sequence_dir
+        moved = self.root / "real-sequences"
+        original.rename(moved)
+        original.symlink_to(moved, target_is_directory=True)
+        with self.assertRaisesRegex(TrainingError, "sequence_dir debe ser una carpeta"):
+            self._train()
+        self.assertFalse(self.output_dir.exists())
+
+    def test_rejects_checkpoint_inside_sequence_directory(self) -> None:
+        self.output_dir = self.sequence_dir / "checkpoint"
+        with self.assertRaisesRegex(TrainingError, "no puede ubicarse dentro"):
+            self._train()
+        self.assertFalse(self.output_dir.exists())
+
+    def test_rejects_changed_orsq_bytes_before_training(self) -> None:
+        with (self.sequence_dir / "train.orsq").open("ab") as handle:
+            handle.write(b"post-manifest mutation")
+        with self.assertRaisesRegex(TrainingError, "tamaño de train.orsq cambió"):
+            self._train()
+        self.assertFalse(self.output_dir.exists())
+
     def test_refuses_to_overwrite_checkpoint_directory(self) -> None:
         self.output_dir.mkdir()
         with self.assertRaisesRegex(TrainingError, "ya existe"):
