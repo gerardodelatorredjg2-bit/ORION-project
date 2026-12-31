@@ -51,7 +51,7 @@ Resultado:
 | Grupo | Parámetros |
 |---|---:|
 | Embeddings | 33.554.432 |
-| 30 capas, matrices | 455.? |
+| 30 capas, matrices | 456.130.560 |
 | Normas de 30 capas + final | 62.464 |
 | **Total** | **489.747.456** |
 
