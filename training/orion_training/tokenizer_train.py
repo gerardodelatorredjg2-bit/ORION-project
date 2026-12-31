@@ -457,7 +457,6 @@ def _build_tokenizer(train_jsonl: Path, *, info: dict[str, Any], vocab_size: int
             pre_tokenizers.Split(Regex(HF_BYTELEVEL_REGEX), behavior="isolated"),
             pre_tokenizers.ByteLevel(
                 add_prefix_space=False,
-                trim_offsets=False,
                 use_regex=False,
             ),
         ]
