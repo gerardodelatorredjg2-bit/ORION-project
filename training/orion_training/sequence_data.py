@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from .preflight import PreflightError, _validate_run_manifest
+from .orsq import OrsqError, OrsqReader
 
 TOOL_VERSION = "0.1.0"
 CORPUS_SCHEMA = "orion-corpus-manifest-1"
@@ -749,13 +750,32 @@ def prepare_sequence_data(
                 expected_records=checked["records"],
                 approved_source_ids=approved_source_ids,
             )
+            ors_path = destination / f"{split}.orsq"
             split_reports[split] = _write_orsq(
-                destination / f"{split}.orsq",
+                ors_path,
                 split=split,
                 records=iterator,
                 vocabulary_size=vocabulary_size,
             )
             split_reports[split]["records"] = checked["records"]
+            try:
+                verified = OrsqReader.open(
+                    ors_path,
+                    max_sequence_length=sequence_length,
+                )
+            except OrsqError as exc:
+                raise SequenceDataError(
+                    f"el archivo {ors_path.name} no supera la validación ORSQ: {exc}"
+                ) from exc
+            if (
+                verified.header.vocabulary_size != vocabulary_size
+                or verified.header.sequence_count != split_reports[split]["sequences"]
+                or verified.header.total_tokens != split_reports[split]["tokens"]
+                or verified.header.body_sha256 != split_reports[split]["body_sha256"]
+            ):
+                raise SequenceDataError(
+                    f"el encabezado ORSQ de {ors_path.name} no coincide con el informe generado"
+                )
 
         sequence_bundle = json.dumps(
             {
