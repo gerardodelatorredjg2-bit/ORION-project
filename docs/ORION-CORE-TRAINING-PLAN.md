@@ -103,6 +103,20 @@ El manifiesto del artefacto registra el ID del tokenizer, SHA-256 de JSON/OTK/OT
 
 La CI prueba exportación e importación con un conjunto pequeño de datos sintéticos. Esta comprobación no crea el tokenizer real de ORION-Core: las fuentes reales siguen pendientes de revisión humana y el modelo de lenguaje aún no se ha entrenado.
 
+## 3.3. Preparación de secuencias: ORSQ v1
+
+Después de congelar un tokenizer aprobado, `orion_training.sequence_data` valida el `run-manifest`, el hash del bundle OTK/OTV, el schema/corpus ID, el SHA-256 de train y validation y la revisión de derechos de todas las fuentes que aportaron registros. El run manifest debe declarar exactamente `training_splits: ["train"]`, `validation_split: "validation"` y `sealed_test_split: "test"`.
+
+El preparador abre únicamente `train.jsonl` y `validation.jsonl`. No admite un argumento test, no abre `test.jsonl` y no crea un `test.orsq`. Para SFT, usa la plantilla:
+
+`<|bos|><|im_start|><|role|><|im_sep|>content<|im_end|>...<|eos|>`
+
+La máscara marca como objetivos solo el contenido assistant, el cierre del turno assistant y EOS. BOS, cabeceras, roles y contenido user/system se conservan como contexto pero no producen pérdida. Los registros de texto normal supervisan los tokens de texto y EOS. El entrenador causal debe usar `tokens[:-1]` como entrada, `tokens[1:]` como etiquetas y `loss_mask[1:]` como máscara.
+
+Cada archivo ORSQ v1 contiene un encabezado con versión, vocabulario, conteos y digest SHA-256 del cuerpo, seguido de registros con longitud, IDs u32 y una máscara de pérdida compactada por bits. Los registros que excedan el contexto se dividen en ventanas con un token de solapamiento; el primer token repetido de cada nueva ventana queda enmascarado para no entrenarlo dos veces.
+
+La CI verifica todo con fixtures sintéticos, incluidos los objetivos SFT, la integridad del ORSQ y que validation pueda prepararse cuando no existe un archivo test. Esto es el dataset local que el trainer futuro podrá consumir, no un entrenamiento ya ejecutado.
+
 ## 4. Por qué no elegir Qwen3-0.6B como maestro
 
 `Qwen/Qwen3-0.6B` se mantiene como baseline de comparación, no como maestro principal. Tiene 0.6B parámetros y su tarjeta declara soporte para más de 100 idiomas, pero el estudiante de ORION pretende comenzar en torno a 0.5B. Un maestro de tamaño casi igual ofrece menos margen para transferir capacidades que uno de 4B.
