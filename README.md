@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.41 — lector ORSQ v1 con validación incremental**. El preparador vuelve a leer y validar cada dataset antes de publicarlo; el lector comprueba encabezados, IDs, máscaras, límites y SHA-256 en streaming. Las pruebas usan datos sintéticos; el corpus real sigue pendiente y no hay pesos ORION-Core entrenados.
+> Estado: **0.0.1.42 — decoder de referencia PyTorch para ORION_DECODER_V1**. La implementación de entrenamiento replica las dimensiones, RoPE intercalado, GQA, RMSNorm, SwiGLU y embeddings atados del runtime Rust. CI prueba forward, causalidad, padding y gradientes con un modelo pequeño; todavía no hay entrenamiento de pesos reales.
 
 ## Objetivo
 
@@ -26,7 +26,7 @@ Construir un asistente conversacional que:
 
 ## Componentes
 
-- **ORION Runtime:** operaciones matemáticas, presupuestos de memoria, generación autoregresiva, forward de capas, decoder V1, matrices F32/BF16/TERNARY5 y validación del perfil Qwen2.
+- **ORION Runtime:** operaciones matemáticas, presupuestos de memoria, generación autoregresiva, forward de capas, decoder V1, matrices F32/BF16/TERNARY5 y validación del perfil Qwen2. El modelo PyTorch de referencia es una herramienta de entrenamiento opcional, no una dependencia de inferencia.
 - **ORX:** contenedor binario con directorio, bloques, checksums y codecs.
 - **ORMF:** esquema versionado del manifiesto interno del modelo, con constructor validado.
 - **OTK/OTV:** bloques propios del tokenizador byte-BPE y su vocabulario.
@@ -72,7 +72,7 @@ Construir un asistente conversacional que:
 │   └── orion-import/       # Safetensors, mapas, dtype streaming y tokenizer.json
 ├── training/
 │   ├── orion_corpus/        # auditor de corpus y adaptador OASST1→SFT con rights gate
-│   ├── orion_training/      # preflight de modelo y entrenador de tokenizer
+│   ├── orion_training/      # preflight, tokenizer, ORSQ y decoder PyTorch de referencia
 │   └── tests/               # pruebas del pipeline de corpus y tokenizer
 ├── docs/
 ├── specifications/
