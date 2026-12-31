@@ -8,6 +8,7 @@ import unittest
 
 from orion_training.orsq import (
     DEFAULT_MAX_SEQUENCE_LENGTH,
+    MAX_SEQUENCE_LENGTH_LIMIT,
     ORSQ_HEADER,
     ORSQ_RECORD_HEADER,
     OrsqError,
@@ -179,6 +180,13 @@ class OrsqReaderTests(unittest.TestCase):
     def test_default_sequence_limit_is_bounded(self) -> None:
         self.assertEqual(DEFAULT_MAX_SEQUENCE_LENGTH, 16_384)
         self.assertGreaterEqual(DEFAULT_MAX_SEQUENCE_LENGTH, 2)
+
+    def test_rejects_configured_length_above_absolute_memory_limit(self) -> None:
+        with self.assertRaisesRegex(OrsqError, str(MAX_SEQUENCE_LENGTH_LIMIT)):
+            OrsqReader.open(
+                self.path,
+                max_sequence_length=MAX_SEQUENCE_LENGTH_LIMIT + 1,
+            )
 
 
 if __name__ == "__main__":
