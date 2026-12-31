@@ -25,7 +25,7 @@ La herramienta rechaza rutas simbólicas para los artefactos críticos, JSON inv
 | `validation.jsonl` | Validación y selección de configuración |
 | `test.jsonl` | Evaluación sellada; nunca entrenamiento ni selección iterativa |
 
-Para `ORION_DECODER_V1`, el campo opcional/obligatorio por perfil `model.architecture_config` se valida contra el schema `orion-decoder-config-1`: el conteo de parámetros debe coincidir con `parameter_target`, el vocabulario con el tokenizer y la secuencia con el contexto máximo. El informe incorpora las estimaciones BF16/TERNARY5/F32.
+Cuando `architecture_id=ORION_DECODER_V1`, `model.architecture_config` es obligatorio y se valida contra el schema `orion-decoder-config-1`: el conteo de parámetros debe coincidir con `parameter_target`, el vocabulario con el tokenizer y la secuencia con el contexto máximo. El informe incorpora las estimaciones BF16/TERNARY5/F32.
 
 El manifiesto debe declarar exactamente `training_splits: ["train"]`, `validation_split: "validation"`, `sealed_test_split: "test"` y `include_test_in_training: false`.
 
