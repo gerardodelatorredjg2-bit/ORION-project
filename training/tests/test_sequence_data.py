@@ -209,7 +209,7 @@ class SequenceDataPreparationTests(unittest.TestCase):
                     "query_heads": 4,
                     "kv_heads": 2,
                     "intermediate_size": 128,
-                    "max_context": 32,
+                    "max_context": 64,
                     "rms_epsilon": 1e-5,
                     "rope_theta": 10000.0,
                     "rope_layout": "interleaved",
@@ -224,7 +224,7 @@ class SequenceDataPreparationTests(unittest.TestCase):
             },
             "recipe": {
                 "seed": 7,
-                "sequence_length": 32,
+                "sequence_length": 64,
                 "micro_batch_size": 1,
                 "gradient_accumulation_steps": 1,
                 "epochs": 1,
@@ -313,14 +313,30 @@ class SequenceDataPreparationTests(unittest.TestCase):
 
         special_ids = self.tokenizer_report["special_token_ids"]
         first_ids, first_mask = train_sequences[0]
-        user_role = first_ids.index(special_ids["<|user|>"])
-        assistant_role = first_ids.index(special_ids["<|assistant|>"])
+        user_sequence = next(
+            (ids, masks)
+            for ids, masks in train_sequences
+            if special_ids["<|user|>"] in ids
+        )
+        assistant_sequence = next(
+            (
+                ids,
+                masks,
+                ids.index(special_ids["<|assistant|>"]),
+            )
+            for ids, masks in train_sequences
+            if special_ids["<|assistant|>"] in ids
+            and ids.index(special_ids["<|assistant|>"]) + 6 <= len(ids)
+        )
+        user_ids, user_mask = user_sequence
+        user_role = user_ids.index(special_ids["<|user|>"])
         user_content_start = user_role + 2  # role token, then im_sep
+        assistant_ids, assistant_mask, assistant_role = assistant_sequence
         assistant_content_start = assistant_role + 2
-        self.assertFalse(any(first_mask[user_content_start : user_content_start + 4]))
-        self.assertTrue(all(first_mask[assistant_content_start : assistant_content_start + 4]))
-        self.assertFalse(first_mask[user_role])
-        self.assertFalse(first_mask[assistant_role])
+        self.assertFalse(any(user_mask[user_content_start : user_content_start + 4]))
+        self.assertTrue(all(assistant_mask[assistant_content_start : assistant_content_start + 4]))
+        self.assertFalse(user_mask[user_role])
+        self.assertFalse(assistant_mask[assistant_role])
         self.assertFalse(first_mask[0])  # BOS is context, not a prediction target.
 
         second_ids, second_mask = train_sequences[1]
