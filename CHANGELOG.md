@@ -1,5 +1,19 @@
 # Changelog
 
+## ORION 0.0.1.40
+
+- Añade `orion_training.sequence_data` para convertir train y validation auditados a archivos binarios ORSQ v1.
+- Exige run manifest aprobado, arquitectura `ORION_DECODER_V1`, tokenizer_id/hash/vocabulario coincidentes y configuración de splits sin fugas.
+- Verifica SHA-256/conteos de ambos JSONL, hash del corpus manifest, audit report y aprobación registrada de todas las fuentes con registros.
+- No acepta una ruta de test, no abre `test.jsonl` ni genera un artefacto de test.
+- Construye secuencias con BOS, tokens de rol ORION, separadores, cierres de turno y EOS; el contenido SFT del asistente es el único texto conversacional supervisado.
+- Mantiene enmascarados BOS, cabeceras, contenido user/system y el contexto solapado; texto de pretraining y tokens de respuesta assistant/EOS se marcan como objetivos.
+- Trocea secuencias largas en ventanas con solapamiento de un token sin duplicar su pérdida.
+- Define ORSQ v1 con header, IDs u32, loss mask bit-packed y SHA-256 del cuerpo; incluye secuencia manifest con hashes y conteos.
+- Añade tests sintéticos para lectura ORSQ, máscara de pérdida, solapamiento, validation, digest del tokenizer y rechazo de cambios/overwrite.
+
+La prueba utiliza solo fixtures sintéticos y un tokenizer de test. No se ha abierto ni procesado el test real, no hay corpus real aprobado y todavía no se entrenan pesos ORION-Core.
+
 ## ORION 0.0.1.39
 
 - Añade `orion_training.tokenizer_train`, entrenador ByteLevel BPE en streaming para el split `train.jsonl` auditado.
