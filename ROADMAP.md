@@ -10,7 +10,7 @@ Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 - [x] Verificar el hash exacto del bundle OTK/OTV asociado al entrenamiento.
 - [x] Rechazar pesos F32 no finitos y transferir matrices con buffer streaming de 64 KiB.
 - [x] Escribir ORMF + ODC1 + tokenizer + tensores ORX y validar el contenedor con el inspector del runtime.
-- [ ] Completar CI de Rust, Clippy y test end-to-end de `orion-pack`.
+- [x] Completar CI de Rust, Clippy y test end-to-end de `orion-pack`.
 - [ ] Ejecutar generación real Rust desde un checkpoint aprobado.
 - [ ] Comparar logits del mismo checkpoint entre PyTorch y Rust con tolerancia numérica documentada.
 - [ ] Añadir ruta de conversión cuantizada TERNARY5 después de validar el camino F32.
