@@ -7,7 +7,7 @@
 
 #![forbid(unsafe_code)]
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::error::Error;
@@ -45,7 +45,7 @@ const FLOAT_CHECK_BUFFER: usize = 64 * 1024;
 
 type PackResult<T> = Result<T, Box<dyn Error>>;
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct CheckpointConfig {
     model_id: String,
@@ -58,7 +58,7 @@ struct CheckpointConfig {
     tensor_dtype: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct ArchitectureConfig {
     schema_version: String,
@@ -76,7 +76,7 @@ struct ArchitectureConfig {
     attention_bias: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct TrainingReport {
     schema_version: String,
     status: String,
@@ -88,7 +88,7 @@ struct TrainingReport {
     checkpoint: CheckpointReport,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct CheckpointReport {
     format: String,
@@ -435,7 +435,7 @@ fn validate_index_and_tensors(
     shard_set: &ShardSetIndex,
     expected: &[ExpectedTensor],
     report: &TrainingReport,
-) -> PackResult<Vec<TensorMapping<'static>>> {
+) -> PackResult<()> {
     let actual_names: BTreeSet<&str> =
         shard_set.tensors.iter().map(|tensor| tensor.name.as_str()).collect();
     let expected_names: BTreeSet<&str> =
@@ -473,8 +473,7 @@ fn validate_index_and_tensors(
         }
     }
 
-    let _ = expected;
-    Ok(Vec::new())
+    Ok(())
 }
 
 fn build_mappings<'a>(
@@ -599,7 +598,7 @@ fn pack_checkpoint(args: CliArgs) -> PackResult<serde_json::Value> {
     if expected_count != parameter_count {
         return Err(invalid("el mapa de tensores no suma parameter_count"));
     }
-    let _validated_checkpoint = validate_index_and_tensors(&root, &shard_set, &expected, &report)?;
+    validate_index_and_tensors(&root, &shard_set, &expected, &report)?;
 
     let declarations = build_mappings(&expected);
     let validated = shard_set
@@ -864,11 +863,6 @@ mod tests {
     use super::*;
     use orion_tokenizer::{train_byte_bpe, BpeTrainingConfig};
     use serde_json::json;
-    use std::io::Cursor;
-
-    fn safe_name(name: &str) -> bool {
-        !name.is_empty() && !name.contains('/') && !name.contains('\\') && !name.contains("..")
-    }
 
     fn write_safetensors(path: &Path, tensors: &[ExpectedTensor]) -> (u64, BTreeMap<String, String>) {
         let mut header = serde_json::Map::new();
@@ -886,7 +880,7 @@ mod tests {
                     "data_offsets": [start, payload.len()]
                 }),
             );
-            weight_map.insert(tensor.name.clone(), "model-00001-of-00001.safetensors");
+            weight_map.insert(tensor.name.clone(), "model-00001-of-00001.safetensors".to_string());
         }
         let header_bytes = serde_json::to_vec(&json!({
             "__metadata__": {"format":"pt"},
@@ -1048,16 +1042,15 @@ mod tests {
 
     #[test]
     fn finite_reader_rejects_nan_or_infinity() {
-        let bytes = f32::NAN.to_le_bytes();
-        let mut source = FiniteF32Reader::new(File::open(std::env::current_exe().unwrap()).unwrap());
-        let mut cursor = Cursor::new(bytes.to_vec());
-        let mut reader = FiniteF32Reader::new({
-            let path = std::env::temp_dir().join(format!("orion-finite-{}.bin", std::process::id()));
-            fs::write(&path, cursor.get_ref()).unwrap();
-            File::open(path).unwrap()
-        });
+        let path = std::env::temp_dir().join(format!(
+            "orion-finite-{}-nan.bin",
+            std::process::id()
+        ));
+        let _ = fs::remove_file(&path);
+        fs::write(&path, f32::NAN.to_le_bytes()).unwrap();
+        let mut reader = FiniteF32Reader::new(File::open(&path).unwrap());
         let mut actual = [0_u8; 4];
-        assert!(reader.read_exact(&mut actual).is_err());
-        let _ = source.read(&mut [0_u8; 1]);
-    }
-}
+        let error = reader.read_exact(&mut actual).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        let _ = fs::remove_file(path);
+    }}
