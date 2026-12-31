@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -297,6 +296,10 @@ def _load_and_verify_inputs(
             )
 
     try:
+        if corpus_manifest_path.stat().st_size > MAX_JSON_BYTES:
+            raise TokenizerTrainingError("corpus manifest supera 16 MiB")
+        if audit_report_path.stat().st_size > MAX_JSON_BYTES:
+            raise TokenizerTrainingError("audit report supera 16 MiB")
         manifest_raw = corpus_manifest_path.read_bytes()
         audit_raw = audit_report_path.read_bytes()
     except OSError as exc:
@@ -469,7 +472,7 @@ def _build_tokenizer(train_jsonl: Path, *, info: dict[str, Any], vocab_size: int
     trainer = trainers.BpeTrainer(
         vocab_size=base_vocab_size,
         min_frequency=min_frequency,
-        initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+        initial_alphabet=sorted(pre_tokenizers.ByteLevel.alphabet()),
         show_progress=False,
     )
     tokenizer.train_from_iterator(
@@ -673,6 +676,9 @@ def main(argv: list[str] | None = None) -> int:
         )
     except (TokenizerTrainingError, OSError, subprocess.SubprocessError) as exc:
         print(f"orion-tokenizer-train: {exc}", file=sys.stderr)
+        return 2
+    except Exception as exc:
+        print(f"orion-tokenizer-train: error interno de tokenizers: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(report, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
     return 0
