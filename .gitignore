@@ -5,3 +5,7 @@
 *.log
 .DS_Store
 Thumbs.db
+
+# Local training data and model checkpoints; keep them out of Git by default.
+*.orsq
+*.safetensors
