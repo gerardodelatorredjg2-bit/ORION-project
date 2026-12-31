@@ -97,6 +97,19 @@ class ReferenceDecoderTests(unittest.TestCase):
             )
         )
 
+    def test_rejects_left_or_noncontiguous_padding_masks(self) -> None:
+        input_ids = torch.tensor([[0, 10, 11, 12]], dtype=torch.long)
+        with self.assertRaisesRegex(ReferenceDecoderError, "padding a la derecha"):
+            self.model(
+                input_ids,
+                valid_mask=torch.tensor([[False, True, True, True]]),
+            )
+        with self.assertRaisesRegex(ReferenceDecoderError, "contiguo"):
+            self.model(
+                input_ids,
+                valid_mask=torch.tensor([[True, False, True, True]]),
+            )
+
     def test_gradient_flows_through_all_decoder_blocks(self) -> None:
         self.model.train()
         input_ids = torch.randint(0, self.config.vocabulary_size, (1, 8))
