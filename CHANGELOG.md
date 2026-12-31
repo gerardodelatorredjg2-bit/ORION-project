@@ -1,5 +1,19 @@
 # Changelog
 
+# Changelog
+
+## ORION 0.0.1.43
+
+- Añade `orion_training.train_decoder` para consumir ORSQ validado y entrenar ORION_DECODER_V1 con AdamW.
+- Verifica run/preflight/sequence manifests, hashes de train y validation, tokenizer y arquitectura antes de crear el checkpoint.
+- Lee train.orsq para optimización y validation.orsq para evaluación; no abre ni resuelve test.orsq.
+- Implementa batches con padding a la derecha, labels y loss mask desplazados, acumulación de gradientes y clipping.
+- Exporta pesos F32 en shards Safetensors con índice, config y training report de procedencia.
+- Añade tests CPU sintéticos de entrenamiento, pérdidas, hashes, exportación, límites de escritura y exclusión de test.
+- Amplía CI con el job PyTorch de integración del entrenador y documenta el uso en docs/ORION-TRAINER.md.
+
+El hito valida el bucle con datos sintéticos pequeños. No se ha aprobado ni procesado un corpus real, no se ha entrenado el modelo 0.5B y aún falta convertir el checkpoint a ORX y demostrar paridad de logits con Rust.
+
 ## ORION 0.0.1.42
 
 - Añade una implementación de referencia PyTorch opcional para el forward ORION_DECODER_V1.
