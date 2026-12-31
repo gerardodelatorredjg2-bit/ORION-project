@@ -643,16 +643,28 @@ def train_decoder(
     )
     recipe = checked.run["recipe"]
     precision = recipe["precision"]
+    if precision not in {"fp32", "bf16", "fp16"}:
+        raise TrainingError("precision debe ser fp32, bf16 o fp16")
+
+    destination = Path(output_dir)
+    if destination.exists() or destination.is_symlink():
+        raise TrainingError(f"output_dir ya existe; no se sobrescribe: {destination}")
+    sequence_root = Path(sequence_dir).resolve(strict=True)
+    resolved_destination = destination.resolve(strict=False)
+    if resolved_destination == sequence_root or resolved_destination.is_relative_to(sequence_root):
+        raise TrainingError("output_dir no puede ubicarse dentro del directorio ORSQ")
+
     try:
         import torch
         import torch.nn.functional as functional
         import safetensors
         from safetensors.torch import save_file
     except ImportError as exc:
-        raise RuntimeError(
+        raise TrainingError(
             "faltan dependencias de entrenamiento; instala training/requirements-trainer.txt"
         ) from exc
 
+    destination.parent.mkdir(parents=True, exist_ok=True)
     device = _select_device(torch, device_name)
     if precision == "fp16" and device.type != "cuda":
         raise TrainingError("precision=fp16 requiere CUDA; usa fp32 o bf16 en CPU")
@@ -689,15 +701,6 @@ def train_decoder(
         "cuda",
         enabled=(precision == "fp16" and device.type == "cuda"),
     )
-
-    destination = Path(output_dir)
-    if destination.exists() or destination.is_symlink():
-        raise TrainingError(f"output_dir ya existe; no se sobrescribe: {destination}")
-    sequence_root = Path(sequence_dir).resolve(strict=True)
-    resolved_destination = destination.resolve(strict=False)
-    if resolved_destination == sequence_root or resolved_destination.is_relative_to(sequence_root):
-        raise TrainingError("output_dir no puede ubicarse dentro del directorio ORSQ")
-    destination.parent.mkdir(parents=True, exist_ok=True)
 
     try:
         destination.mkdir(parents=False, exist_ok=False)
