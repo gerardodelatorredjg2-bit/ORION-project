@@ -142,6 +142,7 @@ class TrainingPreflightTests(unittest.TestCase):
             manifest_path=self.corpus_manifest,
             input_path=self.input_path,
             output_dir=self.data_dir,
+            force=True,
         )
 
     def preflight(self) -> dict:
