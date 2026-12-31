@@ -44,7 +44,6 @@ const TRAINING_REPORT_FILE: &str = "training-report.json";
 const MAX_CONFIG_BYTES: u64 = 1024 * 1024;
 const MAX_REPORT_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_TOKENIZER_BYTES: u64 = 256 * 1024 * 1024;
-const FLOAT_CHECK_BUFFER: usize = 64 * 1024;
 
 type PackResult<T> = Result<T, Box<dyn Error>>;
 
