@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.37 — preflight reproducible de entrenamiento**. La puerta previa comprueba aprobación del experimento, hashes del manifiesto y de los tres splits, configuración del modelo y aislamiento de `test`. El resultado `ready_to_start` no inicia entrenamiento. OASST1 sigue pendiente de revisión humana; no hay corpus real aprobado ni pesos ORION-Core entrenados.
+> Estado: **0.0.1.38 — configuración verificable de ORION-Core 0.5B**. Se fija una primera configuración candidata compatible con `ORION_DECODER_V1`: 489.747.456 parámetros, vocabulario 32.768 y contexto 2.048. El preflight calcula su arquitectura y memoria estimada. Todavía no hay corpus real aprobado, entrenamiento ejecutado ni pesos ORION-Core.
 
 ## Objetivo
 
@@ -37,7 +37,7 @@ Construir un asistente conversacional que:
 - **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto desde slices o rangos de archivo.
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
-- **ORION-Core:** primera familia generalista propia; plan de maestro/destilación, auditor de corpus y preflight de entrenamiento verificable.
+- **ORION-Core:** primera familia generalista propia; configuración candidata exacta de 0.5B, plan de destilación, auditor de corpus y preflight de entrenamiento verificable.
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
 - **orion-import:** índice Safetensors simple/multi-shard, mapeo explícito, conversión de dtypes y conversor offline estricto de `tokenizer.json`.
 
