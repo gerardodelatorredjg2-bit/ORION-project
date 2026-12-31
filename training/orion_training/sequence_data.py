@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from .preflight import PreflightError, _validate_run_manifest
+from .orsq import OrsqError, OrsqReader
 
 TOOL_VERSION = "0.1.0"
 CORPUS_SCHEMA = "orion-corpus-manifest-1"
@@ -566,6 +567,38 @@ def _record_tokens(
     return ids, masks
 
 
+def _chunk_token_sequence(
+    token_ids: list[int],
+    loss_mask: list[bool],
+    *,
+    sequence_length: int,
+    window_stats: dict[str, int],
+) -> Iterator[tuple[list[int], list[bool]]]:
+    if len(token_ids) != len(loss_mask):
+        raise SequenceDataError("token IDs y loss mask no tienen el mismo tamaño")
+    start = 0
+    while start < len(token_ids):
+        end = min(start + sequence_length, len(token_ids))
+        chunk_ids = token_ids[start:end]
+        chunk_mask = loss_mask[start:end].copy()
+        if start > 0:
+            # El primer token es contexto solapado, no un objetivo duplicado.
+            chunk_mask[0] = False
+        if len(chunk_ids) < 2:
+            raise SequenceDataError("secuencia demasiado corta para causal LM")
+        if any(chunk_mask[1:]):
+            yield chunk_ids, chunk_mask
+        else:
+            # Ventanas user/system sin ningún objetivo assistant solo consumirían
+            # cómputo. La ventana siguiente conserva el contexto reciente.
+            window_stats["context_only_windows_skipped"] = (
+                window_stats.get("context_only_windows_skipped", 0) + 1
+            )
+        if end == len(token_ids):
+            break
+        start = end - 1
+
+
 def _iter_split_records(
     path: Path,
     *,
@@ -576,6 +609,7 @@ def _iter_split_records(
     expected_sha256: str,
     expected_records: int,
     approved_source_ids: set[str],
+    window_stats: dict[str, int],
 ) -> Iterator[tuple[list[int], list[bool]]]:
     digest = hashlib.sha256()
     seen = 0
@@ -608,22 +642,12 @@ def _iter_split_records(
                     split=split,
                 )
                 seen += 1
-                start = 0
-                while start < len(ids):
-                    end = min(start + sequence_length, len(ids))
-                    chunk_ids = ids[start:end]
-                    chunk_mask = masks[start:end].copy()
-                    if start > 0:
-                        # El primer token es contexto solapado, no un objetivo duplicado.
-                        chunk_mask[0] = False
-                    if len(chunk_ids) < 2:
-                        raise SequenceDataError(
-                            f"{split}.jsonl línea {line_number}: secuencia demasiado corta"
-                        )
-                    yield chunk_ids, chunk_mask
-                    if end == len(ids):
-                        break
-                    start = end - 1
+                yield from _chunk_token_sequence(
+                    ids,
+                    masks,
+                    sequence_length=sequence_length,
+                    window_stats=window_stats,
+                )
     except OSError as exc:
         raise SequenceDataError(f"no se pudo reabrir {split}.jsonl: {exc}") from exc
 
@@ -739,6 +763,7 @@ def prepare_sequence_data(
             ("validation", Path(validation_jsonl)),
         ):
             checked = corpus_info["splits"][split]
+            window_stats = {"context_only_windows_skipped": 0}
             iterator = _iter_split_records(
                 input_path,
                 split=split,
@@ -748,14 +773,37 @@ def prepare_sequence_data(
                 expected_sha256=checked["sha256"],
                 expected_records=checked["records"],
                 approved_source_ids=approved_source_ids,
+                window_stats=window_stats,
             )
+            ors_path = destination / f"{split}.orsq"
             split_reports[split] = _write_orsq(
-                destination / f"{split}.orsq",
+                ors_path,
                 split=split,
                 records=iterator,
                 vocabulary_size=vocabulary_size,
             )
             split_reports[split]["records"] = checked["records"]
+            split_reports[split]["context_only_windows_skipped"] = window_stats[
+                "context_only_windows_skipped"
+            ]
+            try:
+                verified = OrsqReader.open(
+                    ors_path,
+                    max_sequence_length=sequence_length,
+                )
+            except OrsqError as exc:
+                raise SequenceDataError(
+                    f"el archivo {ors_path.name} no supera la validación ORSQ: {exc}"
+                ) from exc
+            if (
+                verified.header.vocabulary_size != vocabulary_size
+                or verified.header.sequence_count != split_reports[split]["sequences"]
+                or verified.header.total_tokens != split_reports[split]["tokens"]
+                or verified.header.body_sha256 != split_reports[split]["body_sha256"]
+            ):
+                raise SequenceDataError(
+                    f"el encabezado ORSQ de {ors_path.name} no coincide con el informe generado"
+                )
 
         sequence_bundle = json.dumps(
             {
@@ -795,6 +843,7 @@ def prepare_sequence_data(
                 "User/system message tokens have loss mask 0; assistant message content and assistant turn endings have loss mask 1.",
                 "Text records supervise all content tokens and EOS; BOS is context only.",
                 "Long records are split into context windows with one token overlap; the overlapped first token is not supervised twice.",
+                "Windows without any supervised target are skipped and counted; later windows retain the most recent context.",
                 "Source approval is a recorded human attestation, not an automatic legal determination.",
             ],
         }

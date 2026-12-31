@@ -10,6 +10,7 @@ import unittest
 
 from orion_training.sequence_data import (
     MAX_TEXT_CHARS,
+    _chunk_token_sequence,
     ORSQ_HEADER,
     ORSQ_RECORD_HEADER,
     SequenceDataError,
@@ -369,6 +370,24 @@ class SequenceDataPreparationTests(unittest.TestCase):
         with self.assertRaisesRegex(SequenceDataError, "SHA-256 de validation.jsonl"):
             self._prepare()
         self.assertFalse(self.output_dir.exists())
+
+    def test_skips_context_only_windows_before_assistant_response(self) -> None:
+        token_ids = list(range(100))
+        loss_mask = [False] * 80 + [True] * 20
+        stats = {"context_only_windows_skipped": 0}
+        chunks = list(
+            _chunk_token_sequence(
+                token_ids,
+                loss_mask,
+                sequence_length=16,
+                window_stats=stats,
+            )
+        )
+        self.assertEqual(stats["context_only_windows_skipped"], 5)
+        self.assertTrue(chunks)
+        self.assertTrue(all(any(mask[1:]) for _ids, mask in chunks))
+        self.assertEqual(chunks[0][0][0], 75)
+        self.assertFalse(chunks[0][1][0])
 
     def test_rejects_message_above_memory_guard(self) -> None:
         record = json.loads(self.train_path.read_text(encoding="utf-8"))

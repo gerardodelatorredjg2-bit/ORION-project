@@ -1,6 +1,6 @@
 # ORION Sequence Dataset — ORSQ v1
 
-Estado: formato y preparador implementados en ORION 0.0.1.40. La CI ejercita el flujo con registros sintéticos. El corpus real y la revisión humana de fuentes siguen pendientes; esta herramienta no ejecuta entrenamiento.
+Estado: formato, preparador y lector streaming implementados en ORION 0.0.1.41. La CI ejercita el flujo con registros sintéticos. El corpus real y la revisión humana de fuentes siguen pendientes; esta herramienta no ejecuta entrenamiento.
 
 ## Propósito
 
@@ -83,6 +83,22 @@ Cada registro tiene:
 Los bits se ordenan LSB-first: bit `i % 8` del byte `i // 8`. Un bit a 1 significa objetivo supervisado. Los bits de padding no usados del último byte permanecen a cero.
 
 Los archivos `train.orsq` y `validation.orsq` se acompañan de `sequence-manifest.json`, que conserva hashes de entradas, identidad del tokenizer, conteos, secuencias, tokens objetivo y digest del bundle de datos. El directorio de salida debe ser nuevo y no se sobrescribe.
+
+## Validación del archivo ORSQ
+
+El módulo `orion_training.orsq` proporciona `OrsqReader.open`. Comprueba el encabezado y recorre el payload por registros sin materializar todo el archivo. Valida el número de tokens, IDs dentro del vocabulario, longitud exacta de la máscara, bits de padding en cero, que cada registro tenga al menos un objetivo después del primer token y el SHA-256 declarado en el encabezado. El preparador llama al lector sobre cada archivo que acaba de escribir y solo después publica el manifiesto.
+
+El límite por defecto es 16.384 tokens por registro ORSQ; el máximo absoluto configurable es 1.048.576. El modelo ORION-Core actual solicita 2.048. Estos límites mantienen acotada la memoria de una lectura.
+
+CLI de verificación:
+
+```bash
+PYTHONPATH=training python -m orion_training.orsq \
+  --file ./artifacts/orion-core-sequences/train.orsq \
+  --max-sequence-length 2048
+```
+
+La apertura valida todo el cuerpo. La iteración vuelve a calcular su digest, por lo que un cambio del archivo después de la apertura se detecta al terminar el recorrido.
 
 ## Uso
 

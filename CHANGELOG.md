@@ -1,5 +1,17 @@
 # Changelog
 
+## ORION 0.0.1.41
+
+- Añade `orion_training.orsq`, lector incremental del formato binario ORSQ v1.
+- Valida magic, versión, flags, tamaño del encabezado, vocabulario, número de secuencias y conteo total de tokens.
+- Comprueba límites de secuencia, IDs de token, tamaño de la máscara, bits de padding y presencia de objetivos supervisados.
+- Verifica SHA-256 del cuerpo durante el escaneo inicial y vuelve a calcularlo al iterar para detectar modificaciones posteriores.
+- Mantiene lectura por registro y un límite por defecto de 16.384 tokens por secuencia, con máximo absoluto configurable de 1.048.576.
+- Conecta el lector con el preparador: train/validation ORSQ se vuelven a validar antes de publicar el sequence manifest.
+- Añade CLI `orion-orsq-inspect`, smoke test CI y pruebas de truncamiento, checksum, IDs fuera de vocabulario, máscaras y mutación del archivo.
+
+Este paso endurece el dataset preparado; no ejecuta entrenamiento neuronal ni crea pesos del modelo.
+
 ## ORION 0.0.1.40
 
 - Añade `orion_training.sequence_data` para convertir train y validation auditados a archivos binarios ORSQ v1.
