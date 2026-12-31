@@ -568,6 +568,15 @@ def train_tokenizer(
                 "la biblioteca produjo un pre-tokenizer distinto del perfil ByteLevel ORION"
             )
 
+        # tokenizers 0.19.1 representa los campos BPE vacíos como null.
+        # ORION OTK v2 exige cadenas vacías explícitas: ambas formas describen
+        # el mismo comportamiento, pero el formato canónico evita ambigüedad.
+        model_config = tokenizer_document.get("model")
+        if not isinstance(model_config, dict) or model_config.get("type") != "BPE":
+            raise TokenizerTrainingError("el modelo tokenizer.json no es BPE")
+        model_config["continuing_subword_prefix"] = ""
+        model_config["end_of_word_suffix"] = ""
+
         # tokenizers 0.19.1 serializa trim_offsets=true en ByteLevel aunque
         # el offset trimming no interviene en la secuencia de IDs. ORION OTK v2
         # fija explícitamente false en PreTokenizer/PostProcessor/Decoder para
