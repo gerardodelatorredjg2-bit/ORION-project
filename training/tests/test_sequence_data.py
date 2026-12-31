@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 from orion_training.sequence_data import (
+    MAX_TEXT_CHARS,
     ORSQ_HEADER,
     ORSQ_RECORD_HEADER,
     SequenceDataError,
@@ -350,6 +351,17 @@ class SequenceDataPreparationTests(unittest.TestCase):
             encoding="utf-8",
         )
         with self.assertRaisesRegex(SequenceDataError, "SHA-256 de validation.jsonl"):
+            self._prepare()
+        self.assertFalse(self.output_dir.exists())
+
+    def test_rejects_message_above_memory_guard(self) -> None:
+        record = json.loads(self.train_path.read_text(encoding="utf-8"))
+        record["messages"][0]["content"] = "x" * (MAX_TEXT_CHARS + 1)
+        self.train_path.write_text(
+            json.dumps(record, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(SequenceDataError, "supera 131072 caracteres"):
             self._prepare()
         self.assertFalse(self.output_dir.exists())
 
