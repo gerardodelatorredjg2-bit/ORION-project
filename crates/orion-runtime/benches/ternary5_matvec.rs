@@ -60,15 +60,15 @@ fn run_case(rows: usize, columns: usize, iterations: usize) -> Result<(), Ternar
     let mut packed_t5 = vec![0_u8; packed_len];
     encode_ternary5(&matrix, &mut packed_t5)?;
 
+    let scales = vec![0.125_f32; rows];
     let t5_validation_start = Instant::now();
-    let t5_view = ValidatedTernary5Matrix::new(&packed_t5, rows, columns, &vec![0.125_f32; rows])?;
+    let t5_view = ValidatedTernary5Matrix::new(&packed_t5, rows, columns, &scales)?;
     let t5_validation_elapsed = t5_validation_start.elapsed();
 
     let repack_start = Instant::now();
     let packed_t2 = repack_ternary5_to_ternary2(&packed_t5, count)?;
     let repack_elapsed = repack_start.elapsed();
 
-    let scales = vec![0.125_f32; rows];
     let t2_validation_start = Instant::now();
     let t2_view = ValidatedTernary2MatrixExperimental::new(&packed_t2, rows, columns, &scales)?;
     let t2_validation_elapsed = t2_validation_start.elapsed();
