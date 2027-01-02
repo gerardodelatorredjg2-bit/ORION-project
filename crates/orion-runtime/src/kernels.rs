@@ -424,12 +424,14 @@ impl<'a> ValidatedTernary2MatrixExperimental<'a> {
             let mut sum = 0.0_f32;
             while row_offset < self.columns {
                 let tile_len = (self.columns - row_offset).min(TERNARY2_SIMD_TILE_WEIGHTS);
-                for tile_index in 0..tile_len {
+                for (tile_index, decoded_value) in
+                    decoded_tile.iter_mut().enumerate().take(tile_len)
+                {
                     let flat_index = row_start
                         .checked_add(row_offset)
                         .and_then(|value| value.checked_add(tile_index))
                         .ok_or(Ternary5Error::InvalidLength)?;
-                    decoded_tile[tile_index] =
+                    *decoded_value =
                         ternary2_decode_code(ternary2_code_at(self.packed_weights, flat_index)?)?;
                 }
                 let tile_end = row_offset
