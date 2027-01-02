@@ -702,6 +702,38 @@ mod tests {
     }
 
     #[test]
+    fn ternary2_experimental_matrix_rejects_nonfinite_values_and_wrong_shapes() {
+        let packed = encode_ternary2_for_test(&[0, 1, -1]);
+        assert!(matches!(
+            ValidatedTernary2MatrixExperimental::new(&packed, 1, 3, &[f32::NAN]),
+            Err(Ternary5Error::InvalidValue)
+        ));
+        assert!(matches!(
+            ValidatedTernary2MatrixExperimental::new(&packed, 1, 3, &[f32::INFINITY]),
+            Err(Ternary5Error::InvalidValue)
+        ));
+
+        let view =
+            ValidatedTernary2MatrixExperimental::new(&packed, 1, 3, &[1.0])
+                .expect("valid experimental sidecar");
+        let mut output = [42.0_f32];
+        assert!(matches!(
+            view.matvec_simd_experimental(&[0.5, f32::NAN, 0.25], &mut output),
+            Err(Ternary5Error::InvalidValue)
+        ));
+        assert_eq!(output, [42.0]);
+        assert!(matches!(
+            view.matvec_simd_experimental(&[0.5, 0.25], &mut output),
+            Err(Ternary5Error::InvalidLength)
+        ));
+        assert_eq!(output, [42.0]);
+        assert!(matches!(
+            view.matvec_simd_experimental(&[0.5, 0.25, 0.75], &mut []),
+            Err(Ternary5Error::InvalidLength)
+        ));
+    }
+
+    #[test]
     fn ternary2_experimental_matrix_rejects_reserved_codes_and_nonzero_padding() {
         assert!(matches!(
             ValidatedTernary2MatrixExperimental::new(&[0b11], 1, 1, &[1.0]),
