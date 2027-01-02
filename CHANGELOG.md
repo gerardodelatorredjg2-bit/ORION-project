@@ -1,5 +1,16 @@
 # Changelog
 
+## ORION 0.0.1.53
+
+- Añade un sidecar experimental de dos bits por peso ternario: cuatro pesos por byte, con código reservado `11` y padding neutral obligatorio.
+- Valida el sidecar una vez y reutiliza tiles acotados de 256 pesos para producto punto AVX2/NEON, sin expandir matrices completas.
+- Mantiene el sidecar fuera del formato ORX, del loader y de la ruta de inferencia predeterminada.
+- Añade benchmark comparativo TERNARY5 scalar, TERNARY5 SIMD experimental, TERNARY2 SIMD e i8 en anchos de 256, 1.024 y 4.096.
+- En el runner x86_64, T2 SIMD superó TERNARY5 scalar 1,147x/1,094x/1,094x; el coste de reempaquetado y validación se recuperó tras 16,7/24,7/24,6 matvecs por matriz.
+- La estimación para ORION-Core-0.5B es 99,73 MB para TERNARY5 frente a 124,22 MB para T2, un coste adicional de 24,48 MB (pesos, escalas y normas; no RSS).
+- Añade un benchmark de siete proyecciones lineales por capa para medir el comportamiento integrado; debe superar CI antes de considerar sus cifras.
+- El sidecar permanece experimental hasta medir RSS, tiempo de carga, inferencia completa y hardware ARM NEON/x86 AVX2 físico.
+
 ## ORION 0.0.1.52
 
 - Añade un prototipo experimental de producto punto TERNARY5 AVX2 y NEON con fallback escalar; no se activa en la ruta de inferencia predeterminada.
