@@ -2,6 +2,18 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.47 — Paridad multistep de KV cache
+
+- [x] Extender el fixture dorado para cuatro tokens generados consecutivamente después del prompt.
+- [x] Verificar cada prefijo completo con el forward PyTorch de referencia y logits golden.
+- [x] Ejecutar cuatro `advance` consecutivos en la misma sesión Rust, sin reiniciar ni reconstruir la KV cache.
+- [x] Comprobar en cada paso el token greedy anterior, doce logits, finitud y longitud de contexto.
+- [x] Llegar al límite configurado de ocho tokens y ejecutar la integración dentro del job CPU de CI.
+- [ ] Repetir la prueba con más seeds, configuraciones y longitudes de contexto.
+- [ ] Validar un checkpoint ORION-Core real cuando existan datos aprobados y entrenamiento autorizado.
+
+La prueba valida la persistencia de estado y el camino autoregresivo incremental en un fixture sintético de 1.236 parámetros. No certifica el checkpoint 0.5B ni su calidad.
+
 ## 0.0.1.46 — Paridad incremental de KV cache
 
 - [x] Extender el fixture PyTorch con golden logits para el prompt seguido del token greedy esperado.

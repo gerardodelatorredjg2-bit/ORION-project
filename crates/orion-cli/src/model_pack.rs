@@ -1262,35 +1262,53 @@ mod tests {
             fixture["expected_greedy_token"].as_u64().unwrap() as usize
         );
 
-        // Consume the selected next token through the incremental KV-cache path.
-        let mut advance_logits = vec![0.0_f32; decoder_config.vocabulary_size];
-        session
-            .advance(greedy_token as u32, &mut advance_logits)
-            .unwrap();
-        assert_eq!(session.context_len(), prompt.len() + 1);
-        assert!(advance_logits.iter().all(|value| value.is_finite()));
-        let advance_expected = fixture["advance_sampled_logits"].as_array().unwrap();
-        assert_eq!(indices.len(), advance_expected.len());
-        for (index, expected_value) in indices.iter().zip(advance_expected) {
-            let index = index.as_u64().unwrap() as usize;
-            let expected_value = expected_value.as_f64().unwrap() as f32;
-            let actual = advance_logits[index];
-            let difference = (actual - expected_value).abs();
-            assert!(
-                difference <= 3.0e-5,
-                "advance logit[{index}] differs from PyTorch golden: actual={actual}, expected={expected_value}, abs_diff={difference}"
+        // Follow four greedy tokens through the same live KV-cache session.
+        let incremental_steps = fixture["incremental_steps"].as_array().unwrap();
+        assert_eq!(incremental_steps.len(), 4);
+        let mut next_token = greedy_token as u32;
+        let mut incremental_logits = vec![0.0_f32; decoder_config.vocabulary_size];
+        for (step_index, step) in incremental_steps.iter().enumerate() {
+            let recorded_token = step["token_id"].as_u64().unwrap() as u32;
+            assert_eq!(
+                recorded_token, next_token,
+                "incremental token at step {step_index} must equal the previous greedy token"
             );
-        }
-        let mut advance_greedy = 0_usize;
-        for index in 1..advance_logits.len() {
-            if advance_logits[index] > advance_logits[advance_greedy] {
-                advance_greedy = index;
+
+            session
+                .advance(next_token, &mut incremental_logits)
+                .unwrap();
+            let expected_context_len = step["context_len"].as_u64().unwrap() as usize;
+            assert_eq!(session.context_len(), expected_context_len);
+            assert_eq!(expected_context_len, prompt.len() + step_index + 1);
+            assert!(
+                incremental_logits.iter().all(|value| value.is_finite()),
+                "non-finite logits at incremental step {step_index}"
+            );
+
+            let step_expected = step["sampled_logits"].as_array().unwrap();
+            assert_eq!(indices.len(), step_expected.len());
+            for (index, expected_value) in indices.iter().zip(step_expected) {
+                let index = index.as_u64().unwrap() as usize;
+                let expected_value = expected_value.as_f64().unwrap() as f32;
+                let actual = incremental_logits[index];
+                let difference = (actual - expected_value).abs();
+                assert!(
+                    difference <= 3.0e-5,
+                    "incremental step {step_index} logit[{index}] differs from PyTorch golden: actual={actual}, expected={expected_value}, abs_diff={difference}"
+                );
             }
+
+            let mut step_greedy = 0_usize;
+            for index in 1..incremental_logits.len() {
+                if incremental_logits[index] > incremental_logits[step_greedy] {
+                    step_greedy = index;
+                }
+            }
+            let expected_greedy = step["expected_greedy_token"].as_u64().unwrap() as usize;
+            assert_eq!(step_greedy, expected_greedy);
+            next_token = step_greedy as u32;
         }
-        assert_eq!(
-            advance_greedy,
-            fixture["advance_expected_greedy_token"].as_u64().unwrap() as usize
-        );
+        assert_eq!(session.context_len(), decoder_config.max_context as usize);
 
         let _ = fs::remove_dir_all(&temp);
     }
