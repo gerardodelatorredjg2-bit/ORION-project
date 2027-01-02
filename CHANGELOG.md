@@ -2,12 +2,12 @@
 
 ## ORION 0.0.1.52
 
-- Añade producto punto TERNARY5 AVX2 y NEON con fallback escalar y dispatch por capacidad de CPU.
-- Decodifica temporalmente bloques de 256 valores ternarios para vectorizar sin expandir las matrices completas.
-- Añade `ValidatedTernary5Matrix`: valida códigos, padding y escalas una vez y permite reutilizar los pesos comprimidos en las iteraciones de inferencia.
-- Actualiza el benchmark para medir la vista validada reutilizable e informar el backend seleccionado.
-- Añade tests de equivalencia para filas largas, offsets de grupo, colas SIMD y varias activaciones sobre la misma vista.
-- La CI comprueba equivalencia en el backend del runner y compilación cruzada AArch64; las mediciones físicas x86/ARM y el impacto en inferencia completa siguen pendientes.
+- Añade un prototipo experimental de producto punto TERNARY5 AVX2 y NEON con fallback escalar; no se activa en la ruta de inferencia predeterminada.
+- Decodifica temporalmente bloques acotados de 256 valores ternarios para vectorizar sin expandir las matrices completas.
+- Añade `ValidatedTernary5Matrix`: valida códigos, padding y escalas una vez; permite reutilizar los pesos comprimidos por token.
+- Compara SIMD experimental, packed escalar e i8 para matrices de 256, 1.024 y 4.096 columnas.
+- En el runner x86_64 CI, el prototipo AVX2 rindió 0,917x/0,910x/0,899x del packed escalar en esos tamaños, con error máximo 0. Por no mejorar velocidad, el runtime conserva el packed escalar como predeterminado.
+- Clippy, tests y compilación cruzada AArch64 pasan; aún faltan medidas físicas ARM/x86 y un rediseño SIMD que supere la referencia escalar.
 
 ## ORION 0.0.1.51
 
