@@ -2,19 +2,20 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
-## 0.0.1.52 — SIMD para TERNARY5 matrix-vector
+## 0.0.1.52 — prototipo SIMD y medición comparativa TERNARY5
 
-- [x] Añadir producto punto ternario AVX2 para ocho pesos por iteración.
-- [x] Añadir producto punto NEON para ocho pesos por iteración en AArch64.
-- [x] Mantener fallback escalar y dispatch por capacidad real de CPU.
+- [x] Implementar un prototipo de producto punto AVX2 para ocho pesos por iteración.
+- [x] Implementar un prototipo de producto punto NEON para ocho pesos por iteración en AArch64.
+- [x] Mantener el packed escalar como ruta predeterminada de inferencia; el prototipo SIMD queda explícito y experimental.
 - [x] Decodificar tiles temporales acotados de 256 valores; no expandir la matriz completa.
 - [x] Exponer una vista TERNARY5 validada reutilizable para separar validación de carga y matvec por token.
-- [x] Añadir pruebas de equivalencia con filas largas, longitudes no múltiplos de 8 y filas que comienzan dentro de un grupo TERNARY5.
-- [x] Ajustar el benchmark para reutilizar la vista validada e informar el backend SIMD elegido.
-- [ ] Medir throughput y energía en hardware x86 AVX2 y ARM NEON físicos frente al kernel escalar y a F32/BF16.
-- [ ] Ejecutar mediciones de inferencia completa y confirmar que el cambio mejora TTFT/tokens por segundo en dispositivos objetivo.
+- [x] Añadir pruebas de equivalencia para filas largas, offsets de grupos y colas SIMD.
+- [x] Comparar el prototipo AVX2 con el packed escalar y con i8 en 256, 1.024 y 4.096 columnas.
+- [x] Documentar la decisión de no activar SIMD por defecto cuando no mejora el throughput.
+- [ ] Rediseñar el unpack/vectorización para superar el packed escalar sin expandir las matrices completas.
+- [ ] Medir throughput, energía, TTFT y tokens/s en hardware x86 AVX2 y ARM NEON físicos antes de activar cualquier ruta SIMD.
 
-La CI verifica equivalencia numérica en el backend disponible del runner y compila AArch64. No equivale a mediciones físicas en teléfonos ARM ni demuestra todavía mejora en el modelo completo.
+En el runner x86_64 de GitHub, el prototipo AVX2 alcanzó 0,917x, 0,910x y 0,899x del throughput packed escalar en filas de 256, 1.024 y 4.096 columnas, respectivamente (error máximo 0). Por ello permanece experimental y el camino escalar es el predeterminado. La compilación cruzada AArch64 valida compatibilidad de NEON, pero no mide rendimiento físico ARM.
 
 ## 0.0.1.51 — Reanudación segura y reproducible del trainer
 
@@ -249,7 +250,7 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [x] Añadir benchmark contra una referencia i8.
 - [x] Registrar primera línea base de CI con hardware identificado.
 - [ ] Medir el benchmark escalar en ARM y x86 físicos.
-- [x] Implementar kernels SIMD AVX2/NEON para TERNARY5 matvec (0.0.1.52).
+- [ ] Integrar kernels SIMD TERNARY5 en producción solo cuando superen el packed escalar en hardware objetivo (el prototipo de 0.0.1.52 aún es más lento).
 
 ## 0.0.1.4 — Separación de formato y runtime
 
