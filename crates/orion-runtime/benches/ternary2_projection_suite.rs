@@ -7,9 +7,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use orion_runtime::kernels::{
-    ValidatedTernary2MatrixExperimental, ValidatedTernary5Matrix,
-};
+use orion_runtime::kernels::{ValidatedTernary2MatrixExperimental, ValidatedTernary5Matrix};
 use orion_runtime::simd::selected_backend;
 use orx_format::codec::{
     decode_ternary5_group, encode_ternary5, ternary5_encoded_len, Ternary5Error,
@@ -250,8 +248,7 @@ fn main() -> Result<(), Ternary5Error> {
     let projections_per_layer = storage.len();
     let t5_ns_per_layer = t5_elapsed.as_nanos() as f64 / ITERATIONS as f64;
     let t2_ns_per_layer = t2_elapsed.as_nanos() as f64 / ITERATIONS as f64;
-    let setup_extra_ns =
-        (repack_elapsed + t2_validation_elapsed).as_nanos() as f64;
+    let setup_extra_ns = (repack_elapsed + t2_validation_elapsed).as_nanos() as f64;
     let break_even = if t5_ns_per_layer > t2_ns_per_layer {
         Some(setup_extra_ns / (t5_ns_per_layer - t2_ns_per_layer))
     } else {
@@ -289,9 +286,9 @@ fn main() -> Result<(), Ternary5Error> {
         i8_elapsed.as_secs_f64() * 1.0e3 / ITERATIONS as f64,
     );
     match break_even {
-        Some(count) => println!(
-            "sidecar break-even: ~{count:.1} layer forward(s) after sidecar validation"
-        ),
+        Some(count) => {
+            println!("sidecar break-even: ~{count:.1} layer forward(s) after sidecar validation")
+        }
         None => println!("sidecar break-even: not reached; T2 layer projections are not faster"),
     }
     println!(
