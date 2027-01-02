@@ -1,7 +1,7 @@
 //! Kernels matemáticos CPU del runtime ORION.
 //!
-//! Estos kernels son referencias escalares seguras. Las futuras rutas SIMD deben
-//! conservar la misma semántica y pasar las mismas pruebas de equivalencia.
+//! Estos kernels son referencias escalares seguras, con prototipos SIMD explícitos
+//! que deben conservar la misma semántica y pasar las mismas pruebas de equivalencia.
 
 #![forbid(unsafe_code)]
 
@@ -384,7 +384,11 @@ impl<'a> ValidatedTernary2MatrixExperimental<'a> {
             ternary2_decode_code(ternary2_code_at(packed_weights, index)?)?;
         }
         // Unused high pairs in the last byte must be neutral zero padding.
-        for index in total..packed_weights.len() * 4 {
+        let padded_values = packed_weights
+            .len()
+            .checked_mul(4)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        for index in total..padded_values {
             if ternary2_code_at(packed_weights, index)? != 0 {
                 return Err(Ternary5Error::InvalidPadding);
             }
