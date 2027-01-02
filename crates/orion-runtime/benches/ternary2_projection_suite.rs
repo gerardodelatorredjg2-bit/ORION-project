@@ -80,7 +80,6 @@ fn make_projection(
     let packed_len = ternary5_encoded_len(i8.len()).ok_or(Ternary5Error::InvalidLength)?;
     let mut t5 = vec![0_u8; packed_len];
     encode_ternary5(&i8, &mut t5)?;
-    let t2 = encode_t2_from_t5(&t5, i8.len())?;
     let scales = vec![0.125_f32; rows];
     let activations = (0..columns)
         .map(|index| ((index * 13 + seed * 7) % 47) as f32 * 0.03125 - 0.5)
@@ -134,6 +133,12 @@ fn main() -> Result<(), Ternary5Error> {
     for (index, (name, rows, columns)) in specs.into_iter().enumerate() {
         storage.push(make_projection(name, rows, columns, index + 1)?);
     }
+
+    let repack_start = Instant::now();
+    for projection in &mut storage {
+        projection.t2 = encode_t2_from_t5(&projection.t5, projection.i8.len())?;
+    }
+    let repack_elapsed = repack_start.elapsed();
 
     // The storage vectors are now fixed and can be safely borrowed by validated views.
     let t5_validation_start = Instant::now();
@@ -245,7 +250,8 @@ fn main() -> Result<(), Ternary5Error> {
     let projections_per_layer = storage.len();
     let t5_ns_per_layer = t5_elapsed.as_nanos() as f64 / ITERATIONS as f64;
     let t2_ns_per_layer = t2_elapsed.as_nanos() as f64 / ITERATIONS as f64;
-    let setup_extra_ns = t2_validation_elapsed.as_nanos() as f64;
+    let setup_extra_ns =
+        (repack_elapsed + t2_validation_elapsed).as_nanos() as f64;
     let break_even = if t5_ns_per_layer > t2_ns_per_layer {
         Some(setup_extra_ns / (t5_ns_per_layer - t2_ns_per_layer))
     } else {
@@ -257,6 +263,12 @@ fn main() -> Result<(), Ternary5Error> {
     println!(
         "projection widths: hidden={HIDDEN}, kv={KV_WIDTH}, intermediate={INTERMEDIATE}, projections={projections_per_layer}"
     );
+    for projection in &storage {
+        println!(
+            "  {}: {} x {}",
+            projection.name, projection.rows, projection.columns
+        );
+    }
     println!("synthetic matrix weights per layer: {total_weights}");
     println!("stored bytes incl. row scales: T5={t5_bytes}, T2={t2_bytes}, i8={i8_bytes}");
     println!(
@@ -265,8 +277,9 @@ fn main() -> Result<(), Ternary5Error> {
         i8_bytes as f64 / t2_bytes as f64
     );
     println!(
-        "validation: T5={:.3} ms, T2={:.3} ms",
+        "setup: T5 validation={:.3} ms, T5->T2 repack={:.3} ms, T2 validation={:.3} ms",
         t5_validation_elapsed.as_secs_f64() * 1.0e3,
+        repack_elapsed.as_secs_f64() * 1.0e3,
         t2_validation_elapsed.as_secs_f64() * 1.0e3,
     );
     println!(
