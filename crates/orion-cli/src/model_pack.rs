@@ -1274,7 +1274,9 @@ mod tests {
                 "incremental token at step {step_index} must equal the previous greedy token"
             );
 
-            session.advance(next_token, &mut incremental_logits).unwrap();
+            session
+                .advance(next_token, &mut incremental_logits)
+                .unwrap();
             let expected_context_len = step["context_len"].as_u64().unwrap() as usize;
             assert_eq!(session.context_len(), expected_context_len);
             assert_eq!(expected_context_len, prompt.len() + step_index + 1);
