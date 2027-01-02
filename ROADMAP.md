@@ -287,7 +287,7 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [x] Añadir pruebas de equivalencia SIMD, longitudes de cola y slices no alineados.
 - [x] Añadir comprobación de compilación cruzada AArch64 a CI.
 - [ ] Registrar velocidad SIMD en hosts AVX2 reales y NEON físico.
-- [x] Añadir kernels SIMD AVX2/NEON para TERNARY5 matvec (0.0.1.52).
+- [x] Añadir prototipo experimental SIMD AVX2/NEON para TERNARY5 matvec (0.0.1.52); no está activo por defecto porque aún pierde frente al packed escalar.
 - [ ] Añadir kernels SIMD para RMSNorm y otras operaciones tras medirlos.
 - [ ] Medir RSS y asignaciones con un modelo completo en dispositivos ARM.
 
