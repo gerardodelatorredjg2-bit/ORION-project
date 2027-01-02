@@ -323,10 +323,153 @@ pub fn ternary5_matvec_f32_simd_experimental(
     )
 }
 
+const TERNARY2_SIMD_TILE_WEIGHTS: usize = 256;
+
+/// Experimental 2-bit ternary sidecar, used only to evaluate a SIMD-friendly
+/// representation. It is not an ORX format and is never created by the loader.
+///
+/// Values are packed four per byte: 00=0, 01=+1, 10=-1, 11=reserved.
+/// It uses 25% more bytes than TERNARY5, but remains four times smaller than i8.
+#[derive(Debug, Clone, Copy)]
+pub struct ValidatedTernary2MatrixExperimental<'a> {
+    packed_weights: &'a [u8],
+    rows: usize,
+    columns: usize,
+    row_scales: &'a [f32],
+}
+
+fn ternary2_packed_len(value_count: usize) -> Result<usize, Ternary5Error> {
+    value_count
+        .checked_add(3)
+        .map(|value| value / 4)
+        .ok_or(Ternary5Error::InvalidLength)
+}
+
+fn ternary2_code_at(packed: &[u8], index: usize) -> Result<u8, Ternary5Error> {
+    let byte = *packed.get(index / 4).ok_or(Ternary5Error::InvalidLength)?;
+    Ok((byte >> ((index % 4) * 2)) & 0b11)
+}
+
+fn ternary2_decode_code(code: u8) -> Result<i8, Ternary5Error> {
+    match code {
+        0b00 => Ok(0),
+        0b01 => Ok(1),
+        0b10 => Ok(-1),
+        _ => Err(Ternary5Error::InvalidCode),
+    }
+}
+
+impl<'a> ValidatedTernary2MatrixExperimental<'a> {
+    /// Validates the experimental sidecar. No weights are expanded or allocated.
+    pub fn new(
+        packed_weights: &'a [u8],
+        rows: usize,
+        columns: usize,
+        row_scales: &'a [f32],
+    ) -> Result<Self, Ternary5Error> {
+        if rows == 0 || columns == 0 || row_scales.len() != rows {
+            return Err(Ternary5Error::InvalidLength);
+        }
+        if row_scales.iter().any(|scale| !scale.is_finite()) {
+            return Err(Ternary5Error::InvalidValue);
+        }
+        let total = rows.checked_mul(columns).ok_or(Ternary5Error::InvalidLength)?;
+        if packed_weights.len() != ternary2_packed_len(total)? {
+            return Err(Ternary5Error::InvalidLength);
+        }
+
+        for index in 0..total {
+            ternary2_decode_code(ternary2_code_at(packed_weights, index)?)?;
+        }
+        // Unused high pairs in the last byte must be neutral zero padding.
+        for index in total..packed_weights.len() * 4 {
+            if ternary2_code_at(packed_weights, index)? != 0 {
+                return Err(Ternary5Error::InvalidPadding);
+            }
+        }
+
+        Ok(Self {
+            packed_weights,
+            rows,
+            columns,
+            row_scales,
+        })
+    }
+
+    /// Experimental AVX2/NEON projection via a bounded 256-value stack tile.
+    pub fn matvec_simd_experimental(
+        &self,
+        activations: &[f32],
+        output: &mut [f32],
+    ) -> Result<(), Ternary5Error> {
+        if activations.len() != self.columns || output.len() != self.rows {
+            return Err(Ternary5Error::InvalidLength);
+        }
+        if activations.iter().any(|value| !value.is_finite()) {
+            return Err(Ternary5Error::InvalidValue);
+        }
+
+        let mut decoded_tile = [0_i8; TERNARY2_SIMD_TILE_WEIGHTS];
+        for (row_index, output_value) in output.iter_mut().enumerate() {
+            let row_start = row_index
+                .checked_mul(self.columns)
+                .ok_or(Ternary5Error::InvalidLength)?;
+            let mut row_offset = 0_usize;
+            let mut sum = 0.0_f32;
+            while row_offset < self.columns {
+                let tile_len = (self.columns - row_offset).min(TERNARY2_SIMD_TILE_WEIGHTS);
+                for tile_index in 0..tile_len {
+                    let flat_index = row_start
+                        .checked_add(row_offset)
+                        .and_then(|value| value.checked_add(tile_index))
+                        .ok_or(Ternary5Error::InvalidLength)?;
+                    decoded_tile[tile_index] = ternary2_decode_code(
+                        ternary2_code_at(self.packed_weights, flat_index)?,
+                    )?;
+                }
+                let tile_end = row_offset
+                    .checked_add(tile_len)
+                    .ok_or(Ternary5Error::InvalidLength)?;
+                sum += crate::simd::ternary_dot_f32_experimental(
+                    &decoded_tile[..tile_len],
+                    &activations[row_offset..tile_end],
+                );
+                row_offset = tile_end;
+            }
+
+            let scaled = sum * self.row_scales[row_index];
+            if !scaled.is_finite() {
+                return Err(Ternary5Error::InvalidValue);
+            }
+            *output_value = scaled;
+        }
+        Ok(())
+    }
+
+    /// Number of bytes occupied by this packed sidecar.
+    pub fn packed_bytes(&self) -> usize {
+        self.packed_weights.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use orx_format::codec::encode_ternary5;
+
+    fn encode_ternary2_for_test(values: &[i8]) -> Vec<u8> {
+        let mut packed = vec![0_u8; ternary2_packed_len(values.len()).expect("length")];
+        for (index, &value) in values.iter().enumerate() {
+            let code = match value {
+                0 => 0b00,
+                1 => 0b01,
+                -1 => 0b10,
+                _ => panic!("invalid ternary value"),
+            };
+            packed[index / 4] |= code << ((index % 4) * 2);
+        }
+        packed
+    }
 
     #[test]
     fn ternary_matvec_matches_hand_calculated_result() {
@@ -501,6 +644,68 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn ternary2_experimental_matrix_matches_scalar_for_shared_groups_and_tails() {
+        for rows in [1_usize, 3, 7] {
+            for columns in [1_usize, 7, 8, 31, 32, 33, 257, 513] {
+                let total = rows * columns;
+                let logical: Vec<i8> = (0..total)
+                    .map(|index| match (index * 17 + index / 9) % 3 {
+                        0 => -1,
+                        1 => 0,
+                        _ => 1,
+                    })
+                    .collect();
+                let packed = encode_ternary2_for_test(&logical);
+                let scales: Vec<f32> =
+                    (0..rows).map(|row| 0.25 + row as f32 * 0.125).collect();
+                let view = ValidatedTernary2MatrixExperimental::new(
+                    &packed, rows, columns, &scales,
+                )
+                .expect("validated 2-bit sidecar");
+
+                for seed in 0..3 {
+                    let activations: Vec<f32> = (0..columns)
+                        .map(|index| ((index * 13 + seed * 7) % 43) as f32 * 0.03125 - 0.5)
+                        .collect();
+                    let mut actual = vec![0.0_f32; rows];
+                    view.matvec_simd_experimental(&activations, &mut actual)
+                        .expect("2-bit SIMD matvec");
+
+                    for row in 0..rows {
+                        let start = row * columns;
+                        let end = start + columns;
+                        let sum = logical[start..end]
+                            .iter()
+                            .zip(&activations)
+                            .fold(0.0_f32, |acc, (&weight, &activation)| {
+                                acc + f32::from(weight) * activation
+                            });
+                        let expected = sum * scales[row];
+                        let tolerance = 1.0e-4 * expected.abs().max(1.0);
+                        assert!(
+                            (actual[row] - expected).abs() <= tolerance,
+                            "rows={rows}, columns={columns}, row={row}, actual={}, expected={expected}",
+                            actual[row]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ternary2_experimental_matrix_rejects_reserved_codes_and_nonzero_padding() {
+        assert_eq!(
+            ValidatedTernary2MatrixExperimental::new(&[0b11], 1, 1, &[1.0]),
+            Err(Ternary5Error::InvalidCode)
+        );
+        assert_eq!(
+            ValidatedTernary2MatrixExperimental::new(&[0b0000_0100], 1, 1, &[1.0]),
+            Err(Ternary5Error::InvalidPadding)
+        );
     }
 
     #[test]
