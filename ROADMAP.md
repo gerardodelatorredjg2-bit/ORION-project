@@ -2,6 +2,20 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.52 — SIMD para TERNARY5 matrix-vector
+
+- [x] Añadir producto punto ternario AVX2 para ocho pesos por iteración.
+- [x] Añadir producto punto NEON para ocho pesos por iteración en AArch64.
+- [x] Mantener fallback escalar y dispatch por capacidad real de CPU.
+- [x] Decodificar tiles temporales acotados de 256 valores; no expandir la matriz completa.
+- [x] Exponer una vista TERNARY5 validada reutilizable para separar validación de carga y matvec por token.
+- [x] Añadir pruebas de equivalencia con filas largas, longitudes no múltiplos de 8 y filas que comienzan dentro de un grupo TERNARY5.
+- [x] Ajustar el benchmark para reutilizar la vista validada e informar el backend SIMD elegido.
+- [ ] Medir throughput y energía en hardware x86 AVX2 y ARM NEON físicos frente al kernel escalar y a F32/BF16.
+- [ ] Ejecutar mediciones de inferencia completa y confirmar que el cambio mejora TTFT/tokens por segundo en dispositivos objetivo.
+
+La CI verifica equivalencia numérica en el backend disponible del runner y compila AArch64. No equivale a mediciones físicas en teléfonos ARM ni demuestra todavía mejora en el modelo completo.
+
 ## 0.0.1.51 — Reanudación segura y reproducible del trainer
 
 - [x] Guardar atómicamente modelo, estado AdamW, GradScaler y scheduler.
@@ -235,7 +249,7 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [x] Añadir benchmark contra una referencia i8.
 - [x] Registrar primera línea base de CI con hardware identificado.
 - [ ] Medir el benchmark escalar en ARM y x86 físicos.
-- [ ] Implementar kernels SIMD NEON y x86 con equivalencia numérica.
+- [x] Implementar kernels SIMD AVX2/NEON para TERNARY5 matvec (0.0.1.52).
 
 ## 0.0.1.4 — Separación de formato y runtime
 
@@ -272,7 +286,8 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [x] Añadir pruebas de equivalencia SIMD, longitudes de cola y slices no alineados.
 - [x] Añadir comprobación de compilación cruzada AArch64 a CI.
 - [ ] Registrar velocidad SIMD en hosts AVX2 reales y NEON físico.
-- [ ] Añadir kernels SIMD para TERNARY5 matvec, RMSNorm y otras operaciones tras medirlos.
+- [x] Añadir kernels SIMD AVX2/NEON para TERNARY5 matvec (0.0.1.52).
+- [ ] Añadir kernels SIMD para RMSNorm y otras operaciones tras medirlos.
 - [ ] Medir RSS y asignaciones con un modelo completo en dispositivos ARM.
 
 La ruta TERNARY5 matrix-vector sigue siendo escalar. La comprobación cruzada de AArch64 valida compilación, no sustituye la ejecución de pruebas en hardware ARM real.
