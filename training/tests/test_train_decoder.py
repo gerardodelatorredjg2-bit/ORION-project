@@ -246,16 +246,18 @@ class TrainerTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def _train(self) -> dict[str, object]:
-        return train_decoder(
-            run_manifest_path=self.run_path,
-            preflight_report_path=self.preflight_path,
-            sequence_manifest_path=self.sequence_manifest_path,
-            sequence_dir=self.sequence_dir,
-            output_dir=self.output_dir,
-            device_name="cpu",
-            shuffle_buffer=3,
-        )
+    def _train(self, **overrides: object) -> dict[str, object]:
+        options: dict[str, object] = {
+            "run_manifest_path": self.run_path,
+            "preflight_report_path": self.preflight_path,
+            "sequence_manifest_path": self.sequence_manifest_path,
+            "sequence_dir": self.sequence_dir,
+            "output_dir": self.output_dir,
+            "device_name": "cpu",
+            "shuffle_buffer": 3,
+        }
+        options.update(overrides)
+        return train_decoder(**options)
 
     def test_trains_one_step_evaluates_and_writes_safetensors_shards(self) -> None:
         report = self._train()
@@ -361,6 +363,62 @@ class TrainerTests(unittest.TestCase):
         self.assertEqual(first_losses, (second["train_loss"], second["validation_loss"]))
         self.assertEqual(first["optimizer_steps"], second["optimizer_steps"])
         self.assertEqual(torch.are_deterministic_algorithms_enabled(), algorithms_before)
+
+
+    def test_resume_restores_optimizer_scheduler_rng_and_exact_sampler_position(self) -> None:
+        # Two optimizer steps per epoch: pause after the first, then resume.
+        self.train_info = write_orsq(self.sequence_dir / "train.orsq", 8)
+        preflight = json.loads(self.preflight_path.read_text(encoding="utf-8"))
+        preflight["checked_splits"]["train"]["records"] = 8
+        self.preflight_path.write_text(
+            json.dumps(preflight, ensure_ascii=False, sort_keys=True, indent=2),
+            encoding="utf-8",
+        )
+        self.sequence_manifest["splits"]["train"].update(
+            {
+                **self.train_info,
+                "records": 8,
+                "source_file": "train.jsonl",
+                "source_sha256": "e" * 64,
+                "source_records": 8,
+            }
+        )
+        self.sequence_manifest_path.write_text(
+            json.dumps(self.sequence_manifest, ensure_ascii=False, sort_keys=True, indent=2),
+            encoding="utf-8",
+        )
+
+        resume_path = self.root / "orion-resume-state.pt"
+        paused = self._train(resume_state_path=resume_path, max_steps=1)
+        self.assertEqual(paused["status"], "paused")
+        self.assertEqual(paused["optimizer_steps"], 1)
+        self.assertTrue(resume_path.is_file())
+
+        # Tampered inputs are rejected before the checkpoint can be resumed.
+        train_path = self.sequence_dir / "train.orsq"
+        original_train_bytes = train_path.read_bytes()
+        with train_path.open("ab") as handle:
+            handle.write(b"tamper")
+        self.output_dir = self.root / "must-not-exist"
+        with self.assertRaisesRegex(TrainingError, "tamaño de train.orsq cambió"):
+            self._train(resume_state_path=resume_path)
+        self.assertFalse(self.output_dir.exists())
+        train_path.write_bytes(original_train_bytes)
+
+        self.output_dir = self.root / "resumed-checkpoint"
+        resumed = self._train(resume_state_path=resume_path)
+        self.assertEqual(resumed["status"], "completed")
+        self.assertEqual(resumed["optimizer_steps"], 2)
+        self.assertEqual(resumed["resume_count"], 1)
+
+        self.output_dir = self.root / "uninterrupted-checkpoint"
+        uninterrupted = self._train()
+        self.assertEqual(
+            resumed["checkpoint"]["shards"],
+            uninterrupted["checkpoint"]["shards"],
+        )
+        self.assertEqual(resumed["train_loss"], uninterrupted["train_loss"])
+        self.assertEqual(resumed["validation_loss"], uninterrupted["validation_loss"])
 
 
 if __name__ == "__main__":
