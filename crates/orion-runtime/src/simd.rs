@@ -1,8 +1,8 @@
 //! Dispatch SIMD opcional con fallback escalar.
 //!
-//! Solo la suma residual tiene una ruta SIMD real en esta revisión. El resto de
-//! los kernels conserva su implementación de referencia hasta que cada ruta
-//! vectorizada tenga benchmarks y pruebas de equivalencia propios.
+//! La suma residual y el producto punto TERNARY5 disponen de rutas AVX2/NEON.
+//! Todos los demás kernels conservan su implementación de referencia hasta
+//! contar con benchmarks y pruebas de equivalencia propios.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
