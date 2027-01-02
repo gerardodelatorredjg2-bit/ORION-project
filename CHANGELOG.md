@@ -1,5 +1,15 @@
 # Changelog
 
+## ORION 0.0.1.47
+
+- Extiende la prueba dorada de ORION_DECODER_V1 desde un único `advance` a cuatro avances consecutivos.
+- Reutiliza una única sesión Rust y su KV cache hasta llenar el contexto de ocho tokens, sin reiniciar el decoder.
+- Compara doce logits, finitud, longitud de contexto y selección greedy en cada paso con los prefijos completos de PyTorch.
+- Verifica que cada token enviado a `advance` coincide con el token greedy seleccionado en el paso anterior.
+- Mantiene pesos sintéticos deterministas y el mismo empaquetado Safetensors→ORX; la prueba sigue siendo pequeña y reproducible.
+
+La paridad cubre ahora prefill + cuatro avances sobre una misma KV cache para un decoder sintético de 1.236 parámetros. No demuestra todavía paridad con pesos ORION-Core reales, otros seeds/contextos ni calidad conversacional.
+
 ## ORION 0.0.1.46
 
 - Amplía el golden fixture PyTorch con logits para la secuencia extendida después del primer token greedy.
