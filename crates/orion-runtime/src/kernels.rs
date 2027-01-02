@@ -448,7 +448,7 @@ mod tests {
     }
 
     #[test]
-    fn validated_ternary5_view_reuses_packed_weights_for_multiple_vectors() {
+    fn validated_ternary5_view_keeps_scalar_default_and_experimental_simd_equivalent() {
         let rows = 3_usize;
         let columns = 257_usize;
         let total = rows * columns;
@@ -472,8 +472,11 @@ mod tests {
                 .map(|index| ((index * 13 + seed * 7) % 47) as f32 * 0.03125 - 0.5)
                 .collect();
             let mut actual = [0.0_f32; 3];
+            let mut experimental = [0.0_f32; 3];
             view.matvec(&activations, &mut actual)
-                .expect("validated SIMD matvec");
+                .expect("validated scalar matvec");
+            view.matvec_simd_experimental(&activations, &mut experimental)
+                .expect("experimental SIMD matvec");
 
             for row in 0..rows {
                 let start = row * columns;
@@ -488,8 +491,13 @@ mod tests {
                 let tolerance = 1.0e-4 * expected.abs().max(1.0);
                 assert!(
                     (actual[row] - expected).abs() <= tolerance,
-                    "seed={seed}, row={row}, actual={}, expected={expected}",
+                    "scalar seed={seed}, row={row}, actual={}, expected={expected}",
                     actual[row]
+                );
+                assert!(
+                    (experimental[row] - expected).abs() <= tolerance,
+                    "SIMD seed={seed}, row={row}, actual={}, expected={expected}",
+                    experimental[row]
                 );
             }
         }
