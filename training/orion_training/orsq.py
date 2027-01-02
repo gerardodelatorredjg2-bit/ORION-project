@@ -212,9 +212,44 @@ class OrsqReader:
         for _record in self._iter_checked_records():
             pass
 
-    def iter_sequences(self) -> Iterator[tuple[list[int], list[bool]]]:
-        """Itera (token_ids, loss_mask) y vuelve a validar el digest al terminar."""
-        yield from self._iter_checked_records()
+    def iter_sequences(
+        self,
+        *,
+        start_index: int = 0,
+    ) -> Iterator[tuple[list[int], list[bool]]]:
+        """Itera desde un índice lógico sin omitir la verificación SHA-256 completa."""
+        if (
+            isinstance(start_index, bool)
+            or not isinstance(start_index, int)
+            or not 0 <= start_index <= self.header.sequence_count
+        ):
+            raise OrsqError("start_index fuera del rango de secuencias ORSQ")
+        for index, record in enumerate(self._iter_checked_records()):
+            if index >= start_index:
+                yield record
+
+    def sequences_at(
+        self,
+        indices: list[int],
+    ) -> dict[int, tuple[list[int], list[bool]]]:
+        """Recupera registros concretos en una pasada y verifica todo el ORSQ."""
+        if len(indices) != len(set(indices)):
+            raise OrsqError("índices de recuperación ORSQ duplicados")
+        if any(
+            isinstance(index, bool)
+            or not isinstance(index, int)
+            or not 0 <= index < self.header.sequence_count
+            for index in indices
+        ):
+            raise OrsqError("índice de recuperación ORSQ fuera de rango")
+        wanted = set(indices)
+        recovered: dict[int, tuple[list[int], list[bool]]] = {}
+        for index, record in enumerate(self.iter_sequences()):
+            if index in wanted:
+                recovered[index] = record
+        if set(recovered) != wanted:
+            raise OrsqError("no se pudieron recuperar todos los registros ORSQ")
+        return recovered
 
     def summary(self) -> dict[str, int | str]:
         return {

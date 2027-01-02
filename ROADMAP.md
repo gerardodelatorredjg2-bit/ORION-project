@@ -2,6 +2,32 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.51 — Reanudación segura y reproducible del trainer
+
+- [x] Guardar atómicamente modelo, estado AdamW, GradScaler y scheduler.
+- [x] Restaurar RNG de Python, PyTorch CPU/CUDA y del sampler.
+- [x] Guardar la posición del sampler por índices ORSQ para no duplicar el buffer en checkpoint.
+- [x] Vincular el estado a hashes de manifiestos, splits, arquitectura, receta, dispositivo y versión de PyTorch.
+- [x] Pausar en límites del optimizador y reanudar sin perder el orden de secuencias ni la acumulación.
+- [x] Probar con fixtures sintéticos que pausa + reanudación produce los mismos tensores de pesos y pérdidas que una ejecución continua.
+- [x] Fijar temporalmente un hilo intra-op en CPU para evitar variaciones de reducción en clipping y restaurarlo al finalizar.
+- [ ] Medir el coste en disco/tiempo de checkpoints completos con el modelo 0.5B en hardware de entrenamiento real.
+- [ ] Evaluar scheduler variable, guardado incremental y reanudación distribuida solo con benchmarks separados.
+
+El estado de reanudación contiene pesos y estados de optimizador de uso interno, no un artefacto publicable. La prueba no usa datos reales ni aprueba ninguna fuente.
+
+## 0.0.1.50 — Reproducibilidad estricta del entrenamiento
+
+- [x] Activar algoritmos deterministas de PyTorch durante el entrenamiento.
+- [x] Desactivar TF32/cuDNN benchmark y fijar la configuración determinista de cuBLAS.
+- [x] Restaurar el estado global de PyTorch/backend y el entorno al finalizar.
+- [x] Registrar los controles deterministas y el entorno de software en el informe.
+- [x] Probar dos ejecuciones CPU sintéticas con la misma semilla y comparar hashes de todos los shards y pérdidas.
+- [ ] Implementar reanudación transaccional con estado AdamW/GradScaler, scheduler, RNG y posición del sampler.
+- [ ] Medir repetibilidad en GPU y documentar límites por modelo de GPU, driver y versiones.
+
+La prueba de repetibilidad usa exclusivamente ORSQ sintético; no descarga ni ingiere datasets reales. La igualdad bit a bit se exige dentro del mismo entorno CPU de CI, no entre plataformas distintas.
+
 ## 0.0.1.49 — Revisión preliminar de derechos y filtro PII OASST1
 
 - [x] Documentar las declaraciones públicas y límites de licencia de OASST1 y FineWeb-2.
