@@ -6,7 +6,7 @@
 - Decodifica temporalmente bloques acotados de 256 valores ternarios para vectorizar sin expandir las matrices completas.
 - Añade `ValidatedTernary5Matrix`: valida códigos, padding y escalas una vez; permite reutilizar los pesos comprimidos por token.
 - Compara SIMD experimental, packed escalar e i8 para matrices de 256, 1.024 y 4.096 columnas.
-- En el runner x86_64 CI, el prototipo AVX2 rindió 0,917x/0,910x/0,899x del packed escalar en esos tamaños, con error máximo 0. Por no mejorar velocidad, el runtime conserva el packed escalar como predeterminado.
+- En el runner x86_64 CI, el prototipo AVX2 rindió 0,940x/0,966x/0,969x del packed escalar en esos tamaños (regresión aproximada del 3–6%), con error máximo 0. Por no mejorar velocidad, el runtime conserva el packed escalar como predeterminado.
 - Clippy, tests y compilación cruzada AArch64 pasan; aún faltan medidas físicas ARM/x86 y un rediseño SIMD que supere la referencia escalar.
 
 ## ORION 0.0.1.51
