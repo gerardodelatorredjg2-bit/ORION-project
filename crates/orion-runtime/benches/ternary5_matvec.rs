@@ -42,10 +42,7 @@ fn run_case(rows: usize, columns: usize, iterations: usize) -> Result<(), Ternar
 
     let start = Instant::now();
     for _ in 0..iterations {
-        black_box(&validated).matvec(
-            black_box(&activations),
-            black_box(&mut scalar_output),
-        )?;
+        black_box(&validated).matvec(black_box(&activations), black_box(&mut scalar_output))?;
     }
     let scalar_elapsed = start.elapsed();
 
