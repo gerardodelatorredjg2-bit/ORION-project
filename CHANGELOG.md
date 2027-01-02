@@ -1,5 +1,15 @@
 # Changelog
 
+## ORION 0.0.1.51
+
+- Añade checkpoint de estado completo del trainer con escritura atómica, restauración segura mediante `weights_only=True` y fingerprint de entradas.
+- Guarda/restaura modelo, momentos AdamW, GradScaler, scheduler constante, RNG de Python/PyTorch/CUDA y posición del sampler.
+- Convierte el sampler buffered-shuffle en un iterador restaurable que serializa índices ORSQ en lugar de copiar sus secuencias.
+- Permite pausa explícita mediante `--max-steps` junto a `--resume-state`, y continuación usando una nueva carpeta de salida.
+- Rechaza reanudaciones si cambian manifiestos, hashes ORSQ, arquitectura, receta, precisión, dispositivo o versión de PyTorch.
+- Añade una prueba sintética de pausa/reanudación que compara el checkpoint final contra una ejecución continua y comprueba el rechazo de datos alterados.
+- No procesa datos reales ni modifica la puerta de derechos; OASST1 y FineWeb-2 siguen pendientes de revisión humana.
+
 ## ORION 0.0.1.50
 
 - Activa algoritmos deterministas estrictos de PyTorch durante el entrenamiento y configura cuBLAS/cuDNN para evitar rutas conocidas no deterministas.
