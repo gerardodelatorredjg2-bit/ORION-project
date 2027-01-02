@@ -1152,7 +1152,7 @@ def train_decoder(
             raise TrainingError("la receta no produjo ningún paso de optimización")
         if resume_state_path is not None:
             sampler = None
-            save_progress("completed")
+            save_progress("paused")
         train_loss = total_train_loss / total_train_targets
         validation = _evaluate(
             model=model,
@@ -1265,6 +1265,8 @@ def train_decoder(
             ],
         }
         _write_json_exclusive(destination / "training-report.json", report)
+        if resume_state_path is not None:
+            save_progress("completed")
         return report
     except Exception:
         shutil.rmtree(destination, ignore_errors=True)
