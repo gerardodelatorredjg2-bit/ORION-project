@@ -1,21 +1,47 @@
-//! Benchmark del kernel ORION TERNARY5 matriz-vector.
+//! Benchmark de ORION TERNARY5 matrix-vector.
 //!
 //! Ejecutar con: cargo bench -p orion-runtime --bench ternary5_matvec.
-//! Compara la ruta empaquetada con una referencia escalar i8.
+//! Compara SIMD TERNARY5, el kernel packed escalar anterior y referencia i8.
 
 use std::hint::black_box;
 use std::time::Instant;
 
 use orion_runtime::kernels::ValidatedTernary5Matrix;
 use orion_runtime::simd::selected_backend;
-use orx_format::codec::{encode_ternary5, ternary5_encoded_len, Ternary5Error};
+use orx_format::codec::{
+    decode_ternary5_group, encode_ternary5, ternary5_encoded_len, Ternary5Error,
+};
 
-fn main() -> Result<(), Ternary5Error> {
-    const ROWS: usize = 512;
-    const COLUMNS: usize = 256;
-    const ITERATIONS: usize = 200;
+fn scalar_packed_matvec(
+    packed: &[u8],
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    scales: &[f32],
+    output: &mut [f32],
+) -> Result<(), Ternary5Error> {
+    for (row, result) in output.iter_mut().enumerate() {
+        let row_start = row * columns;
+        let mut offset = 0_usize;
+        let mut sum = 0.0_f32;
+        while offset < columns {
+            let flat_index = row_start + offset;
+            let group = decode_ternary5_group(packed[flat_index / 5])?;
+            let group_offset = flat_index % 5;
+            let count = (5 - group_offset).min(columns - offset);
+            for index in 0..count {
+                sum += f32::from(group[group_offset + index]) * activations[offset + index];
+            }
+            offset += count;
+        }
+        *result = sum * scales[row];
+    }
+    Ok(())
+}
 
-    let matrix: Vec<i8> = (0..ROWS * COLUMNS)
+fn run_case(rows: usize, columns: usize, iterations: usize) -> Result<(), Ternary5Error> {
+    let count = rows * columns;
+    let matrix: Vec<i8> = (0..count)
         .map(|index| match index % 7 {
             0 | 4 => -1,
             1 | 3 => 1,
@@ -24,77 +50,101 @@ fn main() -> Result<(), Ternary5Error> {
         .collect();
 
     let packed_len = ternary5_encoded_len(matrix.len()).ok_or(Ternary5Error::InvalidLength)?;
-    let mut packed_matrix = vec![0_u8; packed_len];
-    encode_ternary5(&matrix, &mut packed_matrix)?;
+    let mut packed = vec![0_u8; packed_len];
+    encode_ternary5(&matrix, &mut packed)?;
 
-    let activations: Vec<f32> = (0..COLUMNS)
-        .map(|index| (index as f32 + 1.0) / COLUMNS as f32)
+    let activations: Vec<f32> = (0..columns)
+        .map(|index| (index as f32 + 1.0) / columns as f32)
         .collect();
-    let scales = vec![0.125_f32; ROWS];
-    let validated_matrix = ValidatedTernary5Matrix::new(&packed_matrix, ROWS, COLUMNS, &scales)?;
-    let mut packed_output = vec![0.0_f32; ROWS];
-    let mut reference_output = vec![0.0_f32; ROWS];
+    let scales = vec![0.125_f32; rows];
+    let validated = ValidatedTernary5Matrix::new(&packed, rows, columns, &scales)?;
+    let mut simd_output = vec![0.0_f32; rows];
+    let mut scalar_output = vec![0.0_f32; rows];
+    let mut i8_output = vec![0.0_f32; rows];
 
     let start = Instant::now();
-    for _ in 0..ITERATIONS {
-        black_box(&validated_matrix)
-            .matvec(black_box(&activations), black_box(&mut packed_output))?;
+    for _ in 0..iterations {
+        black_box(&validated).matvec(
+            black_box(&activations),
+            black_box(&mut simd_output),
+        )?;
     }
-    let packed_elapsed = start.elapsed();
+    let simd_elapsed = start.elapsed();
 
     let start = Instant::now();
-    for _ in 0..ITERATIONS {
-        for (row_index, output_value) in reference_output.iter_mut().enumerate() {
-            let row_start = row_index * COLUMNS;
-            let row_end = row_start + COLUMNS;
+    for _ in 0..iterations {
+        scalar_packed_matvec(
+            black_box(&packed),
+            rows,
+            columns,
+            black_box(&activations),
+            black_box(&scales),
+            black_box(&mut scalar_output),
+        )?;
+    }
+    let scalar_elapsed = start.elapsed();
+
+    let start = Instant::now();
+    for _ in 0..iterations {
+        for (row, result) in i8_output.iter_mut().enumerate() {
+            let row_start = row * columns;
+            let row_end = row_start + columns;
             let sum = matrix[row_start..row_end]
                 .iter()
                 .zip(&activations)
                 .fold(0.0_f32, |acc, (&weight, &activation)| {
                     acc + f32::from(weight) * activation
                 });
-            *output_value = sum * scales[row_index];
+            *result = sum * scales[row];
         }
-        black_box(&reference_output);
+        black_box(&i8_output);
     }
-    let reference_elapsed = start.elapsed();
+    let i8_elapsed = start.elapsed();
 
-    let max_error = packed_output
+    let max_error = simd_output
         .iter()
-        .zip(&reference_output)
+        .zip(&scalar_output)
+        .chain(simd_output.iter().zip(&i8_output))
         .map(|(actual, expected)| (actual - expected).abs())
         .fold(0.0_f32, f32::max);
     if max_error > 1.0e-4 {
         return Err(Ternary5Error::InvalidValue);
     }
 
-    let total_rows = ROWS.saturating_mul(ITERATIONS);
-    let total_weights = total_rows.saturating_mul(COLUMNS);
-    let packed_rows_per_second = total_rows as f64 / packed_elapsed.as_secs_f64();
-    let reference_rows_per_second = total_rows as f64 / reference_elapsed.as_secs_f64();
-    let packed_weights_per_second = total_weights as f64 / packed_elapsed.as_secs_f64();
-    let reference_weights_per_second = total_weights as f64 / reference_elapsed.as_secs_f64();
+    let total_rows = rows.saturating_mul(iterations);
+    let total_weights = total_rows.saturating_mul(columns);
+    let simd_rate = total_weights as f64 / simd_elapsed.as_secs_f64();
+    let scalar_rate = total_weights as f64 / scalar_elapsed.as_secs_f64();
+    let i8_rate = total_weights as f64 / i8_elapsed.as_secs_f64();
 
-    println!("ORION TERNARY5 matrix-vector CPU benchmark");
-    println!("matrix: {ROWS} rows x {COLUMNS} columns");
-    println!("iterations: {ITERATIONS}");
+    println!("shape: {rows} rows x {columns} columns, {iterations} iterations");
+    println!(
+        "storage: {} packed bytes vs {} i8 bytes ({:.3}x smaller)",
+        packed.len(),
+        matrix.len(),
+        matrix.len() as f64 / packed.len() as f64
+    );
+    println!(
+        "weights/s: SIMD={simd_rate:.0}, packed-scalar={scalar_rate:.0}, i8={i8_rate:.0}"
+    );
+    println!(
+        "SIMD vs packed-scalar: {:.3}x; SIMD vs i8: {:.3}x; max error: {max_error:.8}",
+        simd_rate / scalar_rate,
+        simd_rate / i8_rate,
+    );
+    Ok(())
+}
+
+fn main() -> Result<(), Ternary5Error> {
+    println!("ORION TERNARY5 matrix-vector benchmark");
     println!("selected SIMD backend: {:?}", selected_backend());
-    println!("packed matrix bytes: {}", packed_matrix.len());
-    println!("i8 reference matrix bytes: {}", matrix.len());
-    println!(
-        "matrix storage ratio: {:.3}x",
-        matrix.len() as f64 / packed_matrix.len() as f64
-    );
-    println!(
-        "packed: {packed_rows_per_second:.0} rows/s, {packed_weights_per_second:.0} weights/s ({packed_elapsed:?})"
-    );
-    println!(
-        "i8 reference: {reference_rows_per_second:.0} rows/s, {reference_weights_per_second:.0} weights/s ({reference_elapsed:?})"
-    );
-    println!("max absolute error: {max_error:.8}");
-    println!(
-        "note: reused validated TERNARY5 view; measures the hot matrix-vector path, not full model inference"
-    );
-
+    for (rows, columns, iterations) in [
+        (512_usize, 256_usize, 200_usize),
+        (512_usize, 1_024_usize, 50_usize),
+        (512_usize, 4_096_usize, 13_usize),
+    ] {
+        run_case(rows, columns, iterations)?;
+    }
+    println!("note: reused validated matrix view; benchmark is not full model inference");
     Ok(())
 }
