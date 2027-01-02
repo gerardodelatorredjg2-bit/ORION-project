@@ -6,9 +6,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use orion_runtime::kernels::{
-    ValidatedTernary2MatrixExperimental, ValidatedTernary5Matrix,
-};
+use orion_runtime::kernels::{ValidatedTernary2MatrixExperimental, ValidatedTernary5Matrix};
 use orion_runtime::simd::selected_backend;
 use orx_format::codec::{
     decode_ternary5_group, encode_ternary5, ternary5_encoded_len, Ternary5Error,
@@ -63,12 +61,7 @@ fn run_case(rows: usize, columns: usize, iterations: usize) -> Result<(), Ternar
     encode_ternary5(&matrix, &mut packed_t5)?;
 
     let t5_validation_start = Instant::now();
-    let t5_view = ValidatedTernary5Matrix::new(
-        &packed_t5,
-        rows,
-        columns,
-        &vec![0.125_f32; rows],
-    )?;
+    let t5_view = ValidatedTernary5Matrix::new(&packed_t5, rows, columns, &vec![0.125_f32; rows])?;
     let t5_validation_elapsed = t5_validation_start.elapsed();
 
     let repack_start = Instant::now();
@@ -77,8 +70,7 @@ fn run_case(rows: usize, columns: usize, iterations: usize) -> Result<(), Ternar
 
     let scales = vec![0.125_f32; rows];
     let t2_validation_start = Instant::now();
-    let t2_view =
-        ValidatedTernary2MatrixExperimental::new(&packed_t2, rows, columns, &scales)?;
+    let t2_view = ValidatedTernary2MatrixExperimental::new(&packed_t2, rows, columns, &scales)?;
     let t2_validation_elapsed = t2_validation_start.elapsed();
 
     let activations: Vec<f32> = (0..columns)
@@ -91,28 +83,21 @@ fn run_case(rows: usize, columns: usize, iterations: usize) -> Result<(), Ternar
 
     let start = Instant::now();
     for _ in 0..iterations {
-        black_box(&t5_view).matvec_simd_experimental(
-            black_box(&activations),
-            black_box(&mut t5_simd_output),
-        )?;
+        black_box(&t5_view)
+            .matvec_simd_experimental(black_box(&activations), black_box(&mut t5_simd_output))?;
     }
     let t5_simd_elapsed = start.elapsed();
 
     let start = Instant::now();
     for _ in 0..iterations {
-        black_box(&t5_view).matvec(
-            black_box(&activations),
-            black_box(&mut t5_scalar_output),
-        )?;
+        black_box(&t5_view).matvec(black_box(&activations), black_box(&mut t5_scalar_output))?;
     }
     let t5_scalar_elapsed = start.elapsed();
 
     let start = Instant::now();
     for _ in 0..iterations {
-        black_box(&t2_view).matvec_simd_experimental(
-            black_box(&activations),
-            black_box(&mut t2_simd_output),
-        )?;
+        black_box(&t2_view)
+            .matvec_simd_experimental(black_box(&activations), black_box(&mut t2_simd_output))?;
     }
     let t2_simd_elapsed = start.elapsed();
 
@@ -152,8 +137,7 @@ fn run_case(rows: usize, columns: usize, iterations: usize) -> Result<(), Ternar
 
     let t5_ns_per_matvec = t5_scalar_elapsed.as_nanos() as f64 / iterations as f64;
     let t2_ns_per_matvec = t2_simd_elapsed.as_nanos() as f64 / iterations as f64;
-    let setup_extra_ns =
-        (repack_elapsed + t2_validation_elapsed).as_nanos() as f64;
+    let setup_extra_ns = (repack_elapsed + t2_validation_elapsed).as_nanos() as f64;
     let ns_saved_per_matvec = t5_ns_per_matvec - t2_ns_per_matvec;
     let break_even_matvecs = if ns_saved_per_matvec > 0.0 {
         Some(setup_extra_ns / ns_saved_per_matvec)
