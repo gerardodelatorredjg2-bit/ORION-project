@@ -2,6 +2,19 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.51 — Reanudación segura y reproducible del trainer
+
+- [x] Guardar atómicamente modelo, estado AdamW, GradScaler y scheduler.
+- [x] Restaurar RNG de Python, PyTorch CPU/CUDA y del sampler.
+- [x] Guardar la posición del sampler por índices ORSQ para no duplicar el buffer en checkpoint.
+- [x] Vincular el estado a hashes de manifiestos, splits, arquitectura, receta, dispositivo y versión de PyTorch.
+- [x] Pausar en límites del optimizador y reanudar sin perder el orden de secuencias ni la acumulación.
+- [x] Probar con fixtures sintéticos que pausa + reanudación produce los mismos shards y pérdidas que una ejecución continua.
+- [ ] Medir el coste en disco/tiempo de checkpoints completos con el modelo 0.5B en hardware de entrenamiento real.
+- [ ] Evaluar scheduler variable, guardado incremental y reanudación distribuida solo con benchmarks separados.
+
+El estado de reanudación contiene pesos y estados de optimizador de uso interno, no un artefacto publicable. La prueba no usa datos reales ni aprueba ninguna fuente.
+
 ## 0.0.1.50 — Reproducibilidad estricta del entrenamiento
 
 - [x] Activar algoritmos deterministas de PyTorch durante el entrenamiento.
