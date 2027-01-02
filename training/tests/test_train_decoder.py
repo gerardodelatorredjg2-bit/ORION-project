@@ -362,8 +362,20 @@ class TrainerTests(unittest.TestCase):
 
         self.output_dir = self.root / "checkpoint-repeat"
         second = self._train()
-        self.assertEqual(first_hashes, second["checkpoint"]["shards"])
         self.assertEqual(first_losses, (second["train_loss"], second["validation_loss"]))
+        first_final = load_file(
+            str(self.root / "checkpoint" / "model-00004-of-00004.safetensors"),
+            device="cpu",
+        )["final_norm.weight"]
+        second_final = load_file(
+            str(self.output_dir / "model-00004-of-00004.safetensors"),
+            device="cpu",
+        )["final_norm.weight"]
+        self.assertTrue(
+            torch.equal(first_final, second_final),
+            f"final_norm max_abs_diff={(first_final - second_final).abs().max().item()}",
+        )
+        self.assertEqual(first_hashes, second["checkpoint"]["shards"])
         self.assertEqual(first["optimizer_steps"], second["optimizer_steps"])
         self.assertEqual(torch.are_deterministic_algorithms_enabled(), algorithms_before)
         self.assertEqual(torch.get_num_threads(), threads_before)
