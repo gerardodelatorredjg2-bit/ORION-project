@@ -345,6 +345,7 @@ class TrainerTests(unittest.TestCase):
 
     def test_same_seed_reproduces_checkpoint_shards_and_restores_backend_settings(self) -> None:
         algorithms_before = torch.are_deterministic_algorithms_enabled()
+        threads_before = torch.get_num_threads()
         first = self._train()
         first_hashes = first["checkpoint"]["shards"]
         first_losses = (first["train_loss"], first["validation_loss"])
@@ -354,8 +355,10 @@ class TrainerTests(unittest.TestCase):
         self.assertFalse(first["determinism"]["cudnn_benchmark"])
         self.assertFalse(first["determinism"]["cudnn_allow_tf32"])
         self.assertFalse(first["determinism"]["cuda_matmul_allow_tf32"])
+        self.assertEqual(first["determinism"]["torch_num_threads"], 1)
         self.assertEqual(first["determinism"]["cublas_workspace_config"], ":4096:8")
         self.assertEqual(torch.are_deterministic_algorithms_enabled(), algorithms_before)
+        self.assertEqual(torch.get_num_threads(), threads_before)
 
         self.output_dir = self.root / "checkpoint-repeat"
         second = self._train()
@@ -363,6 +366,7 @@ class TrainerTests(unittest.TestCase):
         self.assertEqual(first_losses, (second["train_loss"], second["validation_loss"]))
         self.assertEqual(first["optimizer_steps"], second["optimizer_steps"])
         self.assertEqual(torch.are_deterministic_algorithms_enabled(), algorithms_before)
+        self.assertEqual(torch.get_num_threads(), threads_before)
 
 
     def test_resume_restores_optimizer_scheduler_rng_and_exact_sampler_position(self) -> None:
