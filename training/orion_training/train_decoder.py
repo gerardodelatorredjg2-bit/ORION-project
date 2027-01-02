@@ -985,7 +985,6 @@ def train_decoder(
             ):
                 raise TrainingError("los contadores del estado de reanudación no son válidos")
 
-        determinism_state = _enable_deterministic_execution(torch)
         steps_this_invocation = 0
 
         def save_progress(status: str) -> None:
