@@ -13,6 +13,7 @@ from dataclasses import asdict, dataclass
 import hashlib
 import json
 import math
+import os
 import platform
 import random
 import shutil
@@ -30,7 +31,7 @@ from .preflight import (
 from .reference_decoder import ReferenceDecoderError, build_reference_decoder
 
 SEQUENCE_SCHEMA = "orion-sequence-dataset-1"
-TRAINER_VERSION = "0.1.0"
+TRAINER_VERSION = "0.2.0"
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 
 
@@ -613,6 +614,47 @@ def _select_device(torch: Any, requested: str) -> Any:
     return torch.device(requested)
 
 
+def _enable_deterministic_execution(torch: Any) -> dict[str, Any]:
+    """Enable strict deterministic PyTorch execution and return the previous process settings."""
+    cudnn = torch.backends.cudnn
+    cuda_matmul = torch.backends.cuda.matmul
+    previous = {
+        "deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
+        "deterministic_warn_only": torch.is_deterministic_algorithms_warn_only_enabled(),
+        "cudnn_deterministic": bool(cudnn.deterministic),
+        "cudnn_benchmark": bool(cudnn.benchmark),
+        "cudnn_allow_tf32": bool(cudnn.allow_tf32),
+        "cuda_matmul_allow_tf32": bool(cuda_matmul.allow_tf32),
+        "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+    }
+    # PyTorch requires this before the first CUDA BLAS operation for deterministic
+    # cuBLAS kernels. Save/restore the caller's environment after the run.
+    os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
+    torch.use_deterministic_algorithms(True)
+    cudnn.deterministic = True
+    cudnn.benchmark = False
+    cudnn.allow_tf32 = False
+    cuda_matmul.allow_tf32 = False
+    return previous
+
+
+def _restore_deterministic_execution(torch: Any, previous: dict[str, Any]) -> None:
+    """Restore global PyTorch/backend settings changed for one training run."""
+    torch.use_deterministic_algorithms(
+        bool(previous["deterministic_algorithms"]),
+        warn_only=bool(previous["deterministic_warn_only"]),
+    )
+    torch.backends.cudnn.deterministic = bool(previous["cudnn_deterministic"])
+    torch.backends.cudnn.benchmark = bool(previous["cudnn_benchmark"])
+    torch.backends.cudnn.allow_tf32 = bool(previous["cudnn_allow_tf32"])
+    torch.backends.cuda.matmul.allow_tf32 = bool(previous["cuda_matmul_allow_tf32"])
+    original_workspace = previous["cublas_workspace_config"]
+    if original_workspace is None:
+        os.environ.pop("CUBLAS_WORKSPACE_CONFIG", None)
+    else:
+        os.environ["CUBLAS_WORKSPACE_CONFIG"] = str(original_workspace)
+
+
 def train_decoder(
     *,
     run_manifest_path: Path,
@@ -701,6 +743,7 @@ def train_decoder(
         "cuda",
         enabled=(precision == "fp16" and device.type == "cuda"),
     )
+    determinism_state = _enable_deterministic_execution(torch)
 
     try:
         destination.mkdir(parents=False, exist_ok=False)
@@ -829,6 +872,15 @@ def train_decoder(
             "device": str(device),
             "precision": precision,
             "seed": seed,
+            "determinism": {
+                "torch_deterministic_algorithms": torch.are_deterministic_algorithms_enabled(),
+                "cudnn_deterministic": bool(torch.backends.cudnn.deterministic),
+                "cudnn_benchmark": bool(torch.backends.cudnn.benchmark),
+                "cudnn_allow_tf32": bool(torch.backends.cudnn.allow_tf32),
+                "cuda_matmul_allow_tf32": bool(torch.backends.cuda.matmul.allow_tf32),
+                "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
+                "scope": "same software versions and hardware; cross-device bit identity is not guaranteed",
+            },
             "recipe": recipe,
             "max_steps_override": max_steps,
             "optimizer": "AdamW",
@@ -883,6 +935,8 @@ def train_decoder(
     except Exception:
         shutil.rmtree(destination, ignore_errors=True)
         raise
+    finally:
+        _restore_deterministic_execution(torch, determinism_state)
 
 
 def build_parser() -> argparse.ArgumentParser:
