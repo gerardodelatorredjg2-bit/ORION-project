@@ -11,6 +11,7 @@ import datetime
 import gzip
 import hashlib
 import json
+import math
 import os
 import sqlite3
 import sys
@@ -100,6 +101,76 @@ def _open_input(path: Path) -> BinaryIO:
     return path.open("rb")
 
 
+def _extract_pii_signal(labels: Any) -> tuple[float, int] | None:
+    """Return the reviewed PII fraction/count, or None when the signal is unusable.
+
+    OASST1 JSON exports use a mapping (labels["pii"] = {value, count}); some
+    Parquet-to-JSON exports expose the same map as parallel name/value/count
+    arrays. We accept these representations only when exactly one valid PII
+    annotation exists and its count is positive.
+    """
+    entries: list[tuple[Any, Any]] = []
+    if isinstance(labels, dict):
+        if {"name", "value", "count"}.issubset(labels):
+            names, values, counts = labels.get("name"), labels.get("value"), labels.get("count")
+            if not (
+                isinstance(names, list)
+                and isinstance(values, list)
+                and isinstance(counts, list)
+                and len(names) == len(values) == len(counts)
+            ):
+                return None
+            entries = [
+                (name, {"value": value, "count": count})
+                for name, value, count in zip(names, values, counts)
+            ]
+        elif "pii" in labels:
+            entries = [("pii", labels.get("pii"))]
+        else:
+            return None
+    elif isinstance(labels, list):
+        entries = [
+            (item.get("name"), item)
+            for item in labels
+            if isinstance(item, dict) and item.get("name") == "pii"
+        ]
+        # A list with no PII record is not evidence of a clean message.
+        if not entries:
+            return None
+    else:
+        return None
+
+    pii_entries = [(name, value) for name, value in entries if name == "pii"]
+    if len(pii_entries) != 1:
+        return None
+    payload = pii_entries[0][1]
+    if not isinstance(payload, dict):
+        return None
+    value = payload.get("value")
+    count = payload.get("count")
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        or not 0.0 <= float(value) <= 1.0
+        or isinstance(count, bool)
+        or not isinstance(count, int)
+        or count <= 0
+    ):
+        return None
+    return float(value), count
+
+
+def _pii_filter_reason(row: dict[str, Any]) -> str | None:
+    signal = _extract_pii_signal(row.get("labels"))
+    if signal is None:
+        return "pii_signal_unavailable"
+    value, _count = signal
+    if value > 0.0:
+        return "pii_flagged"
+    return None
+
+
 def _read_rows(handle: BinaryIO, digest: Any):
     line_number = 0
     while True:
@@ -185,6 +256,8 @@ def _insert_row(
         filter_reason = "other_language"
     elif not text_valid:
         filter_reason = "invalid_text"
+    else:
+        filter_reason = _pii_filter_reason(row)
 
     eligible = filter_reason is None
     stored_text = text if text_valid else ""
@@ -489,6 +562,8 @@ def convert_oasst_messages(
             "El adaptador no descarga datos; el operador proporciona un JSONL/JSONL.GZ local del split indicado.",
             "El manifiesto y el auditor ORION siguen siendo la puerta final de admisión antes de entrenar.",
             "La selección rank=0 solo escoge respuestas mejor clasificadas según el campo rank del dataset.",
+            "Se excluyen mensajes con labels.pii.value positivo y también los que no tengan una señal PII válida y contada.",
+            "La señal PII agregada no garantiza ausencia de datos personales; una revisión manual independiente sigue siendo obligatoria.",
             "La aprobación de derechos es una revisión humana registrada, no una validación legal automática.",
         ],
     }
