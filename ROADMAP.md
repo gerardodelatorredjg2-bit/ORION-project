@@ -2,6 +2,21 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.49 — Revisión preliminar de derechos y filtro PII OASST1
+
+- [x] Documentar las declaraciones públicas y límites de licencia de OASST1 y FineWeb-2.
+- [x] Documentar la cláusula de Common Crawl relevante a contenido rastreado y usos de IA/ML.
+- [x] Mantener OASST1 y FineWeb-2 con `rights_review.status=pending`; ninguna descarga o ingesta queda autorizada.
+- [x] Exigir `labels.pii` válida y contada en los mensajes OASST1; excluir señales positivas y fallar cerrado ante señales ausentes/ambiguas.
+- [x] Preservar la estructura de ramas para no promover rank=1 cuando una respuesta preferida se excluya por PII.
+- [x] Añadir tests sintéticos de mensajes PII, etiquetas ausentes y formas JSON/Parquet del campo.
+- [x] Mantener Global-MMLU exclusivamente para evaluación y con test sellado.
+- [ ] Obtener una atestación humana de derechos/consentimiento y privacidad antes de admitir cualquier muestra OASST1 real.
+- [ ] Resolver derechos de contenido individual y riesgos contractuales por URL antes de reconsiderar FineWeb-2.
+- [ ] Solo tras aprobación humana, exportar un lote pequeño, revisarlo manualmente y volver a auditar hashes y splits.
+
+El expediente es una revisión pública preliminar, no asesoramiento jurídico ni una decisión de aprobación. El filtro `labels.pii` es imperfecto y no garantiza que el contenido aceptado esté libre de datos personales. La CI usa fixtures sintéticos, no ejemplos reales.
+
 ## 0.0.1.48 — Paridad multicontexto y límites de KV cache
 
 - [x] Añadir logits golden para prefills de 1, 2 y 3 tokens con el checkpoint sintético de referencia.
