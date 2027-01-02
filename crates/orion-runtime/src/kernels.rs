@@ -85,11 +85,7 @@ impl<'a> ValidatedTernary5Matrix<'a> {
     }
 
     /// Ejecuta una proyección usando la matriz validada y el backend SIMD disponible.
-    pub fn matvec(
-        &self,
-        activations: &[f32],
-        output: &mut [f32],
-    ) -> Result<(), Ternary5Error> {
+    pub fn matvec(&self, activations: &[f32], output: &mut [f32]) -> Result<(), Ternary5Error> {
         ternary5_matvec_f32_validated(
             self.packed_weights,
             self.rows,
@@ -126,8 +122,7 @@ pub fn ternary5_matvec_f32(
     if activations.len() != columns || output.len() != rows {
         return Err(Ternary5Error::InvalidLength);
     }
-    ValidatedTernary5Matrix::new(packed_weights, rows, columns, scales)?
-        .matvec(activations, output)
+    ValidatedTernary5Matrix::new(packed_weights, rows, columns, scales)?.matvec(activations, output)
 }
 
 const TERNARY5_SIMD_TILE_WEIGHTS: usize = 256;
@@ -324,20 +319,11 @@ mod tests {
                 let activations: Vec<f32> = (0..columns)
                     .map(|index| (index as f32 % 29.0) * 0.0625 - 0.75)
                     .collect();
-                let scales: Vec<f32> = (0..rows)
-                    .map(|row| 0.25 + row as f32 * 0.125)
-                    .collect();
+                let scales: Vec<f32> = (0..rows).map(|row| 0.25 + row as f32 * 0.125).collect();
                 let mut actual = vec![0.0_f32; rows];
 
-                ternary5_matvec_f32(
-                    &packed,
-                    rows,
-                    columns,
-                    &activations,
-                    &scales,
-                    &mut actual,
-                )
-                .expect("SIMD packed matvec");
+                ternary5_matvec_f32(&packed, rows, columns, &activations, &scales, &mut actual)
+                    .expect("SIMD packed matvec");
 
                 for row in 0..rows {
                     let start = row * columns;
@@ -375,8 +361,8 @@ mod tests {
         let mut packed = vec![0_u8; ternary5_encoded_len(total).expect("packed length")];
         encode_ternary5(&logical, &mut packed).expect("encode");
         let scales = [0.5_f32, 0.75, 1.25];
-        let view =
-            ValidatedTernary5Matrix::new(&packed, rows, columns, &scales).expect("validated matrix");
+        let view = ValidatedTernary5Matrix::new(&packed, rows, columns, &scales)
+            .expect("validated matrix");
         assert_eq!(view.rows(), rows);
         assert_eq!(view.columns(), columns);
 
@@ -385,7 +371,8 @@ mod tests {
                 .map(|index| ((index * 13 + seed * 7) % 47) as f32 * 0.03125 - 0.5)
                 .collect();
             let mut actual = [0.0_f32; 3];
-            view.matvec(&activations, &mut actual).expect("validated SIMD matvec");
+            view.matvec(&activations, &mut actual)
+                .expect("validated SIMD matvec");
 
             for row in 0..rows {
                 let start = row * columns;
