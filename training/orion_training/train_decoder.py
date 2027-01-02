@@ -18,6 +18,7 @@ import platform
 import random
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -31,7 +32,7 @@ from .preflight import (
 from .reference_decoder import ReferenceDecoderError, build_reference_decoder
 
 SEQUENCE_SCHEMA = "orion-sequence-dataset-1"
-TRAINER_VERSION = "0.2.0"
+TRAINER_VERSION = "0.3.0"
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
 
 
@@ -655,6 +656,143 @@ def _restore_deterministic_execution(torch: Any, previous: dict[str, Any]) -> No
         os.environ["CUBLAS_WORKSPACE_CONFIG"] = str(original_workspace)
 
 
+class _BufferedShuffleSampler:
+    """Buffered streaming shuffle whose exact position can be checkpointed."""
+
+    def __init__(
+        self,
+        reader: OrsqReader,
+        *,
+        buffer_size: int,
+        rng: random.Random,
+        state: dict[str, Any] | None = None,
+    ) -> None:
+        self.reader = reader
+        self.buffer_size = min(buffer_size, reader.header.sequence_count)
+        self.rng = rng
+        self.buffer: list[tuple[int, tuple[list[int], list[bool]]]] = []
+        self.source_index = 0
+        self.initialized = False
+
+        if state is None:
+            self._source = iter(self.reader.iter_sequences())
+            return
+
+        source_index = state.get("source_index")
+        buffer_indices = state.get("buffer_indices")
+        if (
+            isinstance(source_index, bool)
+            or not isinstance(source_index, int)
+            or not 0 <= source_index <= reader.header.sequence_count
+            or not isinstance(buffer_indices, list)
+            or len(buffer_indices) > self.buffer_size
+            or any(
+                isinstance(index, bool)
+                or not isinstance(index, int)
+                or not 0 <= index < source_index
+                for index in buffer_indices
+            )
+            or len(buffer_indices) != len(set(buffer_indices))
+        ):
+            raise TrainingError("estado del sampler no válido")
+        try:
+            recovered = reader.sequences_at(buffer_indices)
+        except OrsqError as exc:
+            raise TrainingError(f"no se pudo restaurar el buffer ORSQ: {exc}") from exc
+        self.source_index = source_index
+        self.buffer = [(index, recovered[index]) for index in buffer_indices]
+        self.initialized = True
+        source = reader.iter_sequences(start_index=source_index)
+        self._source = (
+            (source_index + offset, sequence)
+            for offset, sequence in enumerate(source)
+        )
+
+    def _pull(self) -> tuple[int, tuple[list[int], list[bool]]]:
+        sequence = next(self._source)
+        index = self.source_index
+        self.source_index += 1
+        return index, sequence
+
+    def __iter__(self) -> "_BufferedShuffleSampler":
+        return self
+
+    def __next__(self) -> tuple[list[int], list[bool]]:
+        if not self.initialized:
+            while len(self.buffer) < self.buffer_size:
+                try:
+                    self.buffer.append(self._pull())
+                except StopIteration:
+                    break
+            self.initialized = True
+        if not self.buffer:
+            raise StopIteration
+
+        selected_index = self.rng.randrange(len(self.buffer))
+        _record_index, sequence = self.buffer[selected_index]
+        try:
+            self.buffer[selected_index] = self._pull()
+        except StopIteration:
+            self.buffer.pop(selected_index)
+        return sequence
+
+    def state_dict(self) -> dict[str, Any]:
+        return {
+            "source_index": self.source_index,
+            "buffer_indices": [index for index, _sequence in self.buffer],
+        }
+
+
+def _save_resume_state(path: Path, payload: dict[str, Any], *, torch: Any) -> None:
+    """Atomically persist trusted PyTorch tensors and primitive metadata."""
+    target = Path(path)
+    if target.is_symlink():
+        raise TrainingError("resume_state no puede ser un enlace simbólico")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: Path | None = None
+    try:
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{target.name}.",
+            suffix=".tmp",
+            dir=str(target.parent),
+        )
+        temporary_path = Path(temporary_name)
+        with os.fdopen(descriptor, "wb") as handle:
+            torch.save(payload, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary_path, target)
+        temporary_path = None
+        try:
+            directory_fd = os.open(target.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        except OSError:
+            # Directory fsync is not supported on every filesystem.
+            pass
+    except Exception as exc:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+        raise TrainingError(f"no se pudo guardar el estado de reanudación: {exc}") from exc
+
+
+def _load_resume_state(path: Path, *, torch: Any) -> dict[str, Any]:
+    source = Path(path)
+    if source.is_symlink() or not source.is_file():
+        raise TrainingError("resume_state debe ser un archivo regular")
+    try:
+        payload = torch.load(source, map_location="cpu", weights_only=True)
+    except Exception as exc:
+        raise TrainingError(
+            f"no se pudo leer el estado de reanudación de forma segura: {exc}"
+        ) from exc
+    if not isinstance(payload, dict) or payload.get("schema_version") != "orion-training-resume-1":
+        raise TrainingError("schema_version del estado de reanudación no compatible")
+    return payload
+
+
 def train_decoder(
     *,
     run_manifest_path: Path,
@@ -665,6 +803,8 @@ def train_decoder(
     device_name: str = "auto",
     shuffle_buffer: int = 512,
     max_steps: int | None = None,
+    resume_state_path: Path | None = None,
+    checkpoint_every_steps: int = 100,
 ) -> dict[str, Any]:
     """Ejecuta el entrenamiento y publica un checkpoint Safetensors sin sobrescribir.
 
@@ -677,6 +817,12 @@ def train_decoder(
         isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 1
     ):
         raise TrainingError("max_steps debe ser un entero positivo")
+    if (
+        isinstance(checkpoint_every_steps, bool)
+        or not isinstance(checkpoint_every_steps, int)
+        or checkpoint_every_steps < 1
+    ):
+        raise TrainingError("checkpoint_every_steps debe ser un entero positivo")
     checked = validate_training_inputs(
         run_manifest_path=Path(run_manifest_path),
         preflight_report_path=Path(preflight_report_path),
@@ -746,45 +892,164 @@ def train_decoder(
     determinism_state = _enable_deterministic_execution(torch)
 
     try:
-        destination.mkdir(parents=False, exist_ok=False)
+        if resume_state_path is not None:
+            resolved_state = Path(resume_state_path).resolve(strict=False)
+            if (
+                resolved_state == sequence_root
+                or resolved_state.is_relative_to(sequence_root)
+                or resolved_state == resolved_destination
+                or resolved_state.is_relative_to(resolved_destination)
+            ):
+                raise TrainingError("resume_state debe estar fuera de ORSQ y del directorio de salida")
+
+        requested_epochs = float(recipe["epochs"])
+        sequence_count = checked.train_reader.header.sequence_count
+        total_scheduled_sequences = math.ceil(requested_epochs * sequence_count)
+        epoch_count = math.ceil(requested_epochs)
+        batch_size = recipe["micro_batch_size"]
+        accumulation = recipe["gradient_accumulation_steps"]
+
+        # The constant scheduler is explicit and checkpointed. A later schedule
+        # can replace it without changing the resume-state contract.
+        scheduler = torch.optim.lr_scheduler.LambdaLR(
+            optimizer,
+            lr_lambda=lambda _step: 1.0,
+        )
+
+        fingerprint = {
+            "run_manifest_sha256": checked.run_manifest_sha256,
+            "preflight_report_sha256": checked.preflight_report_sha256,
+            "sequence_manifest_sha256": checked.sequence_manifest_sha256,
+            "train_orsq_sha256": checked.train_orsq_sha256,
+            "validation_orsq_sha256": checked.validation_orsq_sha256,
+            "model_id": checked.run["model"]["model_id"],
+            "architecture": asdict(checked.architecture),
+            "recipe": recipe,
+            "precision": precision,
+            "device": str(device),
+            "shuffle_buffer": shuffle_buffer,
+            "torch_version": str(torch.__version__),
+        }
+
         total_train_loss = 0.0
         total_train_targets = 0
         optimizer_steps = 0
         trained_sequences = 0
-        requested_epochs = float(recipe["epochs"])
-        remaining_sequences = math.ceil(
-            requested_epochs * checked.train_reader.header.sequence_count
-        )
-        batch_size = recipe["micro_batch_size"]
-        accumulation = recipe["gradient_accumulation_steps"]
-        sequence_count = checked.train_reader.header.sequence_count
+        epoch_index = 0
+        epoch_sequences_consumed = 0
+        sampler_state: dict[str, Any] | None = None
+        resume_count = 0
 
-        for epoch_index in range(math.ceil(requested_epochs)):
-            epoch_budget = min(sequence_count, remaining_sequences)
-            remaining_sequences -= epoch_budget
+        if resume_state_path is not None and Path(resume_state_path).exists():
+            saved = _load_resume_state(Path(resume_state_path), torch=torch)
+            if saved.get("fingerprint") != fingerprint:
+                raise TrainingError(
+                    "el estado de reanudación pertenece a otra receta, modelo o conjunto ORSQ"
+                )
+            if saved.get("status") != "paused":
+                raise TrainingError("el estado de reanudación ya no está pausado")
+            try:
+                model.load_state_dict(saved["model"], strict=True)
+                optimizer.load_state_dict(saved["optimizer"])
+                scaler.load_state_dict(saved["scaler"])
+                scheduler.load_state_dict(saved["scheduler"])
+                progress = saved["progress"]
+                epoch_index = int(progress["epoch_index"])
+                epoch_sequences_consumed = int(progress["epoch_sequences_consumed"])
+                optimizer_steps = int(progress["optimizer_steps"])
+                trained_sequences = int(progress["trained_sequences"])
+                total_train_loss = float(progress["total_train_loss"])
+                total_train_targets = int(progress["total_train_targets"])
+                sampler_state = progress.get("sampler")
+                random.setstate(saved["rng"]["python"])
+                torch.set_rng_state(saved["rng"]["torch_cpu"])
+                if device.type == "cuda":
+                    cuda_states = saved["rng"].get("torch_cuda")
+                    if not isinstance(cuda_states, list) or len(cuda_states) != torch.cuda.device_count():
+                        raise TrainingError("el número de dispositivos CUDA cambió desde el checkpoint")
+                    torch.cuda.set_rng_state_all(cuda_states)
+                sampler_rng_state = saved["rng"]["sampler"]
+                rng.setstate(sampler_rng_state)
+                resume_count = int(saved.get("resume_count", 0)) + 1
+            except TrainingError:
+                raise
+            except Exception as exc:
+                raise TrainingError(f"el estado de reanudación está incompleto o es incompatible: {exc}") from exc
+            if not (
+                0 <= epoch_index <= epoch_count
+                and 0 <= epoch_sequences_consumed <= sequence_count
+                and optimizer_steps >= 0
+                and trained_sequences >= 0
+                and total_train_targets >= 0
+                and math.isfinite(total_train_loss)
+            ):
+                raise TrainingError("los contadores del estado de reanudación no son válidos")
+
+        determinism_state = _enable_deterministic_execution(torch)
+        steps_this_invocation = 0
+
+        def save_progress(status: str) -> None:
+            if resume_state_path is None:
+                return
+            payload = {
+                "schema_version": "orion-training-resume-1",
+                "status": status,
+                "fingerprint": fingerprint,
+                "resume_count": resume_count,
+                "model": model.state_dict(),
+                "optimizer": optimizer.state_dict(),
+                "scaler": scaler.state_dict(),
+                "scheduler": scheduler.state_dict(),
+                "progress": {
+                    "epoch_index": epoch_index,
+                    "epoch_sequences_consumed": epoch_sequences_consumed,
+                    "optimizer_steps": optimizer_steps,
+                    "trained_sequences": trained_sequences,
+                    "total_train_loss": total_train_loss,
+                    "total_train_targets": total_train_targets,
+                    "sampler": sampler.state_dict() if sampler is not None else sampler_state,
+                },
+                "rng": {
+                    "python": random.getstate(),
+                    "torch_cpu": torch.get_rng_state(),
+                    "torch_cuda": torch.cuda.get_rng_state_all() if device.type == "cuda" else [],
+                    "sampler": rng.getstate(),
+                },
+            }
+            _save_resume_state(Path(resume_state_path), payload, torch=torch)
+
+        # RNG state, when present, is restored after model/optimizer construction.
+        # Deterministic backend flags remain active for the full training run.
+
+        while epoch_index < epoch_count:
+            epoch_budget = min(
+                sequence_count,
+                max(0, total_scheduled_sequences - epoch_index * sequence_count),
+            )
             if epoch_budget <= 0:
                 break
-
+            sampler = _BufferedShuffleSampler(
+                checked.train_reader,
+                buffer_size=shuffle_buffer,
+                rng=rng,
+                state=sampler_state,
+            )
+            sampler_state = None
             accumulation_group: list[list[tuple[list[int], list[bool]]]] = []
             micro_batch: list[tuple[list[int], list[bool]]] = []
-            consumed = 0
-            stream = _buffered_shuffle(
-                checked.train_reader,
-                buffer_size=min(shuffle_buffer, sequence_count),
-                rng=rng,
-            )
-            for sequence in stream:
-                if consumed >= epoch_budget or (
-                    max_steps is not None and optimizer_steps >= max_steps
-                ):
-                    # Continúa drenando el ORSQ para completar su verificación SHA.
-                    continue
-                consumed += 1
+
+            while epoch_sequences_consumed < epoch_budget:
+                try:
+                    sequence = next(sampler)
+                except StopIteration as exc:
+                    raise TrainingError("el sampler terminó antes del presupuesto de época") from exc
+                epoch_sequences_consumed += 1
                 trained_sequences += 1
                 micro_batch.append(sequence)
                 if len(micro_batch) == batch_size:
                     accumulation_group.append(micro_batch)
                     micro_batch = []
+
                 if len(accumulation_group) == accumulation:
                     loss_sum, target_count = _optimizer_update(
                         model=model,
@@ -796,14 +1061,53 @@ def train_decoder(
                         device=device,
                         precision=precision,
                     )
+                    scheduler.step()
                     total_train_loss += loss_sum
                     total_train_targets += target_count
                     optimizer_steps += 1
+                    steps_this_invocation += 1
                     accumulation_group = []
+                    if resume_state_path is not None and optimizer_steps % checkpoint_every_steps == 0:
+                        sampler_state = sampler.state_dict()
+                        save_progress("paused")
+                    if (
+                        resume_state_path is not None
+                        and max_steps is not None
+                        and steps_this_invocation >= max_steps
+                        and epoch_sequences_consumed < epoch_budget
+                    ):
+                        sampler_state = sampler.state_dict()
+                        save_progress("paused")
+                        return {
+                            "schema_version": "orion-training-result-1",
+                            "trainer_version": TRAINER_VERSION,
+                            "status": "paused",
+                            "run_id": checked.run["run_id"],
+                            "model_id": checked.run["model"]["model_id"],
+                            "optimizer_steps": optimizer_steps,
+                            "epoch_index": epoch_index,
+                            "epoch_sequences_consumed": epoch_sequences_consumed,
+                            "resume_state": str(resume_state_path),
+                            "resume_count": resume_count,
+                        }
+                    if (
+                        resume_state_path is None
+                        and max_steps is not None
+                        and steps_this_invocation >= max_steps
+                        and epoch_sequences_consumed < epoch_budget
+                    ):
+                        break
+
+            # Finish the ORSQ pass even for fractional epochs or a debug stop;
+            # this verifies the file digest before the state is advanced.
+            for _remaining in sampler:
+                pass
+
             if micro_batch:
                 accumulation_group.append(micro_batch)
+                micro_batch = []
             if accumulation_group and (
-                max_steps is None or optimizer_steps < max_steps
+                max_steps is None or steps_this_invocation < max_steps
             ):
                 loss_sum, target_count = _optimizer_update(
                     model=model,
@@ -815,14 +1119,41 @@ def train_decoder(
                     device=device,
                     precision=precision,
                 )
+                scheduler.step()
                 total_train_loss += loss_sum
                 total_train_targets += target_count
                 optimizer_steps += 1
-            if max_steps is not None and optimizer_steps >= max_steps:
-                break
+                steps_this_invocation += 1
+
+            epoch_index += 1
+            epoch_sequences_consumed = 0
+            sampler_state = None
+            if resume_state_path is not None:
+                sampler = None
+                save_progress("paused")
+
+            if max_steps is not None and steps_this_invocation >= max_steps:
+                if resume_state_path is not None and epoch_index < epoch_count:
+                    return {
+                        "schema_version": "orion-training-result-1",
+                        "trainer_version": TRAINER_VERSION,
+                        "status": "paused",
+                        "run_id": checked.run["run_id"],
+                        "model_id": checked.run["model"]["model_id"],
+                        "optimizer_steps": optimizer_steps,
+                        "epoch_index": epoch_index,
+                        "epoch_sequences_consumed": 0,
+                        "resume_state": str(resume_state_path),
+                        "resume_count": resume_count,
+                    }
+                if resume_state_path is None:
+                    break
 
         if optimizer_steps <= 0 or total_train_targets <= 0:
             raise TrainingError("la receta no produjo ningún paso de optimización")
+        if resume_state_path is not None:
+            sampler = None
+            save_progress("completed")
         train_loss = total_train_loss / total_train_targets
         validation = _evaluate(
             model=model,
@@ -833,6 +1164,7 @@ def train_decoder(
             device=device,
             precision=precision,
         )
+        destination.mkdir(parents=False, exist_ok=False)
         shard_info = _save_safetensors_shards(
             model=model,
             architecture=checked.architecture,
@@ -884,7 +1216,10 @@ def train_decoder(
             "recipe": recipe,
             "max_steps_override": max_steps,
             "optimizer": "AdamW",
+            "scheduler": "constant",
             "optimizer_parameter_groups": optimizer_group_counts,
+            "resume_count": resume_count,
+            "resume_state": str(resume_state_path) if resume_state_path is not None else None,
             "initializer": initializer,
             "gradient_accumulation_steps": accumulation,
             "gradient_clip_norm": 1.0,
@@ -936,13 +1271,14 @@ def train_decoder(
         shutil.rmtree(destination, ignore_errors=True)
         raise
     finally:
-        _restore_deterministic_execution(torch, determinism_state)
+        if determinism_state is not None:
+            _restore_deterministic_execution(torch, determinism_state)
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="orion-train-decoder",
-        description="Entrena ORION_DECODER_V1 desde ORSQ validado y exporta Safetensors.",
+        description="Entrena ORION_DECODER_V1 desde ORSQ y permite reanudar checkpoints completos.",
     )
     parser.add_argument("--run-manifest", type=Path, required=True)
     parser.add_argument("--preflight-report", type=Path, required=True)
@@ -952,6 +1288,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--shuffle-buffer", type=int, default=512)
     parser.add_argument("--max-steps", type=int)
+    parser.add_argument(
+        "--resume-state",
+        type=Path,
+        help="archivo de estado completo: se crea al entrenar y se restaura si ya existe",
+    )
+    parser.add_argument("--checkpoint-every-steps", type=int, default=100)
     return parser
 
 
@@ -967,6 +1309,8 @@ def main(argv: list[str] | None = None) -> int:
             device_name=args.device,
             shuffle_buffer=args.shuffle_buffer,
             max_steps=args.max_steps,
+            resume_state_path=args.resume_state,
+            checkpoint_every_steps=args.checkpoint_every_steps,
         )
     except (TrainingError, OrsqError, PreflightError, OSError) as exc:
         print(f"orion-train-decoder: {exc}", file=sys.stderr)
