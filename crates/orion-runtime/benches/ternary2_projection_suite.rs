@@ -232,12 +232,12 @@ fn main() -> Result<(), Ternary5Error> {
     let i8_elapsed = i8_start.elapsed();
 
     let mut max_error = 0.0_f32;
-    for index in 0..storage.len() {
-        for (reference, candidate) in t5_outputs[index]
-            .iter()
-            .zip(&t2_outputs[index])
-            .chain(t5_outputs[index].iter().zip(&i8_outputs[index]))
-        {
+    for ((t5_output, t2_output), i8_output) in t5_outputs
+        .iter()
+        .zip(&t2_outputs)
+        .zip(&i8_outputs)
+    {
+        for (reference, candidate) in t5_output.iter().zip(t2_output).chain(t5_output.iter().zip(i8_output)) {
             max_error = max_error.max((reference - candidate).abs());
         }
     }
