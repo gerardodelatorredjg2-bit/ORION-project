@@ -1,5 +1,15 @@
 # Changelog
 
+## ORION 0.0.1.50
+
+- Activa algoritmos deterministas estrictos de PyTorch durante el entrenamiento y configura cuBLAS/cuDNN para evitar rutas conocidas no deterministas.
+- Desactiva TF32 y cuDNN benchmark durante el entrenamiento, y restaura al finalizar los flags globales y la variable de entorno modificados.
+- Registra en `training-report.json` los controles de determinismo y su alcance, junto con la semilla y las versiones de las bibliotecas.
+- Añade una prueba sintética que entrena dos veces con la misma semilla y compara hashes de shards Safetensors, pérdidas y pasos de optimización.
+- Mantiene intactas las restricciones de procedencia: no descarga ni ingiere datasets reales y no cambia ningún estado de aprobación.
+- La repetibilidad se exige dentro del mismo entorno de software/hardware; no se afirma igualdad bit a bit entre plataformas.
+- La reanudación con estado AdamW/GradScaler, scheduler, RNG y posición del sampler sigue pendiente.
+
 ## ORION 0.0.1.49
 
 - Añade un expediente de revisión preliminar de derechos y privacidad para OASST1, FineWeb-2 y la separación del benchmark Global-MMLU.
