@@ -25,6 +25,8 @@ Ejecución: [CI 53231213055](https://github.com/gerardodelatorredjg2-bit/ORION-p
 - Pesos: valores sintéticos deterministas en `{-1, 0, +1}`.
 - Se comparan TERNARY5 packed escalar, TERNARY5 SIMD experimental, sidecar TERNARY2 SIMD e i8 expandido.
 - El máximo error absoluto entre resultados fue 0 en los tres casos.
+- El benchmark mide el camino caliente por separado del reempaquetado y validación; son microbenchmarks en un runner compartido y los tiempos son orientativos, no una distribución estadística.
+- En este runner i8 expandido fue aproximadamente 1,9–2,3 veces más rápido que T2, pero ocupa cuatro veces más bytes.
 
 ### Resultados
 
@@ -48,11 +50,20 @@ Es el número aproximado de proyecciones que debe reutilizarse la matriz para re
 | 512 × 1.024 | 104.858 B | 131.072 B | 524.288 B |
 | 512 × 4.096 | 419.431 B | 524.288 B | 2.097.152 B |
 
-TERNARY5 es cinco veces menor que i8; T2 es cuatro veces menor que i8. T2 necesita un 25% más de memoria que TERNARY5. Aplicado solo como estimación a los ~99,7 MB teóricos de pesos TERNARY5 de ORION-Core, el sidecar rondaría 124,6 MB, unos 24,9 MB adicionales. Esto no es una medición RSS ni incluye escalas, runtime, tokenizer, allocator u otros buffers.
+TERNARY5 es cinco veces menor que i8; T2 es cuatro veces menor que i8. T2 necesita un 25% más de bytes empaquetados que TERNARY5. Para la configuración candidata ORION-Core-0.5B (211 matrices, 489.684.992 parámetros matriciales), el cálculo por tensor queda así:
+
+- Pesos TERNARY5: 97.937.077 B; sidecar T2: 122.421.248 B.
+- Escalas por fila: 1.544.192 B en ambas representaciones.
+- Parámetros RMSNorm F32: 249.856 B en ambas.
+- Total estimado TERNARY5: 99.731.125 B (99,73 MB / 95,11 MiB).
+- Total estimado con sidecar T2: 124.215.296 B (124,22 MB / 118,46 MiB).
+- Diferencia: 24.484.171 B (24,48 MB / 23,35 MiB).
+
+Es un cálculo del almacenamiento de pesos, escalas y normas para la configuración candidata; no es una medición RSS. Excluye ORX metadata, runtime, tokenizer, allocator, scratch, KV cache, activaciones y buffers temporales.
 
 ## Decisión actual
 
-El sidecar T2 supera el camino TERNARY5 escalar un 9–15% en el camino caliente del runner, con un coste inicial de reempaquetado y validación que se recupera tras unas 17–25 proyecciones por matriz. La ganancia es suficientemente interesante para continuar la investigación, pero todavía **no** para activar el sidecar en producción.
+El sidecar T2 supera el camino TERNARY5 escalar un 9–15% en el camino caliente del runner, con un coste inicial de reempaquetado y validación que se recupera tras unas 17–25 proyecciones por matriz. i8 sigue siendo más rápido en el runner, aunque cuadruplica el almacenamiento del sidecar. La ganancia de T2 frente a TERNARY5 es suficientemente interesante para continuar la investigación, pero todavía **no** para activar el sidecar en producción sin medir RSS y hardware físico.
 
 Se mantiene fuera del loader y del formato ORX. El runtime predeterminado no cambia. Antes de integrarlo se necesita:
 
