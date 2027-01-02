@@ -20,6 +20,14 @@ fn scalar_packed_matvec(
     scales: &[f32],
     output: &mut [f32],
 ) -> Result<(), Ternary5Error> {
+    if rows == 0
+        || columns == 0
+        || scales.len() != rows
+        || output.len() != rows
+        || activations.len() != columns
+    {
+        return Err(Ternary5Error::InvalidLength);
+    }
     for (row, result) in output.iter_mut().enumerate() {
         let row_start = row * columns;
         let mut offset = 0_usize;
