@@ -88,7 +88,7 @@ fn make_projection(
         rows,
         columns,
         t5,
-        t2,
+        t2: Vec::new(),
         i8,
         scales,
         activations,
