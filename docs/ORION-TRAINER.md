@@ -1,6 +1,6 @@
 # Entrenamiento ORION_DECODER_V1 desde ORSQ
 
-Estado: el entrenador de referencia se integra en ORION 0.0.1.43. La CI prueba el ciclo con fixtures sintéticos pequeños. No se ha ejecutado entrenamiento sobre un corpus real aprobado ni se ha creado un checkpoint real de ORION-Core.
+Estado: **ORION 0.0.1.51**. El trainer de referencia ejecuta entrenamiento ORSQ sintético de forma determinista y permite pausar/reanudar restaurando el estado completo de optimización. La CI valida el comportamiento con modelos y datos sintéticos pequeños. No se ha ejecutado entrenamiento sobre un corpus real aprobado ni se ha creado un checkpoint real de ORION-Core.
 
 ## Qué hace
 
@@ -13,8 +13,10 @@ Estado: el entrenador de referencia se integra en ORION 0.0.1.43. La CI prueba e
 - Abre solamente `train.orsq` y `validation.orsq`. No construye una ruta para `test.orsq`, no lee los metadatos del split test y no consume ejemplos de test.
 - Vuelve a validar ORSQ por streaming y verifica encabezados, límites, IDs, máscaras y SHA-256 durante la iteración.
 - Agrupa secuencias con padding a la derecha; desplaza labels y loss mask una posición para el objetivo causal.
-- Entrena con AdamW, acumulación de gradientes, clipping de gradiente y evaluación de pérdida en validation.
+- Entrena con AdamW, scheduler constante explícito, acumulación de gradientes, clipping determinista de gradiente y evaluación de pérdida en validation.
+- Activa algoritmos deterministas de PyTorch y desactiva TF32/cuDNN benchmark; en CPU fija temporalmente un hilo intra-op y restaura los valores globales al salir.
 - Exporta los parámetros F32 a Safetensors, divididos por embedding, capa y norma final, con índice estándar y hashes por shard.
+- Puede guardar y restaurar checkpoints completos de entrenamiento en un archivo externo mediante `--resume-state`, incluyendo modelo, AdamW, GradScaler, scheduler, RNG y posición del sampler.
 
 El preflight administrativo es un paso distinto y anterior: su función existente verifica la integridad de los tres JSONL y marca test como evaluación sellada. El proceso de entrenamiento de este módulo no vuelve a abrir los JSONL y no accede al artefacto test.
 
@@ -45,7 +47,7 @@ PYTHONPATH=training python -m orion_training.train_decoder \\
 - `model.safetensors.index.json`: mapa de nombres de tensor a shard y tamaño agregado.
 - `training-report.json`: pérdida train/validation, tokens supervisados, pasos, dispositivo, precisión, versiones y hashes de procedencia.
 
-Los checkpoints no incluyen el estado de AdamW ni permiten reanudar el optimizador. El index Safetensors conserva los nombres PyTorch; todavía hace falta el conversor específico a ORMF/ORX y la comprobación de paridad de logits con el runtime Rust.
+Los shards Safetensors finales contienen los pesos F32 del modelo, no el estado del optimizador. La reanudación usa un archivo externo independiente, con formato interno del trainer. El index Safetensors conserva los nombres PyTorch; todavía hace falta el conversor específico a ORMF/ORX y la comprobación de paridad de logits del checkpoint entrenado con el runtime Rust.
 
 ## Presupuesto de memoria de entrenamiento
 
@@ -58,7 +60,9 @@ El presupuesto de inferencia no debe confundirse con el de entrenamiento. Para e
 - Los únicos splits de entrada del entrenador son train y validation. Si el archivo de test existe, el entrenador no lo abre.
 - La aprobación de derechos sigue siendo una decisión humana documentada. El software no aprueba fuentes ni convierte los fixtures de CI en autorización de datos.
 - La CI usa un decoder pequeño y ORSQ sintético. Esto demuestra integración técnica y no mide el entrenamiento de 489.747.456 parámetros.
-- No hay scheduler, reanudación de entrenamiento, optimizador distribuido, conversión ORX ni evaluación de calidad de un modelo real en este hito.
+- El scheduler disponible es constante; no hay todavía scheduler variable ni optimizador distribuido.
+- La reanudación se valida en CPU con fixtures sintéticos; aún falta medir el coste de checkpoints completos, su throughput y su robustez en hardware de entrenamiento real.
+- La conversión ORX y la evaluación de calidad de un modelo real siguen pendientes.
 
 
 ## Reanudación exacta del entrenamiento
