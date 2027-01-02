@@ -431,8 +431,10 @@ impl<'a> ValidatedTernary2MatrixExperimental<'a> {
                         .checked_add(row_offset)
                         .and_then(|value| value.checked_add(tile_index))
                         .ok_or(Ternary5Error::InvalidLength)?;
-                    *decoded_value =
-                        ternary2_decode_code(ternary2_code_at(self.packed_weights, flat_index)?)?;
+                    let code = ternary2_code_at(self.packed_weights, flat_index)?;
+                    // Construction already rejected reserved code 0b11. Map the
+                    // three valid values branchlessly in the hot matvec loop.
+                    *decoded_value = i8::from(code == 0b01) - i8::from(code == 0b10);
                 }
                 let tile_end = row_offset
                     .checked_add(tile_len)
