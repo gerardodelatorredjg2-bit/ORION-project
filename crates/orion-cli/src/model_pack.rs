@@ -977,7 +977,7 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
     use orion_runtime::decoder_layer::DecoderLayerScratch;
-    use orion_runtime::decoder_model::{DecoderModelScratch, OrionDecoder};
+    use orion_runtime::decoder_model::{DecoderModelError, DecoderModelScratch, OrionDecoder};
     use orion_runtime::generation::AutoregressiveModel;
     use orion_runtime::model_loader::load_decoder_artifact;
     use orion_tokenizer::{train_byte_bpe, BpeTrainingConfig};
@@ -1309,6 +1309,58 @@ mod tests {
             next_token = step_greedy as u32;
         }
         assert_eq!(session.context_len(), decoder_config.max_context as usize);
+
+        // ContextFull must be a non-mutating boundary error: preserve both the
+        // completed cache and the caller's logits buffer.
+        let mut overflow_logits = vec![123.0_f32; decoder_config.vocabulary_size];
+        assert_eq!(
+            session.advance(next_token, &mut overflow_logits),
+            Err(DecoderModelError::ContextFull)
+        );
+        assert_eq!(session.context_len(), decoder_config.max_context as usize);
+        assert!(overflow_logits.iter().all(|value| *value == 123.0));
+
+        // Repeated prefill calls must rebuild the requested context instead of
+        // retaining KV entries from the previous full-length generation.
+        let prefill_variants = fixture["prefill_variants"].as_array().unwrap();
+        assert_eq!(prefill_variants.len(), 3);
+        let mut variant_logits = vec![0.0_f32; decoder_config.vocabulary_size];
+        for (variant_index, variant) in prefill_variants.iter().enumerate() {
+            let sequence = variant["sequence"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|value| value.as_u64().unwrap() as u32)
+                .collect::<Vec<_>>();
+            session.prefill(&sequence, &mut variant_logits).unwrap();
+            let expected_context_len = variant["context_len"].as_u64().unwrap() as usize;
+            assert_eq!(session.context_len(), expected_context_len);
+            assert_eq!(expected_context_len, variant_index + 1);
+            assert!(variant_logits.iter().all(|value| value.is_finite()));
+
+            let expected = variant["sampled_logits"].as_array().unwrap();
+            assert_eq!(indices.len(), expected.len());
+            for (index, expected_value) in indices.iter().zip(expected) {
+                let index = index.as_u64().unwrap() as usize;
+                let expected_value = expected_value.as_f64().unwrap() as f32;
+                let actual = variant_logits[index];
+                let difference = (actual - expected_value).abs();
+                assert!(
+                    difference <= 3.0e-5,
+                    "prefill variant {variant_index} logit[{index}] differs from PyTorch golden: actual={actual}, expected={expected_value}, abs_diff={difference}"
+                );
+            }
+            let mut variant_greedy = 0_usize;
+            for index in 1..variant_logits.len() {
+                if variant_logits[index] > variant_logits[variant_greedy] {
+                    variant_greedy = index;
+                }
+            }
+            assert_eq!(
+                variant_greedy,
+                variant["expected_greedy_token"].as_u64().unwrap() as usize
+            );
+        }
 
         let _ = fs::remove_dir_all(&temp);
     }
