@@ -64,10 +64,7 @@ fn run_case(rows: usize, columns: usize, iterations: usize) -> Result<(), Ternar
 
     let start = Instant::now();
     for _ in 0..iterations {
-        black_box(&validated).matvec(
-            black_box(&activations),
-            black_box(&mut simd_output),
-        )?;
+        black_box(&validated).matvec(black_box(&activations), black_box(&mut simd_output))?;
     }
     let simd_elapsed = start.elapsed();
 
@@ -124,9 +121,7 @@ fn run_case(rows: usize, columns: usize, iterations: usize) -> Result<(), Ternar
         matrix.len(),
         matrix.len() as f64 / packed.len() as f64
     );
-    println!(
-        "weights/s: SIMD={simd_rate:.0}, packed-scalar={scalar_rate:.0}, i8={i8_rate:.0}"
-    );
+    println!("weights/s: SIMD={simd_rate:.0}, packed-scalar={scalar_rate:.0}, i8={i8_rate:.0}");
     println!(
         "SIMD vs packed-scalar: {:.3}x; SIMD vs i8: {:.3}x; max error: {max_error:.8}",
         simd_rate / scalar_rate,
