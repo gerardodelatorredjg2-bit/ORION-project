@@ -41,3 +41,7 @@ harness = false
 [[bench]]
 name = "decoder_matrix_compare"
 harness = false
+
+[[bench]]
+name = "ternary2_projection_suite"
+harness = false
