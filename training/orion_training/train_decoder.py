@@ -615,7 +615,7 @@ def _select_device(torch: Any, requested: str) -> Any:
     return torch.device(requested)
 
 
-def _enable_deterministic_execution(torch: Any) -> dict[str, Any]:
+def _enable_deterministic_execution(torch: Any, *, device: Any) -> dict[str, Any]:
     """Enable strict deterministic PyTorch execution and return the previous process settings."""
     cudnn = torch.backends.cudnn
     cuda_matmul = torch.backends.cuda.matmul
@@ -626,6 +626,7 @@ def _enable_deterministic_execution(torch: Any) -> dict[str, Any]:
         "cudnn_benchmark": bool(cudnn.benchmark),
         "cudnn_allow_tf32": bool(cudnn.allow_tf32),
         "cuda_matmul_allow_tf32": bool(cuda_matmul.allow_tf32),
+        "torch_num_threads": torch.get_num_threads(),
         "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
     }
     # PyTorch requires this before the first CUDA BLAS operation for deterministic
@@ -636,6 +637,11 @@ def _enable_deterministic_execution(torch: Any) -> dict[str, Any]:
     cudnn.benchmark = False
     cudnn.allow_tf32 = False
     cuda_matmul.allow_tf32 = False
+    # CPU reductions used by global gradient clipping can vary at the last
+    # floating-point bit with thread scheduling. Pin one intra-op thread for
+    # repeatable CPU updates, then restore the caller's setting.
+    if device.type == "cpu":
+        torch.set_num_threads(1)
     return previous
 
 
@@ -649,6 +655,7 @@ def _restore_deterministic_execution(torch: Any, previous: dict[str, Any]) -> No
     torch.backends.cudnn.benchmark = bool(previous["cudnn_benchmark"])
     torch.backends.cudnn.allow_tf32 = bool(previous["cudnn_allow_tf32"])
     torch.backends.cuda.matmul.allow_tf32 = bool(previous["cuda_matmul_allow_tf32"])
+    torch.set_num_threads(int(previous["torch_num_threads"]))
     original_workspace = previous["cublas_workspace_config"]
     if original_workspace is None:
         os.environ.pop("CUBLAS_WORKSPACE_CONFIG", None)
@@ -885,7 +892,7 @@ def train_decoder(
         "cuda",
         enabled=(precision == "fp16" and device.type == "cuda"),
     )
-    determinism_state = _enable_deterministic_execution(torch)
+    determinism_state = _enable_deterministic_execution(torch, device=device)
 
     try:
         if resume_state_path is not None:
@@ -1205,6 +1212,7 @@ def train_decoder(
                 "cudnn_benchmark": bool(torch.backends.cudnn.benchmark),
                 "cudnn_allow_tf32": bool(torch.backends.cudnn.allow_tf32),
                 "cuda_matmul_allow_tf32": bool(torch.backends.cuda.matmul.allow_tf32),
+                "torch_num_threads": torch.get_num_threads(),
                 "cublas_workspace_config": os.environ.get("CUBLAS_WORKSPACE_CONFIG"),
                 "scope": "same software versions and hardware; cross-device bit identity is not guaranteed",
             },
