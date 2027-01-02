@@ -96,7 +96,7 @@
         "Repository exposes spa_Latn train and test shards.",
         "Dataset metadata declares ODC-By; the repository card describes ODC-By 1.0.",
         "The official ODC-By 1.0 text says its coverage of the Database does not cover independent rights in individual Contents (sections 2.2 and 2.4).",
-        "Common Crawl's current Terms of Use state that Crawled Content may be subject to separate origin terms, place responsibility for content on its originator, require respect for third-party rights and include an express indemnity clause for claims involving AI/ML training (sections 2, 3 and 7)."
+        "Common Crawl's current Terms of Use state that Crawled Content may be subject to separate origin terms, place responsibility for content on its originator, require respect for third-party rights and include an express indemnity clause for claims involving AI/ML training (sections 2, 3 and 9)."
       ],
       "proposed_filter": {
         "training_split": "train",
