@@ -702,11 +702,7 @@ class _BufferedShuffleSampler:
         self.source_index = source_index
         self.buffer = [(index, recovered[index]) for index in buffer_indices]
         self.initialized = True
-        source = reader.iter_sequences(start_index=source_index)
-        self._source = (
-            (source_index + offset, sequence)
-            for offset, sequence in enumerate(source)
-        )
+        self._source = iter(reader.iter_sequences(start_index=source_index))
 
     def _pull(self) -> tuple[int, tuple[list[int], list[bool]]]:
         sequence = next(self._source)
@@ -1260,7 +1256,7 @@ def train_decoder(
                 "Only train.orsq is used for gradient updates.",
                 "validation.orsq is used only for loss evaluation.",
                 "No test path or test file is opened by this trainer.",
-                "Checkpoint tensors are F32 master parameters; optimizer state is not included.",
+                "Safetensors stores F32 model weights only; the optional external resume-state file stores optimizer and RNG state.",
                 "This report records a training run, not a quality certification or Rust-logit parity result.",
             ],
         }
