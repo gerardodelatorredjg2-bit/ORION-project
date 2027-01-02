@@ -210,3 +210,12 @@ No se llamará beta a ORION-Core por crear un checkpoint. Debe:
 - Qwen2.5-0.5B-Instruct: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct
 - Alfa 1 training report: https://arxiv.org/abs/2612.14880
 - Knowledge distillation survey (2026): https://futuretech.mit.edu/publication/knowledge-distillation-in-large-language-models-from-model-compression-to-capability-transfer
+
+
+## 3.5. Reproducibilidad estricta del trainer: 0.0.1.50
+
+El trainer activa temporalmente `torch.use_deterministic_algorithms(True)`, desactiva los caminos TF32 y fija los flags de cuDNN. En CUDA configura `CUBLAS_WORKSPACE_CONFIG=:4096:8` antes de las operaciones BLAS. Los valores globales previos de PyTorch/backend y la variable de entorno se restauran al terminar, incluso si la ejecución falla.
+
+El informe de entrenamiento registra esos controles junto con las versiones de Python, PyTorch y Safetensors, la semilla y los hashes de todos los insumos. La CI ejecuta dos entrenamientos sobre el mismo ORSQ sintético y exige hashes de shards y pérdidas idénticos. Esta comprobación valida la ruta CPU de referencia; no demuestra identidad bit a bit entre GPUs, generaciones de hardware, drivers o versiones de bibliotecas. El modo determinista puede fallar expresamente cuando PyTorch detecta una operación sin implementación determinista, en vez de continuar silenciosamente con resultados no reproducibles.
+
+La reanudación de una ejecución conservando estado AdamW, GradScaler, scheduler y posición exacta del sampler sigue siendo una tarea separada; los checkpoints Safetensors publicados en este hito continúan conteniendo pesos, no estado del optimizador.
