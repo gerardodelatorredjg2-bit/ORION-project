@@ -361,6 +361,53 @@ mod tests {
     }
 
     #[test]
+    fn validated_ternary5_view_reuses_packed_weights_for_multiple_vectors() {
+        let rows = 3_usize;
+        let columns = 257_usize;
+        let total = rows * columns;
+        let logical: Vec<i8> = (0..total)
+            .map(|index| match (index * 19 + index / 11) % 3 {
+                0 => -1,
+                1 => 0,
+                _ => 1,
+            })
+            .collect();
+        let mut packed = vec![0_u8; ternary5_encoded_len(total).expect("packed length")];
+        encode_ternary5(&logical, &mut packed).expect("encode");
+        let scales = [0.5_f32, 0.75, 1.25];
+        let view =
+            ValidatedTernary5Matrix::new(&packed, rows, columns, &scales).expect("validated matrix");
+        assert_eq!(view.rows(), rows);
+        assert_eq!(view.columns(), columns);
+
+        for seed in 0..4 {
+            let activations: Vec<f32> = (0..columns)
+                .map(|index| ((index * 13 + seed * 7) % 47) as f32 * 0.03125 - 0.5)
+                .collect();
+            let mut actual = [0.0_f32; 3];
+            view.matvec(&activations, &mut actual).expect("validated SIMD matvec");
+
+            for row in 0..rows {
+                let start = row * columns;
+                let end = start + columns;
+                let expected_sum = logical[start..end]
+                    .iter()
+                    .zip(&activations)
+                    .fold(0.0_f32, |sum, (&weight, &activation)| {
+                        sum + f32::from(weight) * activation
+                    });
+                let expected = expected_sum * scales[row];
+                let tolerance = 1.0e-4 * expected.abs().max(1.0);
+                assert!(
+                    (actual[row] - expected).abs() <= tolerance,
+                    "seed={seed}, row={row}, actual={}, expected={expected}",
+                    actual[row]
+                );
+            }
+        }
+    }
+
+    #[test]
     fn ternary_matvec_rejects_invalid_shapes() {
         assert_eq!(
             ternary5_matvec_f32(&[], 0, 4, &[1.0; 4], &[], &mut []),
