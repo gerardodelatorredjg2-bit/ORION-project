@@ -220,7 +220,7 @@ fn ternary5_row_dot_simd_experimental(
         let activation_end = row_offset
             .checked_add(tile_len)
             .ok_or(Ternary5Error::InvalidLength)?;
-        sum += crate::simd::ternary5_dot_f32(
+        sum += crate::simd::ternary_dot_f32_experimental(
             &decoded_tile[..tile_len],
             &activations[row_offset..activation_end],
         );
