@@ -1,5 +1,16 @@
 # Changelog
 
+## ORION 0.0.1.49
+
+- Añade un expediente de revisión preliminar de derechos y privacidad para OASST1, FineWeb-2 y la separación del benchmark Global-MMLU.
+- Mantiene todas las fuentes en `pending`; no autoriza descargas, exportaciones ni entrenamiento con datos reales.
+- Endurece el adaptador OASST1: exige una señal `labels.pii` válida y contada, excluye cualquier valor positivo y falla cerrado ante etiquetas ausentes, duplicadas o malformadas.
+- Admite tanto el mapa JSON `labels.pii={value,count}` como la representación Parquet `name/value/count`.
+- Añade pruebas para PII positivo, señal ausente/invalidada y no promoción de respuestas rank inferiores.
+- Documenta que la señal PII es solo un filtro inicial y no certifica que los textos restantes estén libres de datos personales.
+
+El estado del dataset sigue requiriendo una revisión humana de licencias, consentimiento, privacidad y condiciones de uso. No se han procesado datos reales ni entrenado pesos ORION-Core.
+
 ## ORION 0.0.1.48
 
 - Añade logits golden de PyTorch para prefill con contextos de 1, 2 y 3 tokens usando exactamente los mismos pesos del checkpoint sintético.

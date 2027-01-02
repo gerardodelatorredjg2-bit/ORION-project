@@ -63,8 +63,11 @@ class OasstAdapterTests(unittest.TestCase):
         deleted: bool = False,
         review_result: bool = True,
         tree_id: str = "tree-1",
+        pii_value: float = 0.0,
+        pii_count: int = 3,
+        include_pii_label: bool = True,
     ) -> dict:
-        return {
+        row = {
             "message_id": message_id,
             "parent_id": parent_id,
             "message_tree_id": tree_id,
@@ -77,6 +80,9 @@ class OasstAdapterTests(unittest.TestCase):
             "review_result": review_result,
             "tree_state": "ready_for_export",
         }
+        if include_pii_label:
+            row["labels"] = {"pii": {"value": pii_value, "count": pii_count}}
+        return row
 
     def write_input(self, rows: list[dict]) -> None:
         with gzip.open(self.input, "wt", encoding="utf-8", newline="\n") as output:
@@ -211,6 +217,91 @@ class OasstAdapterTests(unittest.TestCase):
         )
         self.assertEqual(audit_report["status"], "ready")
         self.assertEqual(audit_report["accepted_records"], 3)
+
+    def test_filters_positive_or_unavailable_pii_without_promoting_lower_rank(self) -> None:
+        self.write_registry(approved=True)
+        self.write_input(
+            [
+                self.row("clean-user", None, "prompter", "¿Qué es una estrella?"),
+                self.row("clean-assistant", "clean-user", "assistant", "Una esfera de plasma.", rank=0),
+                self.row("pii-user", None, "prompter", "Pregunta con respuesta marcada PII."),
+                self.row(
+                    "pii-best",
+                    "pii-user",
+                    "assistant",
+                    "Respuesta preferida con PII.",
+                    rank=0,
+                    pii_value=0.25,
+                ),
+                self.row(
+                    "pii-lower",
+                    "pii-user",
+                    "assistant",
+                    "Respuesta alternativa sin marca PII.",
+                    rank=1,
+                ),
+                self.row(
+                    "unknown-user",
+                    None,
+                    "prompter",
+                    "Pregunta sin etiqueta PII verificable.",
+                    include_pii_label=False,
+                ),
+                self.row("unknown-assistant", "unknown-user", "assistant", "Respuesta.", rank=0),
+            ]
+        )
+
+        report = self.convert()
+        records = [
+            json.loads(line)
+            for line in self.output.read_text(encoding="utf-8").splitlines()
+        ]
+
+        self.assertEqual([item["id"] for item in records], ["oasst1-clean-assistant"])
+        self.assertEqual(report["source_counts"]["pii_flagged"], 1)
+        self.assertEqual(report["source_counts"]["pii_signal_unavailable"], 1)
+        self.assertEqual(
+            report["rejected_conversations"]["filtered_ancestor:pii_signal_unavailable"],
+            1,
+        )
+        serialized = json.dumps(records, ensure_ascii=False)
+        for excluded in ("pii-best", "pii-lower", "unknown-user", "unknown-assistant"):
+            self.assertNotIn(excluded, serialized)
+
+    def test_rejects_invalid_pii_counts_or_duplicate_pii_labels(self) -> None:
+        self.write_registry(approved=True)
+        invalid_rows = [
+            self.row("p0", None, "prompter", "Pregunta."),
+            self.row(
+                "a0",
+                "p0",
+                "assistant",
+                "Respuesta.",
+                rank=0,
+                pii_count=0,
+            ),
+        ]
+        self.write_input(invalid_rows)
+        with self.assertRaisesRegex(OasstImportError, "no se generaron conversaciones"):
+            self.convert()
+        self.assertFalse(self.output.exists())
+
+        self.output.unlink(missing_ok=True)
+        duplicate = self.row(
+            "a1",
+            "p0",
+            "assistant",
+            "Respuesta duplicada.",
+            rank=0,
+        )
+        duplicate["labels"] = [
+            {"name": "pii", "value": 0.0, "count": 2},
+            {"name": "pii", "value": 0.0, "count": 2},
+        ]
+        self.write_input([invalid_rows[0], duplicate])
+        with self.assertRaisesRegex(OasstImportError, "no se generaron conversaciones"):
+            self.convert()
+        self.assertFalse(self.output.exists())
 
     def test_aborts_on_malformed_json_instead_of_omitting_a_possible_sibling(self) -> None:
         self.write_registry(approved=True)

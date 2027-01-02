@@ -1,6 +1,6 @@
 {
   "schema_version": "orion-core-source-registry-1",
-  "registry_date": "2026-12-29",
+  "registry_date": "2027-01-02",
   "project": "ORION-Core",
   "status": "candidate_inventory_only",
   "policy": {
@@ -22,7 +22,9 @@
       "evidence": [
         "Dataset card reports human-generated, human-annotated conversation messages in 35 languages, including Spanish.",
         "Dataset card reports 84,437 train and 4,401 validation messages in the Hub parquet export.",
-        "Repository LICENSE file is Apache License 2.0."
+        "Repository LICENSE file is Apache License 2.0.",
+        "Hugging Face dataset card labels the repository apache-2.0 and the OpenAssistant FAQ states that the data is released under Apache-2.0; this is a public license declaration, not a record-by-record privacy or consent audit.",
+        "The dataset card documents the message-level labels.pii value/count signal. ORION's adapter now rejects positive PII labels and missing or invalid PII signals; this signal does not prove that the remaining text is free of personal information."
       ],
       "proposed_filter": {
         "tree_state": "ready_for_export",
@@ -54,13 +56,16 @@
           "message_tree_id",
           "parent_id",
           "rank"
-        ]
+        ],
+        "pii_policy": "Require exactly one valid labels.pii annotation with count > 0 and value == 0. Exclude value > 0 and fail closed on missing/invalid signals. This filter is only a first-pass sieve, not a residual-PII guarantee."
       },
       "known_risks": [
         "Crowd-sourced content still requires review of privacy, consent, PII and contribution terms.",
         "The flat export is a message table, not ready-made ORION SFT conversations.",
         "The source contains a synthetic flag; records marked synthetic must be excluded from this human-conversation candidate.",
-        "The native validation split must not be merged into training."
+        "The native validation split must not be merged into training.",
+        "The labels.pii field is an aggregate annotation signal, not an exhaustive detector; false negatives and unlabelled private information may remain.",
+        "The dataset was produced by worldwide crowdsourcing; human review must assess contributor terms/consent, privacy expectations, personal data and any limitations on the intended model-training and model-release uses."
       ],
       "decision": "priority_candidate_after_human_rights_and_privacy_review",
       "rights_review": {
@@ -89,7 +94,9 @@
       "evidence": [
         "Dataset card describes FineWeb-2 as a multilingual web-text corpus with 1,000+ languages.",
         "Repository exposes spa_Latn train and test shards.",
-        "Dataset metadata declares ODC-By; the repository card describes ODC-By 1.0."
+        "Dataset metadata declares ODC-By; the repository card describes ODC-By 1.0.",
+        "The official ODC-By 1.0 text says its coverage of the Database does not cover independent rights in individual Contents (sections 2.2 and 2.4).",
+        "Common Crawl's current Terms of Use state that Crawled Content may be subject to separate origin terms, place responsibility for content on its originator, require respect for third-party rights and include an express indemnity clause for claims involving AI/ML training (sections 2, 3 and 9)."
       ],
       "proposed_filter": {
         "training_split": "train",
@@ -117,7 +124,8 @@
         "ODC-By licenses the database, not automatically each included webpage or text; third-party copyright, privacy and other rights may apply.",
         "The web corpus requires URL-level provenance and policy screening before any ingestion.",
         "Dataset Viewer is unavailable for the queried language config; exact row counts and a reproducible streaming export still need verification.",
-        "No data should be admitted solely because the Hub tag says odc-by."
+        "No data should be admitted solely because the Hub tag says odc-by.",
+        "The current Common Crawl Terms of Use include a broad third-party-claim indemnity covering AI/ML training uses; the implications require legal review before any FineWeb-2 ingestion."
       ],
       "decision": "defer_until_document_level_rights_and_filtering_are_reviewed",
       "rights_review": {
