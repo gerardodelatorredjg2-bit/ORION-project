@@ -1,5 +1,14 @@
 # Changelog
 
+## ORION 0.0.1.52
+
+- Añade producto punto TERNARY5 AVX2 y NEON con fallback escalar y dispatch por capacidad de CPU.
+- Decodifica temporalmente bloques de 256 valores ternarios para vectorizar sin expandir las matrices completas.
+- Añade `ValidatedTernary5Matrix`: valida códigos, padding y escalas una vez y permite reutilizar los pesos comprimidos en las iteraciones de inferencia.
+- Actualiza el benchmark para medir la vista validada reutilizable e informar el backend seleccionado.
+- Añade tests de equivalencia para filas largas, offsets de grupo, colas SIMD y varias activaciones sobre la misma vista.
+- La CI comprueba equivalencia en el backend del runner y compilación cruzada AArch64; las mediciones físicas x86/ARM y el impacto en inferencia completa siguen pendientes.
+
 ## ORION 0.0.1.51
 
 - Añade checkpoint de estado completo del trainer con escritura atómica, restauración segura mediante `weights_only=True` y fingerprint de entradas.
