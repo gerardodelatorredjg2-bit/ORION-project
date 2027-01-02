@@ -2,6 +2,19 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.48 — Paridad multicontexto y límites de KV cache
+
+- [x] Añadir logits golden para prefills de 1, 2 y 3 tokens con el checkpoint sintético de referencia.
+- [x] Comparar los tres prefills en PyTorch y Rust con doce logits y la misma tolerancia numérica.
+- [x] Repetir `prefill` sobre una sesión existente y comprobar que el contexto anterior no contamina la nueva sesión.
+- [x] Al alcanzar ocho tokens, rechazar un `advance` extra con `ContextFull` sin alterar contexto ni buffer de salida.
+- [x] Probar el decoder PyTorch con tres semillas y contextos 1, 2, 8, 32 y 64.
+- [x] Ejecutar las comprobaciones junto a empaquetado Safetensors→ORX y carga del runtime en CI.
+- [ ] Ampliar los golden Rust a otros conjuntos de pesos, seeds y una segunda configuración arquitectónica.
+- [ ] Repetir la paridad con un checkpoint ORION-Core real después de aprobar los datos y completar un entrenamiento autorizado.
+
+Las semillas adicionales ejercitan estabilidad/causalidad del decoder PyTorch. La paridad Rust sigue usando un checkpoint sintético de 1.236 parámetros; esto no demuestra calidad conversacional ni el modelo 0.5B.
+
 ## 0.0.1.47 — Paridad multistep de KV cache
 
 - [x] Extender el fixture dorado para cuatro tokens generados consecutivamente después del prompt.

@@ -1,5 +1,15 @@
 # Changelog
 
+## ORION 0.0.1.48
+
+- Añade logits golden de PyTorch para prefill con contextos de 1, 2 y 3 tokens usando exactamente los mismos pesos del checkpoint sintético.
+- Comprueba en Rust esos tres tamaños mediante `prefill` repetido sobre la misma sesión, verificando que cada llamada reinicia y reconstruye correctamente el contexto.
+- Comprueba que un quinto `advance` después de llenar los ocho slots devuelve `ContextFull` sin cambiar la longitud de la sesión ni el buffer de logits.
+- Añade pruebas del decoder de referencia con tres semillas independientes y longitudes de contexto 1, 2, 8, 32 y 64.
+- Mantiene el límite de paridad numérica y la separación total respecto a cualquier corpus real o split test.
+
+La validación cubre un solo checkpoint sintético de 1.236 parámetros; las semillas adicionales prueban robustez del forward PyTorch, no paridad Rust de otros checkpoints.
+
 ## ORION 0.0.1.47
 
 - Extiende la prueba dorada de ORION_DECODER_V1 desde un único `advance` a cuatro avances consecutivos.
