@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.51 — reanudación segura y reproducible del entrenamiento**. El trainer activa algoritmos deterministas de PyTorch, registra sus controles y comprueba que dos ejecuciones CPU sintéticas con la misma semilla producen exactamente los mismos tensores de pesos y pérdidas. Ahora también puede pausar y reanudar restaurando AdamW, GradScaler, scheduler, RNG y posición del sampler ORSQ, con prueba de equivalencia frente a una ejecución continua. La revisión de derechos de 0.0.1.49 sigue vigente: OASST1 y FineWeb-2 continúan pendientes de decisión humana; no hay ingesta real, corpus aprobado ni pesos ORION-Core entrenados.
+> Estado: **0.0.1.52 — SIMD TERNARY5 y reanudación segura del trainer**. El runtime añade producto punto AVX2/NEON con fallback escalar y tiles temporales acotados; los pesos permanecen empaquetados. La vista TERNARY5 validada permite reutilizar la matriz sin revalidar todos los códigos por token. El trainer conserva reproducibilidad determinista y pausa/reanudación completa. La CI comprueba equivalencia en su runner y compilación AArch64; las mediciones físicas y de inferencia completa siguen pendientes. La revisión de derechos de 0.0.1.49 continúa vigente: no hay corpus real aprobado ni pesos ORION-Core entrenados.
 
 ## Objetivo
 
