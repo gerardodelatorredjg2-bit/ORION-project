@@ -59,3 +59,27 @@ El presupuesto de inferencia no debe confundirse con el de entrenamiento. Para e
 - La aprobación de derechos sigue siendo una decisión humana documentada. El software no aprueba fuentes ni convierte los fixtures de CI en autorización de datos.
 - La CI usa un decoder pequeño y ORSQ sintético. Esto demuestra integración técnica y no mide el entrenamiento de 489.747.456 parámetros.
 - No hay scheduler, reanudación de entrenamiento, optimizador distribuido, conversión ORX ni evaluación de calidad de un modelo real en este hito.
+
+
+## Reanudación exacta del entrenamiento
+
+El trainer puede guardar un estado completo en un archivo externo al directorio ORSQ y al directorio final del checkpoint. Usa `--resume-state` con una ruta nueva para activar la escritura periódica; si el archivo ya existe, el trainer lo carga y continúa esa ejecución. La escritura usa un archivo temporal, `fsync` y reemplazo atómico, de modo que una interrupción durante la escritura no deja un estado medio escrito.
+
+Ejemplo de ejecución inicial:
+
+```bash
+PYTHONPATH=training python -m orion_training.train_decoder \
+  --run-manifest /ruta/run.json \
+  --preflight-report /ruta/preflight-report.json \
+  --sequence-manifest /ruta/sequences/sequence-manifest.json \
+  --sequence-dir /ruta/sequences \
+  --output-dir /ruta/checkpoints/orion-core-run-001 \
+  --resume-state /ruta/checkpoints/orion-core-run-001.resume.pt \
+  --checkpoint-every-steps 100
+```
+
+Para reanudar, vuelve a ejecutar el mismo comando, con un directorio de salida nuevo y la misma ruta `--resume-state`. El estado restaura pesos, AdamW (incluidos momentos), GradScaler, scheduler constante, RNG de Python/PyTorch/CUDA, RNG del sampler, época y posición exacta del buffer de mezcla. El archivo registra hashes de run/preflight/sequence manifests, train/validation ORSQ, arquitectura, receta, precisión, dispositivo y versión de PyTorch; se rechaza cuando alguno de esos datos ha cambiado.
+
+El sampler guarda índices de ORSQ, no copias de cientos de secuencias. Al reanudar, reconstruye su buffer desde el ORSQ y verifica el digest completo antes de continuar. Los checkpoints se toman en límites de actualización del optimizador, por lo que no se pierden gradientes parciales ni grupos de acumulación. `--max-steps N` junto con `--resume-state` sirve para pausar deliberadamente después de N actualizaciones de esa invocación; el informe devuelve `status=paused`. Sin `--resume-state`, el comportamiento de depuración de `--max-steps` anterior se conserva.
+
+El estado contiene tensores y tipos primitivos serializados por PyTorch y se carga con `weights_only=True`; aun así, guarda estos archivos como artefactos internos de entrenamiento y no los compartas como pesos de publicación. El scheduler de esta revisión es constante (no cambia el learning rate), pero su estado sí se conserva en el contrato de reanudación. El intervalo predeterminado es 100 pasos porque un estado completo puede ocupar varios GiB en el modelo 0.5B; el coste de escritura debe medirse en el hardware real.
