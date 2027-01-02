@@ -65,6 +65,40 @@ class ReferenceDecoderTests(unittest.TestCase):
         self.assertEqual(tuple(logits.shape), (2, 12, self.config.vocabulary_size))
         self.assertTrue(torch.isfinite(logits).all().item())
 
+    def test_multiple_seeds_and_context_lengths_have_finite_distinct_outputs(self) -> None:
+        seeds = (7, 101, 20261231)
+        context_lengths = (1, 2, 8, 32, 64)
+        fingerprints = []
+
+        for seed in seeds:
+            with torch.random.fork_rng(devices=[]):
+                torch.manual_seed(seed)
+                model = build_reference_decoder(self.config)
+            model.eval()
+            seed_logits = None
+            with torch.no_grad():
+                for context_length in context_lengths:
+                    input_ids = (
+                        torch.arange(context_length, dtype=torch.long) + seed
+                    ).remainder(self.config.vocabulary_size).unsqueeze(0)
+                    logits = model(input_ids)
+                    self.assertEqual(
+                        tuple(logits.shape),
+                        (1, context_length, self.config.vocabulary_size),
+                    )
+                    self.assertTrue(
+                        bool(torch.all(torch.isfinite(logits))),
+                        f"non-finite logits for seed={seed}, context={context_length}",
+                    )
+                    if context_length == self.config.max_context:
+                        seed_logits = logits[0, -1].clone()
+            self.assertIsNotNone(seed_logits)
+            fingerprints.append(seed_logits)
+
+        self.assertFalse(torch.allclose(fingerprints[0], fingerprints[1]))
+        self.assertFalse(torch.allclose(fingerprints[1], fingerprints[2]))
+        self.assertFalse(torch.allclose(fingerprints[0], fingerprints[2]))
+
     def test_causal_mask_prevents_future_tokens_from_affecting_past_logits(self) -> None:
         first = torch.tensor([[10, 11, 12, 13, 14, 15, 16, 17]], dtype=torch.long)
         second = first.clone()
