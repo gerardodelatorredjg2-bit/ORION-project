@@ -79,6 +79,27 @@ class PyTorchRustParityFixtureTests(unittest.TestCase):
         self.assertEqual(int(torch.argmax(logits).item()), fixture["expected_greedy_token"])
         self.assertTrue(bool(torch.all(torch.isfinite(logits))))
 
+        prefill_variants = fixture["prefill_variants"]
+        self.assertEqual([item["context_len"] for item in prefill_variants], [1, 2, 3])
+        for variant in prefill_variants:
+            sequence = variant["sequence"]
+            self.assertEqual(sequence, fixture["prompt"][: len(sequence)])
+            self.assertEqual(variant["context_len"], len(sequence))
+            with torch.no_grad():
+                variant_logits = model(torch.tensor([sequence], dtype=torch.long))[0, -1].float()
+            variant_expected = torch.tensor(variant["sampled_logits"], dtype=torch.float32)
+            torch.testing.assert_close(
+                variant_logits.index_select(0, indices),
+                variant_expected,
+                rtol=2e-5,
+                atol=2e-6,
+            )
+            self.assertEqual(
+                int(torch.argmax(variant_logits).item()),
+                variant["expected_greedy_token"],
+            )
+            self.assertTrue(bool(torch.all(torch.isfinite(variant_logits))))
+
         incremental_steps = fixture["incremental_steps"]
         self.assertEqual(len(incremental_steps), 4)
         next_token = int(torch.argmax(logits).item())
