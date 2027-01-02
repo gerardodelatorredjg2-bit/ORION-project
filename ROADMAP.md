@@ -9,7 +9,7 @@ Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 - [x] Guardar la posición del sampler por índices ORSQ para no duplicar el buffer en checkpoint.
 - [x] Vincular el estado a hashes de manifiestos, splits, arquitectura, receta, dispositivo y versión de PyTorch.
 - [x] Pausar en límites del optimizador y reanudar sin perder el orden de secuencias ni la acumulación.
-- [x] Probar con fixtures sintéticos que pausa + reanudación produce los mismos shards y pérdidas que una ejecución continua.
+- [x] Probar con fixtures sintéticos que pausa + reanudación produce los mismos tensores de pesos y pérdidas que una ejecución continua.
 - [x] Fijar temporalmente un hilo intra-op en CPU para evitar variaciones de reducción en clipping y restaurarlo al finalizar.
 - [ ] Medir el coste en disco/tiempo de checkpoints completos con el modelo 0.5B en hardware de entrenamiento real.
 - [ ] Evaluar scheduler variable, guardado incremental y reanudación distribuida solo con benchmarks separados.
