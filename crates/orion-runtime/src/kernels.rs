@@ -373,7 +373,9 @@ impl<'a> ValidatedTernary2MatrixExperimental<'a> {
         if row_scales.iter().any(|scale| !scale.is_finite()) {
             return Err(Ternary5Error::InvalidValue);
         }
-        let total = rows.checked_mul(columns).ok_or(Ternary5Error::InvalidLength)?;
+        let total = rows
+            .checked_mul(columns)
+            .ok_or(Ternary5Error::InvalidLength)?;
         if packed_weights.len() != ternary2_packed_len(total)? {
             return Err(Ternary5Error::InvalidLength);
         }
@@ -423,9 +425,8 @@ impl<'a> ValidatedTernary2MatrixExperimental<'a> {
                         .checked_add(row_offset)
                         .and_then(|value| value.checked_add(tile_index))
                         .ok_or(Ternary5Error::InvalidLength)?;
-                    decoded_tile[tile_index] = ternary2_decode_code(
-                        ternary2_code_at(self.packed_weights, flat_index)?,
-                    )?;
+                    decoded_tile[tile_index] =
+                        ternary2_decode_code(ternary2_code_at(self.packed_weights, flat_index)?)?;
                 }
                 let tile_end = row_offset
                     .checked_add(tile_len)
@@ -659,12 +660,10 @@ mod tests {
                     })
                     .collect();
                 let packed = encode_ternary2_for_test(&logical);
-                let scales: Vec<f32> =
-                    (0..rows).map(|row| 0.25 + row as f32 * 0.125).collect();
-                let view = ValidatedTernary2MatrixExperimental::new(
-                    &packed, rows, columns, &scales,
-                )
-                .expect("validated 2-bit sidecar");
+                let scales: Vec<f32> = (0..rows).map(|row| 0.25 + row as f32 * 0.125).collect();
+                let view =
+                    ValidatedTernary2MatrixExperimental::new(&packed, rows, columns, &scales)
+                        .expect("validated 2-bit sidecar");
 
                 for seed in 0..3 {
                     let activations: Vec<f32> = (0..columns)
