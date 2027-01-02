@@ -698,14 +698,14 @@ mod tests {
 
     #[test]
     fn ternary2_experimental_matrix_rejects_reserved_codes_and_nonzero_padding() {
-        assert_eq!(
+        assert!(matches!(
             ValidatedTernary2MatrixExperimental::new(&[0b11], 1, 1, &[1.0]),
             Err(Ternary5Error::InvalidCode)
-        );
-        assert_eq!(
+        ));
+        assert!(matches!(
             ValidatedTernary2MatrixExperimental::new(&[0b0000_0100], 1, 1, &[1.0]),
             Err(Ternary5Error::InvalidPadding)
-        );
+        ));
     }
 
     #[test]
