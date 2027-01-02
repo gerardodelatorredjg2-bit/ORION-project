@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.46 — paridad incremental PyTorch↔Rust superada**. Además del `prefill`, Rust ejecuta `advance` con la KV cache y reproduce los logits del token siguiente frente al forward de PyTorch sobre la secuencia extendida. La prueba sigue siendo de un modelo diminuto sintético; no hay pesos reales entrenados ni corpus aprobado.
+> Estado: **0.0.1.47 — paridad multistep PyTorch↔Rust superada**. Rust conserva la misma KV cache durante cuatro `advance` consecutivos hasta completar el contexto de ocho tokens, y reproduce los logits y la selección greedy de PyTorch en cada paso. La prueba sigue siendo de un modelo diminuto sintético; no hay pesos reales entrenados ni corpus aprobado.
 
 ## Objetivo
 
