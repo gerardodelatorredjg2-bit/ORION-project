@@ -116,7 +116,7 @@ unsafe fn ternary5_dot_avx2(weights: &[i8], activations: &[f32]) -> f32 {
 
     debug_assert_eq!(weights.len(), activations.len());
     let vector_length = (weights.len() / 8) * 8;
-    let mut accumulator = unsafe { _mm256_setzero_ps() };
+    let mut accumulator = _mm256_setzero_ps();
 
     for (weight_chunk, activation_chunk) in weights[..vector_length]
         .chunks_exact(8)
@@ -125,14 +125,14 @@ unsafe fn ternary5_dot_avx2(weights: &[i8], activations: &[f32]) -> f32 {
         // SAFETY: cada slice tiene ocho i8 legibles; se carga exactamente 64 bits.
         let packed_weights = unsafe { _mm_loadl_epi64(weight_chunk.as_ptr().cast()) };
         // SAFETY: packed_weights contiene ocho i8 y AVX2 los extiende a ocho i32.
-        let integer_weights = unsafe { _mm256_cvtepi8_epi32(packed_weights) };
+        let integer_weights = _mm256_cvtepi8_epi32(packed_weights);
         // SAFETY: conversión de ocho i32 válidos a ocho F32.
-        let float_weights = unsafe { _mm256_cvtepi32_ps(integer_weights) };
+        let float_weights = _mm256_cvtepi32_ps(integer_weights);
         // SAFETY: activation_chunk contiene ocho F32 contiguos.
         let activation_values = unsafe { _mm256_loadu_ps(activation_chunk.as_ptr()) };
         // SAFETY: suma y producto de vectores AVX2 válidos.
         accumulator =
-            unsafe { _mm256_add_ps(accumulator, _mm256_mul_ps(float_weights, activation_values)) };
+            _mm256_add_ps(accumulator, _mm256_mul_ps(float_weights, activation_values));
     }
 
     let mut lanes = [0.0_f32; 8];
