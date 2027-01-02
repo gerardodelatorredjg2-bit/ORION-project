@@ -2,6 +2,20 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.53 — Investigación de sidecar ternario TERNARY2 (experimental)
+
+- [x] Probar un sidecar temporal de dos bits por peso: cuatro pesos por byte, con un código reservado y padding neutral obligatorio.
+- [x] Mantenerlo fuera de ORX y fuera del loader/inferencia predeterminada.
+- [x] Validar los códigos una vez y reutilizar tiles temporales de 256 pesos para el producto punto SIMD.
+- [x] Comparar TERNARY5 scalar, TERNARY5 SIMD, TERNARY2 SIMD e i8 en matrices de 512 × 256, 512 × 1.024 y 512 × 4.096.
+- [x] Medir reempaquetado TERNARY5→T2, validación y punto de equilibrio por matriz.
+- [x] Documentar resultados y limitaciones en [ORION-TERNARY2-EXPERIMENT](docs/ORION-TERNARY2-EXPERIMENT.md).
+- [ ] Medir RSS y tiempo de carga del modelo completo con sidecar.
+- [ ] Repetir throughput, energía y temperatura en hardware x86 AVX2 y ARM NEON físicos.
+- [ ] Solo considerar integración opcional cuando el beneficio de sesiones largas compense memoria y coste de preparación.
+
+En el runner x86_64 CI, T2 SIMD supera TERNARY5 escalar un 9–15%; el coste de preparación se amortiza aproximadamente tras 17–25 matvecs por matriz. Usa un 25% más memoria que TERNARY5 y continúa siendo más lento que i8 expandido. El resultado es preliminar, usa pesos sintéticos y no demuestra mejora en inferencia completa ni en hardware móvil.
+
 ## 0.0.1.52 — prototipo SIMD y medición comparativa TERNARY5
 
 - [x] Implementar un prototipo de producto punto AVX2 para ocho pesos por iteración.
