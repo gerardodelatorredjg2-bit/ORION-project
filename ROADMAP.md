@@ -2,6 +2,18 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.50 — Reproducibilidad estricta del entrenamiento
+
+- [x] Activar algoritmos deterministas de PyTorch durante el entrenamiento.
+- [x] Desactivar TF32/cuDNN benchmark y fijar la configuración determinista de cuBLAS.
+- [x] Restaurar el estado global de PyTorch/backend y el entorno al finalizar.
+- [x] Registrar los controles deterministas y el entorno de software en el informe.
+- [x] Probar dos ejecuciones CPU sintéticas con la misma semilla y comparar hashes de todos los shards y pérdidas.
+- [ ] Implementar reanudación transaccional con estado AdamW/GradScaler, scheduler, RNG y posición del sampler.
+- [ ] Medir repetibilidad en GPU y documentar límites por modelo de GPU, driver y versiones.
+
+La prueba de repetibilidad usa exclusivamente ORSQ sintético; no descarga ni ingiere datasets reales. La igualdad bit a bit se exige dentro del mismo entorno CPU de CI, no entre plataformas distintas.
+
 ## 0.0.1.49 — Revisión preliminar de derechos y filtro PII OASST1
 
 - [x] Documentar las declaraciones públicas y límites de licencia de OASST1 y FineWeb-2.
