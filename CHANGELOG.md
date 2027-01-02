@@ -8,6 +8,7 @@
 - Permite pausa explícita mediante `--max-steps` junto a `--resume-state`, y continuación usando una nueva carpeta de salida.
 - Rechaza reanudaciones si cambian manifiestos, hashes ORSQ, arquitectura, receta, precisión, dispositivo o versión de PyTorch.
 - Añade una prueba sintética de pausa/reanudación que compara el checkpoint final contra una ejecución continua y comprueba el rechazo de datos alterados.
+- Fija temporalmente un hilo intra-op en CPU durante el modo determinista para estabilizar las reducciones del clipping; restaura el número de hilos previo al salir.
 - No procesa datos reales ni modifica la puerta de derechos; OASST1 y FineWeb-2 siguen pendientes de revisión humana.
 
 ## ORION 0.0.1.50
