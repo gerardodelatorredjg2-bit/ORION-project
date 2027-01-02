@@ -219,3 +219,10 @@ El trainer activa temporalmente `torch.use_deterministic_algorithms(True)`, desa
 El informe de entrenamiento registra esos controles junto con las versiones de Python, PyTorch y Safetensors, la semilla y los hashes de todos los insumos. La CI ejecuta dos entrenamientos sobre el mismo ORSQ sintético y exige hashes de shards y pérdidas idénticos. Esta comprobación valida la ruta CPU de referencia; no demuestra identidad bit a bit entre GPUs, generaciones de hardware, drivers o versiones de bibliotecas. El modo determinista puede fallar expresamente cuando PyTorch detecta una operación sin implementación determinista, en vez de continuar silenciosamente con resultados no reproducibles.
 
 La reanudación de una ejecución conservando estado AdamW, GradScaler, scheduler y posición exacta del sampler sigue siendo una tarea separada; los checkpoints Safetensors publicados en este hito continúan conteniendo pesos, no estado del optimizador.
+
+ 
+## 3.6. Reanudación exacta y checkpoint de entrenamiento: 0.0.1.51
+
+El trainer puede pausar en límites de actualización del optimizador y continuar desde un archivo de estado atómico. Conserva el modelo, estados AdamW, GradScaler, scheduler, RNG de Python/PyTorch/CUDA, RNG local del sampler, índice de época, contador de secuencias y buffer de mezcla por índices ORSQ. El fingerprint vincula la reanudación a hashes de los manifiestos y splits, modelo, arquitectura, receta, precisión, dispositivo y versión de PyTorch.
+
+El buffer del sampler se guarda como índices de registro para evitar duplicar en disco grandes buffers de secuencias. Al cargarlo, los registros se reconstruyen desde ORSQ y se vuelve a verificar su checksum. Los tests sintéticos comparan una ejecución interrumpida/reanudada con una ejecución continua y exigen los mismos hashes Safetensors y pérdidas. El scheduler actual es constante y se conserva explícitamente; una política variable de learning rate será un cambio posterior de receta y deberá probarse por separado.
