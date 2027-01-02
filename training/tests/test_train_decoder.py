@@ -84,6 +84,16 @@ def write_orsq(path: Path, count: int, *, vocab_size: int = 300) -> dict[str, ob
     }
 
 
+def load_checkpoint_tensors(directory: Path) -> dict[str, object]:
+    index = json.loads(
+        (directory / "model.safetensors.index.json").read_text(encoding="utf-8")
+    )
+    tensors: dict[str, object] = {}
+    for shard_name in sorted(set(index["weight_map"].values())):
+        tensors.update(load_file(str(directory / shard_name), device="cpu"))
+    return tensors
+
+
 @unittest.skipIf(torch is None, "PyTorch y Safetensors se prueban en el job CPU dedicado")
 class TrainerTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -363,19 +373,14 @@ class TrainerTests(unittest.TestCase):
         self.output_dir = self.root / "checkpoint-repeat"
         second = self._train()
         self.assertEqual(first_losses, (second["train_loss"], second["validation_loss"]))
-        first_final = load_file(
-            str(self.root / "checkpoint" / "model-00004-of-00004.safetensors"),
-            device="cpu",
-        )["final_norm.weight"]
-        second_final = load_file(
-            str(self.output_dir / "model-00004-of-00004.safetensors"),
-            device="cpu",
-        )["final_norm.weight"]
-        self.assertTrue(
-            torch.equal(first_final, second_final),
-            f"final_norm max_abs_diff={(first_final - second_final).abs().max().item()}",
-        )
-        self.assertEqual(first_hashes, second["checkpoint"]["shards"])
+        first_tensors = load_checkpoint_tensors(self.root / "checkpoint")
+        second_tensors = load_checkpoint_tensors(self.output_dir)
+        self.assertEqual(set(first_tensors), set(second_tensors))
+        for name in sorted(first_tensors):
+            self.assertTrue(
+                torch.equal(first_tensors[name], second_tensors[name]),
+                f"los pesos no son idénticos para {name}",
+            )
         self.assertEqual(first["optimizer_steps"], second["optimizer_steps"])
         self.assertEqual(torch.are_deterministic_algorithms_enabled(), algorithms_before)
         self.assertEqual(torch.get_num_threads(), threads_before)
@@ -429,12 +434,16 @@ class TrainerTests(unittest.TestCase):
 
         self.output_dir = self.root / "uninterrupted-checkpoint"
         uninterrupted = self._train()
-        self.assertEqual(
-            resumed["checkpoint"]["shards"],
-            uninterrupted["checkpoint"]["shards"],
-        )
         self.assertEqual(resumed["train_loss"], uninterrupted["train_loss"])
         self.assertEqual(resumed["validation_loss"], uninterrupted["validation_loss"])
+        resumed_tensors = load_checkpoint_tensors(self.output_dir)
+        uninterrupted_tensors = load_checkpoint_tensors(self.root / "uninterrupted-checkpoint")
+        self.assertEqual(set(resumed_tensors), set(uninterrupted_tensors))
+        for name in sorted(resumed_tensors):
+            self.assertTrue(
+                torch.equal(resumed_tensors[name], uninterrupted_tensors[name]),
+                f"la reanudación cambió los pesos de {name}",
+            )
 
 
 if __name__ == "__main__":
