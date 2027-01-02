@@ -74,7 +74,8 @@ pub(crate) fn residual_add_validated(values: &mut [f32], residual: &[f32]) {
 /// La expansión temporal se limita a un bloque pequeño de i8 proporcionado por
 /// el llamador. AVX2 procesa ocho pesos por iteración y NEON ocho; las colas
 /// usan aritmética escalar. No reserva memoria.
-pub(crate) fn ternary5_dot_f32(weights: &[i8], activations: &[f32]) -> f32 {
+/// Experimental SIMD dot product for decoded ternary weights. Not a production API guarantee.
+pub fn ternary_dot_f32_experimental(weights: &[i8], activations: &[f32]) -> f32 {
     debug_assert_eq!(weights.len(), activations.len());
     match selected_backend() {
         #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
@@ -281,7 +282,7 @@ mod tests {
                 .map(|index| (index as f32 % 37.0) * 0.125 - 2.0)
                 .collect();
             let expected = ternary5_dot_scalar(&weights, &activations);
-            let actual = ternary5_dot_f32(&weights, &activations);
+            let actual = ternary_dot_f32_experimental(&weights, &activations);
             let tolerance = 1.0e-4 * expected.abs().max(1.0);
             assert!(
                 (actual - expected).abs() <= tolerance,
