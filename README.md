@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.52 — SIMD TERNARY5 y reanudación segura del trainer**. El runtime añade producto punto AVX2/NEON con fallback escalar y tiles temporales acotados; los pesos permanecen empaquetados. La vista TERNARY5 validada permite reutilizar la matriz sin revalidar todos los códigos por token. El trainer conserva reproducibilidad determinista y pausa/reanudación completa. La CI comprueba equivalencia en su runner y compilación AArch64; las mediciones físicas y de inferencia completa siguen pendientes. La revisión de derechos de 0.0.1.49 continúa vigente: no hay corpus real aprobado ni pesos ORION-Core entrenados.
+> Estado: **0.0.1.52 — prototipo SIMD TERNARY5 medido y trainer reanudable**. El runtime conserva el packed escalar como camino predeterminado. Incluye un prototipo experimental AVX2/NEON con decodificación en tiles acotados y una vista TERNARY5 validada reutilizable. En CI x86_64 el prototipo AVX2 rindió 0,899–0,917x del packed escalar en anchos 256–4096, así que no se activa por defecto. El trainer mantiene reproducibilidad determinista y pausa/reanudación completa. La revisión de derechos de 0.0.1.49 sigue vigente: no hay corpus real aprobado ni pesos ORION-Core entrenados.
 
 ## Objetivo
 
