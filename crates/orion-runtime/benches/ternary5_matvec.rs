@@ -6,7 +6,8 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use orion_runtime::kernels::ternary5_matvec_f32;
+use orion_runtime::kernels::ValidatedTernary5Matrix;
+use orion_runtime::simd::selected_backend;
 use orx_format::codec::{encode_ternary5, ternary5_encoded_len, Ternary5Error};
 
 fn main() -> Result<(), Ternary5Error> {
@@ -30,17 +31,15 @@ fn main() -> Result<(), Ternary5Error> {
         .map(|index| (index as f32 + 1.0) / COLUMNS as f32)
         .collect();
     let scales = vec![0.125_f32; ROWS];
+    let validated_matrix =
+        ValidatedTernary5Matrix::new(&packed_matrix, ROWS, COLUMNS, &scales)?;
     let mut packed_output = vec![0.0_f32; ROWS];
     let mut reference_output = vec![0.0_f32; ROWS];
 
     let start = Instant::now();
     for _ in 0..ITERATIONS {
-        ternary5_matvec_f32(
-            black_box(&packed_matrix),
-            ROWS,
-            COLUMNS,
+        black_box(&validated_matrix).matvec(
             black_box(&activations),
-            black_box(&scales),
             black_box(&mut packed_output),
         )?;
     }
@@ -82,6 +81,7 @@ fn main() -> Result<(), Ternary5Error> {
     println!("ORION TERNARY5 matrix-vector CPU benchmark");
     println!("matrix: {ROWS} rows x {COLUMNS} columns");
     println!("iterations: {ITERATIONS}");
+    println!("selected SIMD backend: {:?}", selected_backend());
     println!("packed matrix bytes: {}", packed_matrix.len());
     println!("i8 reference matrix bytes: {}", matrix.len());
     println!(
@@ -95,7 +95,9 @@ fn main() -> Result<(), Ternary5Error> {
         "i8 reference: {reference_rows_per_second:.0} rows/s, {reference_weights_per_second:.0} weights/s ({reference_elapsed:?})"
     );
     println!("max absolute error: {max_error:.8}");
-    println!("note: scalar microbenchmark only; not full model inference");
+    println!(
+        "note: reused validated TERNARY5 view; measures the hot matrix-vector path, not full model inference"
+    );
 
     Ok(())
 }
