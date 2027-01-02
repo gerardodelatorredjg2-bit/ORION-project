@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.48 — paridad multicontexto y límites de KV cache**. Además de cuatro avances consecutivos, Rust reproduce prefills de 1–3 tokens, reinicia correctamente la sesión y rechaza avances fuera de capacidad sin mutar el estado. PyTorch también se prueba con tres semillas y contextos de 1–64 tokens. La paridad Rust sigue usando pesos sintéticos; no hay pesos ORION-Core reales ni corpus aprobado.
+> Estado: **0.0.1.49 — revisión preliminar de datos y filtro PII OASST1**. La paridad multicontexto sigue cubierta; el adaptador OASST1 ahora excluye señales PII positivas y falla cerrado ante etiquetas ausentes o inválidas. OASST1 y FineWeb-2 siguen pendientes de decisión humana: no hay ingesta real, corpus aprobado ni pesos ORION-Core entrenados.
 
 ## Objetivo
 
@@ -37,7 +37,7 @@ Construir un asistente conversacional que:
 - **Model packer:** empaquetador ORX que inserta y valida automáticamente el manifiesto desde slices o rangos de archivo.
 - **ORMF builder:** serialización validada de metadatos y descriptores.
 - **ORION Architecture:** investigación de una arquitectura neuronal propia.
-- **ORION-Core:** primera familia generalista propia; configuración candidata de 0.5B, auditor de corpus, trainer de ByteLevel BPE, preparador ORSQ con máscaras SFT y preflight. Consulta la [configuración ORION-Core-0.5B](docs/ORION-CORE-0.5B-CONFIG.md), la [guía del tokenizer](docs/ORION-TOKENIZER-TRAINING.md) y la [especificación de secuencias ORSQ](docs/ORION-SEQUENCE-DATASET.md).
+- **ORION-Core:** primera familia generalista propia; configuración candidata de 0.5B, auditor de corpus, trainer de ByteLevel BPE, preparador ORSQ con máscaras SFT y preflight. Consulta la [configuración ORION-Core-0.5B](docs/ORION-CORE-0.5B-CONFIG.md), la [guía del tokenizer](docs/ORION-TOKENIZER-TRAINING.md) y la [especificación de secuencias ORSQ](docs/ORION-SEQUENCE-DATASET.md). La revisión preliminar de licencias y privacidad está en [ORION-CORE-RIGHTS-REVIEW](docs/ORION-CORE-RIGHTS-REVIEW.md).
 - **ORION Knowledge Packs:** paquetes de conocimiento opcionales y utilizables sin conexión.
 - **orion-import:** índice Safetensors simple/multi-shard, mapeo explícito, conversión de dtypes y conversor offline estricto de `tokenizer.json`.
 
