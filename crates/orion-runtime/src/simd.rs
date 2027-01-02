@@ -1,8 +1,8 @@
 //! Dispatch SIMD opcional con fallback escalar.
 //!
-//! Solo la suma residual tiene una ruta SIMD real en esta revisión. El resto de
-//! los kernels conserva su implementación de referencia hasta que cada ruta
-//! vectorizada tenga benchmarks y pruebas de equivalencia propios.
+//! La suma residual y el producto punto TERNARY5 disponen de rutas AVX2/NEON.
+//! Todos los demás kernels conservan su implementación de referencia hasta
+//! contar con benchmarks y pruebas de equivalencia propios.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 
@@ -69,6 +69,142 @@ pub(crate) fn residual_add_validated(values: &mut [f32], residual: &[f32]) {
     }
 }
 
+/// Producto punto entre pesos ternarios ya decodificados y activaciones F32.
+///
+/// La expansión temporal se limita a un bloque pequeño de i8 proporcionado por
+/// el llamador. AVX2 procesa ocho pesos por iteración y NEON ocho; las colas
+/// usan aritmética escalar. No reserva memoria.
+/// Experimental SIMD dot product for decoded ternary weights. Not a production API guarantee.
+pub fn ternary_dot_f32_experimental(weights: &[i8], activations: &[f32]) -> f32 {
+    debug_assert_eq!(weights.len(), activations.len());
+    match selected_backend() {
+        #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+        SimdBackend::Avx2 => {
+            // SAFETY: detect_backend solo selecciona AVX2 tras comprobar la CPU.
+            unsafe { ternary5_dot_avx2(weights, activations) }
+        }
+        #[cfg(target_arch = "aarch64")]
+        SimdBackend::Neon => {
+            // SAFETY: detect_backend solo selecciona NEON tras comprobar la CPU.
+            unsafe { ternary5_dot_neon(weights, activations) }
+        }
+        _ => ternary5_dot_scalar(weights, activations),
+    }
+}
+
+fn ternary5_dot_scalar(weights: &[i8], activations: &[f32]) -> f32 {
+    weights
+        .iter()
+        .zip(activations)
+        .fold(0.0_f32, |sum, (&weight, &activation)| {
+            sum + f32::from(weight) * activation
+        })
+}
+
+#[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+#[target_feature(enable = "avx2")]
+unsafe fn ternary5_dot_avx2(weights: &[i8], activations: &[f32]) -> f32 {
+    #[cfg(target_arch = "x86")]
+    use std::arch::x86::{
+        _mm256_add_ps, _mm256_cvtepi32_ps, _mm256_cvtepi8_epi32, _mm256_loadu_ps, _mm256_mul_ps,
+        _mm256_setzero_ps, _mm256_storeu_ps, _mm_loadl_epi64,
+    };
+    #[cfg(target_arch = "x86_64")]
+    use std::arch::x86_64::{
+        _mm256_add_ps, _mm256_cvtepi32_ps, _mm256_cvtepi8_epi32, _mm256_loadu_ps, _mm256_mul_ps,
+        _mm256_setzero_ps, _mm256_storeu_ps, _mm_loadl_epi64,
+    };
+
+    debug_assert_eq!(weights.len(), activations.len());
+    let vector_length = (weights.len() / 8) * 8;
+    let mut accumulator = _mm256_setzero_ps();
+
+    for (weight_chunk, activation_chunk) in weights[..vector_length]
+        .chunks_exact(8)
+        .zip(activations[..vector_length].chunks_exact(8))
+    {
+        // SAFETY: cada slice tiene ocho i8 legibles; se carga exactamente 64 bits.
+        let packed_weights = unsafe { _mm_loadl_epi64(weight_chunk.as_ptr().cast()) };
+        // SAFETY: packed_weights contiene ocho i8 y AVX2 los extiende a ocho i32.
+        let integer_weights = _mm256_cvtepi8_epi32(packed_weights);
+        // SAFETY: conversión de ocho i32 válidos a ocho F32.
+        let float_weights = _mm256_cvtepi32_ps(integer_weights);
+        // SAFETY: activation_chunk contiene ocho F32 contiguos.
+        let activation_values = unsafe { _mm256_loadu_ps(activation_chunk.as_ptr()) };
+        // SAFETY: suma y producto de vectores AVX2 válidos.
+        accumulator = _mm256_add_ps(accumulator, _mm256_mul_ps(float_weights, activation_values));
+    }
+
+    let mut lanes = [0.0_f32; 8];
+    // SAFETY: lanes ofrece ocho F32 contiguos para almacenar el acumulador.
+    unsafe { _mm256_storeu_ps(lanes.as_mut_ptr(), accumulator) };
+    let mut sum = lanes.into_iter().fold(0.0_f32, |total, lane| total + lane);
+    for (&weight, &activation) in weights[vector_length..]
+        .iter()
+        .zip(&activations[vector_length..])
+    {
+        sum += f32::from(weight) * activation;
+    }
+    sum
+}
+
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn ternary5_dot_neon(weights: &[i8], activations: &[f32]) -> f32 {
+    use std::arch::aarch64::{
+        vaddq_f32, vaddvq_f32, vcvtq_f32_s32, vdupq_n_f32, vget_high_s16, vget_low_s16, vld1_s8,
+        vld1q_f32, vmovl_s16, vmovl_s8, vmulq_f32,
+    };
+
+    debug_assert_eq!(weights.len(), activations.len());
+    let vector_length = (weights.len() / 8) * 8;
+    let mut accumulator_low = unsafe { vdupq_n_f32(0.0) };
+    let mut accumulator_high = unsafe { vdupq_n_f32(0.0) };
+
+    for (weight_chunk, activation_chunk) in weights[..vector_length]
+        .chunks_exact(8)
+        .zip(activations[..vector_length].chunks_exact(8))
+    {
+        // SAFETY: weight_chunk contiene ocho i8 contiguos.
+        let weights_i8 = unsafe { vld1_s8(weight_chunk.as_ptr()) };
+        // SAFETY: extensión signada de ocho i8 a ocho i16.
+        let weights_i16 = unsafe { vmovl_s8(weights_i8) };
+        // SAFETY: cada mitad contiene cuatro i16 válidos.
+        let weights_low_i32 = unsafe { vmovl_s16(vget_low_s16(weights_i16)) };
+        // SAFETY: cada mitad contiene cuatro i16 válidos.
+        let weights_high_i32 = unsafe { vmovl_s16(vget_high_s16(weights_i16)) };
+        // SAFETY: conversión de cuatro i32 a cuatro F32.
+        let weights_low_f32 = unsafe { vcvtq_f32_s32(weights_low_i32) };
+        // SAFETY: conversión de cuatro i32 a cuatro F32.
+        let weights_high_f32 = unsafe { vcvtq_f32_s32(weights_high_i32) };
+        let (activation_low, activation_high) = activation_chunk.split_at(4);
+        // SAFETY: ambas mitades contienen cuatro F32 contiguos.
+        let activations_low = unsafe { vld1q_f32(activation_low.as_ptr()) };
+        // SAFETY: ambas mitades contienen cuatro F32 contiguos.
+        let activations_high = unsafe { vld1q_f32(activation_high.as_ptr()) };
+        // SAFETY: operaciones NEON sobre vectores de cuatro F32.
+        accumulator_low =
+            unsafe { vaddq_f32(accumulator_low, vmulq_f32(weights_low_f32, activations_low)) };
+        // SAFETY: operaciones NEON sobre vectores de cuatro F32.
+        accumulator_high = unsafe {
+            vaddq_f32(
+                accumulator_high,
+                vmulq_f32(weights_high_f32, activations_high),
+            )
+        };
+    }
+
+    // SAFETY: reducción horizontal de dos vectores NEON válidos.
+    let mut sum = unsafe { vaddvq_f32(vaddq_f32(accumulator_low, accumulator_high)) };
+    for (&weight, &activation) in weights[vector_length..]
+        .iter()
+        .zip(&activations[vector_length..])
+    {
+        sum += f32::from(weight) * activation;
+    }
+    sum
+}
+
 fn residual_add_scalar(values: &mut [f32], residual: &[f32]) {
     for (value, &other) in values.iter_mut().zip(residual) {
         *value += other;
@@ -131,6 +267,30 @@ unsafe fn residual_add_neon(values: &mut [f32], residual: &[f32]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ternary5_dot_dispatch_matches_scalar_for_vector_and_tail_lengths() {
+        for length in 0..=257 {
+            let weights: Vec<i8> = (0..length)
+                .map(|index| match index % 3 {
+                    0 => -1,
+                    1 => 0,
+                    _ => 1,
+                })
+                .collect();
+            let activations: Vec<f32> = (0..length)
+                .map(|index| (index as f32 % 37.0) * 0.125 - 2.0)
+                .collect();
+            let expected = ternary5_dot_scalar(&weights, &activations);
+            let actual = ternary_dot_f32_experimental(&weights, &activations);
+            let tolerance = 1.0e-4 * expected.abs().max(1.0);
+            assert!(
+                (actual - expected).abs() <= tolerance,
+                "backend={:?}, length={length}, actual={actual}, expected={expected}",
+                selected_backend()
+            );
+        }
+    }
 
     #[test]
     fn selected_backend_is_stable_and_supported_by_current_target() {

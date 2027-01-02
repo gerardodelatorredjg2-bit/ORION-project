@@ -1,5 +1,46 @@
 # Changelog
 
+## ORION 0.0.1.53
+
+- Añade un sidecar experimental de dos bits por peso ternario: cuatro pesos por byte, con código reservado `11` y padding neutral obligatorio.
+- Valida el sidecar una vez y reutiliza tiles acotados de 256 pesos para producto punto AVX2/NEON, sin expandir matrices completas.
+- Mantiene el sidecar fuera del formato ORX, del loader y de la ruta de inferencia predeterminada.
+- Añade benchmark comparativo TERNARY5 scalar, TERNARY5 SIMD experimental, TERNARY2 SIMD e i8 en anchos de 256, 1.024 y 4.096.
+- En el runner x86_64, T2 SIMD superó TERNARY5 scalar 1,147x/1,094x/1,094x; el coste de reempaquetado y validación se recuperó tras 16,7/24,7/24,6 matvecs por matriz.
+- La estimación para ORION-Core-0.5B es 99,73 MB para TERNARY5 frente a 124,22 MB para T2, un coste adicional de 24,48 MB (pesos, escalas y normas; no RSS).
+- Añade un benchmark de siete proyecciones lineales por capa para medir el comportamiento integrado; debe superar CI antes de considerar sus cifras.
+- El sidecar permanece experimental hasta medir RSS, tiempo de carga, inferencia completa y hardware ARM NEON/x86 AVX2 físico.
+
+## ORION 0.0.1.52
+
+- Añade un prototipo experimental de producto punto TERNARY5 AVX2 y NEON con fallback escalar; no se activa en la ruta de inferencia predeterminada.
+- Decodifica temporalmente bloques acotados de 256 valores ternarios para vectorizar sin expandir las matrices completas.
+- Añade `ValidatedTernary5Matrix`: valida códigos, padding y escalas una vez; permite reutilizar los pesos comprimidos por token.
+- Compara SIMD experimental, packed escalar e i8 para matrices de 256, 1.024 y 4.096 columnas.
+- En el runner x86_64 CI, el prototipo AVX2 rindió 0,940x/0,966x/0,969x del packed escalar en esos tamaños (regresión aproximada del 3–6%), con error máximo 0. Por no mejorar velocidad, el runtime conserva el packed escalar como predeterminado.
+- Clippy, tests y compilación cruzada AArch64 pasan; aún faltan medidas físicas ARM/x86 y un rediseño SIMD que supere la referencia escalar.
+
+## ORION 0.0.1.51
+
+- Añade checkpoint de estado completo del trainer con escritura atómica, restauración segura mediante `weights_only=True` y fingerprint de entradas.
+- Guarda/restaura modelo, momentos AdamW, GradScaler, scheduler constante, RNG de Python/PyTorch/CUDA y posición del sampler.
+- Convierte el sampler buffered-shuffle en un iterador restaurable que serializa índices ORSQ en lugar de copiar sus secuencias.
+- Permite pausa explícita mediante `--max-steps` junto a `--resume-state`, y continuación usando una nueva carpeta de salida.
+- Rechaza reanudaciones si cambian manifiestos, hashes ORSQ, arquitectura, receta, precisión, dispositivo o versión de PyTorch.
+- Añade una prueba sintética de pausa/reanudación que compara todos los tensores del checkpoint final con una ejecución continua y comprueba el rechazo de datos alterados.
+- Fija temporalmente un hilo intra-op en CPU durante el modo determinista para estabilizar las reducciones del clipping; restaura el número de hilos previo al salir.
+- No procesa datos reales ni modifica la puerta de derechos; OASST1 y FineWeb-2 siguen pendientes de revisión humana.
+
+## ORION 0.0.1.50
+
+- Activa algoritmos deterministas estrictos de PyTorch durante el entrenamiento y configura cuBLAS/cuDNN para evitar rutas conocidas no deterministas.
+- Desactiva TF32 y cuDNN benchmark durante el entrenamiento, y restaura al finalizar los flags globales y la variable de entorno modificados.
+- Registra en `training-report.json` los controles de determinismo y su alcance, junto con la semilla y las versiones de las bibliotecas.
+- Añade una prueba sintética que entrena dos veces con la misma semilla y compara hashes de shards Safetensors, pérdidas y pasos de optimización.
+- Mantiene intactas las restricciones de procedencia: no descarga ni ingiere datasets reales y no cambia ningún estado de aprobación.
+- La repetibilidad se exige dentro del mismo entorno de software/hardware; no se afirma igualdad bit a bit entre plataformas.
+- La reanudación con estado AdamW/GradScaler, scheduler, RNG y posición del sampler sigue pendiente.
+
 ## ORION 0.0.1.49
 
 - Añade un expediente de revisión preliminar de derechos y privacidad para OASST1, FineWeb-2 y la separación del benchmark Global-MMLU.

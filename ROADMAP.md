@@ -2,6 +2,61 @@
 
 Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 
+## 0.0.1.53 — Investigación de sidecar ternario TERNARY2 (experimental)
+
+- [x] Probar un sidecar temporal de dos bits por peso: cuatro pesos por byte, con un código reservado y padding neutral obligatorio.
+- [x] Mantenerlo fuera de ORX y fuera del loader/inferencia predeterminada.
+- [x] Validar los códigos una vez y reutilizar tiles temporales de 256 pesos para el producto punto SIMD.
+- [x] Comparar TERNARY5 scalar, TERNARY5 SIMD, TERNARY2 SIMD e i8 en matrices de 512 × 256, 512 × 1.024 y 512 × 4.096.
+- [x] Medir reempaquetado TERNARY5→T2, validación y punto de equilibrio por matriz.
+- [x] Documentar resultados y limitaciones en [ORION-TERNARY2-EXPERIMENT](docs/ORION-TERNARY2-EXPERIMENT.md).
+- [ ] Medir RSS y tiempo de carga del modelo completo con sidecar.
+- [ ] Repetir throughput, energía y temperatura en hardware x86 AVX2 y ARM NEON físicos.
+- [ ] Solo considerar integración opcional cuando el beneficio de sesiones largas compense memoria y coste de preparación.
+
+En el runner x86_64 CI, T2 SIMD supera TERNARY5 escalar un 9–15%; el coste de preparación se amortiza aproximadamente tras 17–25 matvecs por matriz. Usa un 25% más memoria que TERNARY5 y continúa siendo más lento que i8 expandido. El resultado es preliminar, usa pesos sintéticos y no demuestra mejora en inferencia completa ni en hardware móvil.
+
+## 0.0.1.52 — prototipo SIMD y medición comparativa TERNARY5
+
+- [x] Implementar un prototipo de producto punto AVX2 para ocho pesos por iteración.
+- [x] Implementar un prototipo de producto punto NEON para ocho pesos por iteración en AArch64.
+- [x] Mantener el packed escalar como ruta predeterminada de inferencia; el prototipo SIMD queda explícito y experimental.
+- [x] Decodificar tiles temporales acotados de 256 valores; no expandir la matriz completa.
+- [x] Exponer una vista TERNARY5 validada reutilizable para separar validación de carga y matvec por token.
+- [x] Añadir pruebas de equivalencia para filas largas, offsets de grupos y colas SIMD.
+- [x] Comparar el prototipo AVX2 con el packed escalar y con i8 en 256, 1.024 y 4.096 columnas.
+- [x] Documentar la decisión de no activar SIMD por defecto cuando no mejora el throughput.
+- [ ] Rediseñar el unpack/vectorización para superar el packed escalar sin expandir las matrices completas.
+- [ ] Medir throughput, energía, TTFT y tokens/s en hardware x86 AVX2 y ARM NEON físicos antes de activar cualquier ruta SIMD.
+
+En el runner x86_64 de GitHub, el prototipo AVX2 alcanzó 0,940x, 0,966x y 0,969x del throughput packed escalar en filas de 256, 1.024 y 4.096 columnas, respectivamente (error máximo 0). Esto equivale a una regresión de aproximadamente 3–6%; por ello permanece experimental y el camino escalar es el predeterminado. La compilación cruzada AArch64 valida compatibilidad de NEON, pero no mide rendimiento físico ARM.
+
+## 0.0.1.51 — Reanudación segura y reproducible del trainer
+
+- [x] Guardar atómicamente modelo, estado AdamW, GradScaler y scheduler.
+- [x] Restaurar RNG de Python, PyTorch CPU/CUDA y del sampler.
+- [x] Guardar la posición del sampler por índices ORSQ para no duplicar el buffer en checkpoint.
+- [x] Vincular el estado a hashes de manifiestos, splits, arquitectura, receta, dispositivo y versión de PyTorch.
+- [x] Pausar en límites del optimizador y reanudar sin perder el orden de secuencias ni la acumulación.
+- [x] Probar con fixtures sintéticos que pausa + reanudación produce los mismos tensores de pesos y pérdidas que una ejecución continua.
+- [x] Fijar temporalmente un hilo intra-op en CPU para evitar variaciones de reducción en clipping y restaurarlo al finalizar.
+- [ ] Medir el coste en disco/tiempo de checkpoints completos con el modelo 0.5B en hardware de entrenamiento real.
+- [ ] Evaluar scheduler variable, guardado incremental y reanudación distribuida solo con benchmarks separados.
+
+El estado de reanudación contiene pesos y estados de optimizador de uso interno, no un artefacto publicable. La prueba no usa datos reales ni aprueba ninguna fuente.
+
+## 0.0.1.50 — Reproducibilidad estricta del entrenamiento
+
+- [x] Activar algoritmos deterministas de PyTorch durante el entrenamiento.
+- [x] Desactivar TF32/cuDNN benchmark y fijar la configuración determinista de cuBLAS.
+- [x] Restaurar el estado global de PyTorch/backend y el entorno al finalizar.
+- [x] Registrar los controles deterministas y el entorno de software en el informe.
+- [x] Probar dos ejecuciones CPU sintéticas con la misma semilla y comparar hashes de todos los shards y pérdidas.
+- [ ] Implementar reanudación transaccional con estado AdamW/GradScaler, scheduler, RNG y posición del sampler.
+- [ ] Medir repetibilidad en GPU y documentar límites por modelo de GPU, driver y versiones.
+
+La prueba de repetibilidad usa exclusivamente ORSQ sintético; no descarga ni ingiere datasets reales. La igualdad bit a bit se exige dentro del mismo entorno CPU de CI, no entre plataformas distintas.
+
 ## 0.0.1.49 — Revisión preliminar de derechos y filtro PII OASST1
 
 - [x] Documentar las declaraciones públicas y límites de licencia de OASST1 y FineWeb-2.
@@ -209,7 +264,7 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [x] Añadir benchmark contra una referencia i8.
 - [x] Registrar primera línea base de CI con hardware identificado.
 - [ ] Medir el benchmark escalar en ARM y x86 físicos.
-- [ ] Implementar kernels SIMD NEON y x86 con equivalencia numérica.
+- [ ] Integrar kernels SIMD TERNARY5 en producción solo cuando superen el packed escalar en hardware objetivo (el prototipo de 0.0.1.52 aún es más lento).
 
 ## 0.0.1.4 — Separación de formato y runtime
 
@@ -246,7 +301,8 @@ No incluye modelo neuronal, tokenizer ni generación de texto.
 - [x] Añadir pruebas de equivalencia SIMD, longitudes de cola y slices no alineados.
 - [x] Añadir comprobación de compilación cruzada AArch64 a CI.
 - [ ] Registrar velocidad SIMD en hosts AVX2 reales y NEON físico.
-- [ ] Añadir kernels SIMD para TERNARY5 matvec, RMSNorm y otras operaciones tras medirlos.
+- [x] Añadir prototipo experimental SIMD AVX2/NEON para TERNARY5 matvec (0.0.1.52); no está activo por defecto porque aún pierde frente al packed escalar.
+- [ ] Añadir kernels SIMD para RMSNorm y otras operaciones tras medirlos.
 - [ ] Medir RSS y asignaciones con un modelo completo en dispositivos ARM.
 
 La ruta TERNARY5 matrix-vector sigue siendo escalar. La comprobación cruzada de AArch64 valida compilación, no sustituye la ejecución de pruebas en hardware ARM real.

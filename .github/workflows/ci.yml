@@ -155,6 +155,9 @@ jobs:
       - name: Run ORION F32 vs TERNARY5 full decoder comparison
         run: cargo bench -p orion-runtime --bench decoder_matrix_compare
 
+      - name: Run ORION-Core TERNARY5 vs TERNARY2 layer projection suite
+        run: cargo bench -p orion-runtime --bench ternary2_projection_suite
+
 
   reference-trainer:
     name: PyTorch CPU reference decoder tests

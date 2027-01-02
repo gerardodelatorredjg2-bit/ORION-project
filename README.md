@@ -2,7 +2,7 @@
 
 **ORION** es un proyecto para crear una IA conversacional local, generalista y ultraligera, junto con su propio motor de inferencia y su propio formato de modelos: **ORX**.
 
-> Estado: **0.0.1.49 — revisión preliminar de datos y filtro PII OASST1**. La paridad multicontexto sigue cubierta; el adaptador OASST1 ahora excluye señales PII positivas y falla cerrado ante etiquetas ausentes o inválidas. OASST1 y FineWeb-2 siguen pendientes de decisión humana: no hay ingesta real, corpus aprobado ni pesos ORION-Core entrenados.
+> Estado: **0.0.1.53 — sidecar ternario T2 experimental y benchmark de capa ORION-Core**. ORION mantiene TERNARY5 packed escalar como camino de inferencia predeterminado. El sidecar temporal de 2 bits logra 9–15% más throughput en microbenchmarks por matriz y amortiza su preparación en 17–25 matvecs, pero usa un 25% más bytes que TERNARY5 y aún requiere validación en una capa completa, RSS real y hardware ARM/x86 físico. No cambia ORX ni se activa por defecto. El trainer conserva reproducibilidad y reanudación segura. No hay corpus real aprobado ni pesos ORION-Core entrenados.
 
 ## Objetivo
 
