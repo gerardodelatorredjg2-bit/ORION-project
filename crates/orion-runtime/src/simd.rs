@@ -131,8 +131,7 @@ unsafe fn ternary5_dot_avx2(weights: &[i8], activations: &[f32]) -> f32 {
         // SAFETY: activation_chunk contiene ocho F32 contiguos.
         let activation_values = unsafe { _mm256_loadu_ps(activation_chunk.as_ptr()) };
         // SAFETY: suma y producto de vectores AVX2 válidos.
-        accumulator =
-            _mm256_add_ps(accumulator, _mm256_mul_ps(float_weights, activation_values));
+        accumulator = _mm256_add_ps(accumulator, _mm256_mul_ps(float_weights, activation_values));
     }
 
     let mut lanes = [0.0_f32; 8];
