@@ -31,17 +31,14 @@ fn main() -> Result<(), Ternary5Error> {
         .map(|index| (index as f32 + 1.0) / COLUMNS as f32)
         .collect();
     let scales = vec![0.125_f32; ROWS];
-    let validated_matrix =
-        ValidatedTernary5Matrix::new(&packed_matrix, ROWS, COLUMNS, &scales)?;
+    let validated_matrix = ValidatedTernary5Matrix::new(&packed_matrix, ROWS, COLUMNS, &scales)?;
     let mut packed_output = vec![0.0_f32; ROWS];
     let mut reference_output = vec![0.0_f32; ROWS];
 
     let start = Instant::now();
     for _ in 0..ITERATIONS {
-        black_box(&validated_matrix).matvec(
-            black_box(&activations),
-            black_box(&mut packed_output),
-        )?;
+        black_box(&validated_matrix)
+            .matvec(black_box(&activations), black_box(&mut packed_output))?;
     }
     let packed_elapsed = start.elapsed();
 
