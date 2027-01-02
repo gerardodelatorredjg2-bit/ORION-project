@@ -84,9 +84,25 @@ impl<'a> ValidatedTernary5Matrix<'a> {
         })
     }
 
-    /// Ejecuta una proyección usando la matriz validada y el backend SIMD disponible.
+    /// Ejecuta una proyección con el kernel packed escalar predeterminado.
     pub fn matvec(&self, activations: &[f32], output: &mut [f32]) -> Result<(), Ternary5Error> {
         ternary5_matvec_f32_validated(
+            self.packed_weights,
+            self.rows,
+            self.columns,
+            activations,
+            self.row_scales,
+            output,
+        )
+    }
+
+    /// Ejecuta el prototipo AVX2/NEON solo para benchmarks y comparaciones.
+    pub fn matvec_simd_experimental(
+        &self,
+        activations: &[f32],
+        output: &mut [f32],
+    ) -> Result<(), Ternary5Error> {
+        ternary5_matvec_f32_simd_experimental(
             self.packed_weights,
             self.rows,
             self.columns,
@@ -127,9 +143,49 @@ pub fn ternary5_matvec_f32(
 
 const TERNARY5_SIMD_TILE_WEIGHTS: usize = 256;
 
-/// Decodifica una fila en tiles de tamaño acotado y delega el producto punto
-/// al backend SIMD. El buffer temporal vive en stack y nunca crece con la fila.
-fn ternary5_row_dot_validated(
+/// Camino packed escalar anterior: decodifica cada grupo TERNARY5 una vez y
+/// consume directamente sus valores. Se conserva como camino predeterminado
+/// hasta que una ruta SIMD demuestre mejorar el throughput real.
+fn ternary5_row_dot_scalar(
+    packed_weights: &[u8],
+    row_start: usize,
+    columns: usize,
+    activations: &[f32],
+) -> Result<f32, Ternary5Error> {
+    let mut row_offset = 0_usize;
+    let mut sum = 0.0_f32;
+
+    while row_offset < columns {
+        let flat_index = row_start
+            .checked_add(row_offset)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let group_index = flat_index / 5;
+        let group_offset = flat_index % 5;
+        let packed_code = *packed_weights
+            .get(group_index)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let decoded = decode_ternary5_group(packed_code)?;
+        let take = (5 - group_offset).min(columns - row_offset);
+        let activation_end = row_offset
+            .checked_add(take)
+            .ok_or(Ternary5Error::InvalidLength)?;
+
+        for (&weight, &activation) in decoded[group_offset..group_offset + take]
+            .iter()
+            .zip(&activations[row_offset..activation_end])
+        {
+            sum += f32::from(weight) * activation;
+        }
+        row_offset = activation_end;
+    }
+
+    Ok(sum)
+}
+
+/// Prototipo experimental: decodifica tiles pequeños y delega el producto
+/// punto a AVX2/NEON. Las medidas actuales son inferiores al packed escalar,
+/// por lo que este camino no se usa por defecto en inferencia.
+fn ternary5_row_dot_simd_experimental(
     packed_weights: &[u8],
     row_start: usize,
     columns: usize,
@@ -174,19 +230,18 @@ fn ternary5_row_dot_validated(
     Ok(sum)
 }
 
-/// Variante rápida para matrices ya validadas al construir/cargar el modelo.
-///
-/// La validez de todos los códigos TERNARY5 y del padding final debe haberse
-/// comprobado previamente con validate_matrix_weights. Esta función evita
-/// volver a recorrer todo el tensor antes de cada token.
-pub(crate) fn ternary5_matvec_f32_validated(
+fn ternary5_matvec_f32_validated_with<F>(
     packed_weights: &[u8],
     rows: usize,
     columns: usize,
     activations: &[f32],
     scales: &[f32],
     output: &mut [f32],
-) -> Result<(), Ternary5Error> {
+    row_dot: F,
+) -> Result<(), Ternary5Error>
+where
+    F: Fn(&[u8], usize, usize, &[f32]) -> Result<f32, Ternary5Error>,
+{
     if rows == 0 || columns == 0 {
         return Err(Ternary5Error::InvalidLength);
     }
@@ -211,8 +266,7 @@ pub(crate) fn ternary5_matvec_f32_validated(
         let row_start = row_index
             .checked_mul(columns)
             .ok_or(Ternary5Error::InvalidLength)?;
-        let sum = ternary5_row_dot_validated(packed_weights, row_start, columns, activations)?;
-
+        let sum = row_dot(packed_weights, row_start, columns, activations)?;
         let scaled = sum * scales[row_index];
         if !scaled.is_finite() {
             return Err(Ternary5Error::InvalidValue);
@@ -220,6 +274,53 @@ pub(crate) fn ternary5_matvec_f32_validated(
         *output_value = scaled;
     }
     Ok(())
+}
+
+/// Matvec de inferencia con pesos ORX ya validados durante la carga.
+///
+/// Mantiene el kernel packed escalar hasta que un prototipo vectorizado supere
+/// esta línea base en las dimensiones y CPUs objetivo.
+pub(crate) fn ternary5_matvec_f32_validated(
+    packed_weights: &[u8],
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    scales: &[f32],
+    output: &mut [f32],
+) -> Result<(), Ternary5Error> {
+    ternary5_matvec_f32_validated_with(
+        packed_weights,
+        rows,
+        columns,
+        activations,
+        scales,
+        output,
+        ternary5_row_dot_scalar,
+    )
+}
+
+/// Ruta SIMD experimental para medir frente al camino packed escalar.
+///
+/// No debe seleccionarse para inferencia de producción hasta demostrar una
+/// mejora repetible en hardware físico; actualmente el benchmark CI muestra
+/// una ligera regresión frente al kernel packed escalar.
+pub fn ternary5_matvec_f32_simd_experimental(
+    packed_weights: &[u8],
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    scales: &[f32],
+    output: &mut [f32],
+) -> Result<(), Ternary5Error> {
+    ternary5_matvec_f32_validated_with(
+        packed_weights,
+        rows,
+        columns,
+        activations,
+        scales,
+        output,
+        ternary5_row_dot_simd_experimental,
+    )
 }
 
 #[cfg(test)]
