@@ -105,13 +105,13 @@ fn ternary5_dot_scalar(weights: &[i8], activations: &[f32]) -> f32 {
 unsafe fn ternary5_dot_avx2(weights: &[i8], activations: &[f32]) -> f32 {
     #[cfg(target_arch = "x86")]
     use std::arch::x86::{
-        _mm256_add_ps, _mm256_cvtepi8_epi32, _mm256_cvtepi32_ps, _mm256_loadu_ps,
-        _mm256_mul_ps, _mm256_setzero_ps, _mm256_storeu_ps, _mm_loadl_epi64,
+        _mm256_add_ps, _mm256_cvtepi32_ps, _mm256_cvtepi8_epi32, _mm256_loadu_ps, _mm256_mul_ps,
+        _mm256_setzero_ps, _mm256_storeu_ps, _mm_loadl_epi64,
     };
     #[cfg(target_arch = "x86_64")]
     use std::arch::x86_64::{
-        _mm256_add_ps, _mm256_cvtepi8_epi32, _mm256_cvtepi32_ps, _mm256_loadu_ps,
-        _mm256_mul_ps, _mm256_setzero_ps, _mm256_storeu_ps, _mm_loadl_epi64,
+        _mm256_add_ps, _mm256_cvtepi32_ps, _mm256_cvtepi8_epi32, _mm256_loadu_ps, _mm256_mul_ps,
+        _mm256_setzero_ps, _mm256_storeu_ps, _mm_loadl_epi64,
     };
 
     debug_assert_eq!(weights.len(), activations.len());
@@ -131,12 +131,8 @@ unsafe fn ternary5_dot_avx2(weights: &[i8], activations: &[f32]) -> f32 {
         // SAFETY: activation_chunk contiene ocho F32 contiguos.
         let activation_values = unsafe { _mm256_loadu_ps(activation_chunk.as_ptr()) };
         // SAFETY: suma y producto de vectores AVX2 válidos.
-        accumulator = unsafe {
-            _mm256_add_ps(
-                accumulator,
-                _mm256_mul_ps(float_weights, activation_values),
-            )
-        };
+        accumulator =
+            unsafe { _mm256_add_ps(accumulator, _mm256_mul_ps(float_weights, activation_values)) };
     }
 
     let mut lanes = [0.0_f32; 8];
@@ -156,8 +152,8 @@ unsafe fn ternary5_dot_avx2(weights: &[i8], activations: &[f32]) -> f32 {
 #[target_feature(enable = "neon")]
 unsafe fn ternary5_dot_neon(weights: &[i8], activations: &[f32]) -> f32 {
     use std::arch::aarch64::{
-        vaddq_f32, vaddvq_f32, vcvtq_f32_s32, vdupq_n_f32, vget_high_s16, vget_low_s16,
-        vld1_s8, vld1q_f32, vmovl_s16, vmovl_s8, vmulq_f32,
+        vaddq_f32, vaddvq_f32, vcvtq_f32_s32, vdupq_n_f32, vget_high_s16, vget_low_s16, vld1_s8,
+        vld1q_f32, vmovl_s16, vmovl_s8, vmulq_f32,
     };
 
     debug_assert_eq!(weights.len(), activations.len());
@@ -187,12 +183,8 @@ unsafe fn ternary5_dot_neon(weights: &[i8], activations: &[f32]) -> f32 {
         // SAFETY: ambas mitades contienen cuatro F32 contiguos.
         let activations_high = unsafe { vld1q_f32(activation_high.as_ptr()) };
         // SAFETY: operaciones NEON sobre vectores de cuatro F32.
-        accumulator_low = unsafe {
-            vaddq_f32(
-                accumulator_low,
-                vmulq_f32(weights_low_f32, activations_low),
-            )
-        };
+        accumulator_low =
+            unsafe { vaddq_f32(accumulator_low, vmulq_f32(weights_low_f32, activations_low)) };
         // SAFETY: operaciones NEON sobre vectores de cuatro F32.
         accumulator_high = unsafe {
             vaddq_f32(
