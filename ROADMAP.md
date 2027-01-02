@@ -15,7 +15,7 @@ Las versiones de revisión siguen el esquema descrito en docs/VERSIONING.md.
 - [ ] Rediseñar el unpack/vectorización para superar el packed escalar sin expandir las matrices completas.
 - [ ] Medir throughput, energía, TTFT y tokens/s en hardware x86 AVX2 y ARM NEON físicos antes de activar cualquier ruta SIMD.
 
-En el runner x86_64 de GitHub, el prototipo AVX2 alcanzó 0,917x, 0,910x y 0,899x del throughput packed escalar en filas de 256, 1.024 y 4.096 columnas, respectivamente (error máximo 0). Por ello permanece experimental y el camino escalar es el predeterminado. La compilación cruzada AArch64 valida compatibilidad de NEON, pero no mide rendimiento físico ARM.
+En el runner x86_64 de GitHub, el prototipo AVX2 alcanzó 0,940x, 0,966x y 0,969x del throughput packed escalar en filas de 256, 1.024 y 4.096 columnas, respectivamente (error máximo 0). Esto equivale a una regresión de aproximadamente 3–6%; por ello permanece experimental y el camino escalar es el predeterminado. La compilación cruzada AArch64 valida compatibilidad de NEON, pero no mide rendimiento físico ARM.
 
 ## 0.0.1.51 — Reanudación segura y reproducible del trainer
 
