@@ -71,8 +71,6 @@ class PyTorchRustParityFixtureTests(unittest.TestCase):
 
             prompt = torch.tensor([fixture["prompt"]], dtype=torch.long)
             logits = model(prompt)[0, -1].float()
-            advance_prompt = torch.tensor([fixture["advance_prompt"]], dtype=torch.long)
-            advance_logits = model(advance_prompt)[0, -1].float()
 
         indices = torch.tensor(fixture["sampled_logit_indices"], dtype=torch.long)
         expected = torch.tensor(fixture["sampled_logits"], dtype=torch.float32)
@@ -81,11 +79,25 @@ class PyTorchRustParityFixtureTests(unittest.TestCase):
         self.assertEqual(int(torch.argmax(logits).item()), fixture["expected_greedy_token"])
         self.assertTrue(bool(torch.all(torch.isfinite(logits))))
 
-        advance_expected = torch.tensor(fixture["advance_sampled_logits"], dtype=torch.float32)
-        advance_actual = advance_logits.index_select(0, indices)
-        torch.testing.assert_close(advance_actual, advance_expected, rtol=2e-5, atol=2e-6)
-        self.assertEqual(
-            int(torch.argmax(advance_logits).item()),
-            fixture["advance_expected_greedy_token"],
-        )
-        self.assertTrue(bool(torch.all(torch.isfinite(advance_logits))))
+        incremental_steps = fixture["incremental_steps"]
+        self.assertEqual(len(incremental_steps), 4)
+        next_token = int(torch.argmax(logits).item())
+        for step_index, step in enumerate(incremental_steps, start=1):
+            sequence = step["sequence"]
+            self.assertEqual(sequence[: len(fixture["prompt"])], fixture["prompt"])
+            self.assertEqual(len(sequence), len(fixture["prompt"]) + step_index)
+            self.assertEqual(step["context_len"], len(sequence))
+            self.assertEqual(step["token_id"], next_token)
+            self.assertEqual(sequence[-1], next_token)
+
+            with torch.no_grad():
+                step_logits = model(torch.tensor([sequence], dtype=torch.long))[0, -1].float()
+            step_expected = torch.tensor(step["sampled_logits"], dtype=torch.float32)
+            step_actual = step_logits.index_select(0, indices)
+            torch.testing.assert_close(step_actual, step_expected, rtol=2e-5, atol=2e-6)
+            next_token = int(torch.argmax(step_logits).item())
+            self.assertEqual(next_token, step["expected_greedy_token"])
+            self.assertTrue(bool(torch.all(torch.isfinite(step_logits))))
+
+        self.assertEqual(len(fixture["prompt"]) + len(incremental_steps), config.max_context)
+
