@@ -21,6 +21,112 @@ use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Err
 ///
 /// La matriz nunca se expande a i8 o f32 y esta función no reserva memoria.
 /// Los buffers y las escalas pertenecen al llamador.
+/// Vista inmutable de una matriz TERNARY5 cuyo contenido y padding ya se validaron.
+///
+/// La vista conserva los bytes packed originales; no reserva ni expande los
+/// pesos. Construirla cuesta un recorrido completo del tensor, pero después
+/// puede reutilizarse para cada token sin volver a validar todos los códigos.
+#[derive(Debug, Clone, Copy)]
+pub struct ValidatedTernary5Matrix<'a> {
+    packed_weights: &'a [u8],
+    rows: usize,
+    columns: usize,
+    row_scales: &'a [f32],
+}
+
+impl<'a> ValidatedTernary5Matrix<'a> {
+    /// Valida formas, escalas, códigos reservados y padding final una sola vez.
+    pub fn new(
+        packed_weights: &'a [u8],
+        rows: usize,
+        columns: usize,
+        row_scales: &'a [f32],
+    ) -> Result<Self, Ternary5Error> {
+        if rows == 0 || columns == 0 || row_scales.len() != rows {
+            return Err(Ternary5Error::InvalidLength);
+        }
+        if row_scales.iter().any(|scale| !scale.is_finite()) {
+            return Err(Ternary5Error::InvalidValue);
+        }
+
+        let total_weights = rows
+            .checked_mul(columns)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let expected_bytes =
+            ternary5_encoded_len(total_weights).ok_or(Ternary5Error::InvalidLength)?;
+        if packed_weights.len() != expected_bytes {
+            return Err(Ternary5Error::InvalidLength);
+        }
+
+        // Valida una sola vez el padding final del tensor, no los límites de fila.
+        let trailing_weights = total_weights % 5;
+        if trailing_weights != 0 {
+            let last_code = *packed_weights.last().ok_or(Ternary5Error::InvalidLength)?;
+            let decoded = decode_ternary5_group(last_code)?;
+            if decoded[trailing_weights..]
+                .iter()
+                .any(|weight| *weight != 0)
+            {
+                return Err(Ternary5Error::InvalidPadding);
+            }
+        }
+
+        // Valida todos los códigos antes de exponer la vista reutilizable.
+        for &packed_code in packed_weights {
+            decode_ternary5_group(packed_code)?;
+        }
+
+        Ok(Self {
+            packed_weights,
+            rows,
+            columns,
+            row_scales,
+        })
+    }
+
+    /// Ejecuta una proyección con el kernel packed escalar predeterminado.
+    pub fn matvec(&self, activations: &[f32], output: &mut [f32]) -> Result<(), Ternary5Error> {
+        ternary5_matvec_f32_validated(
+            self.packed_weights,
+            self.rows,
+            self.columns,
+            activations,
+            self.row_scales,
+            output,
+        )
+    }
+
+    /// Ejecuta el prototipo AVX2/NEON solo para benchmarks y comparaciones.
+    pub fn matvec_simd_experimental(
+        &self,
+        activations: &[f32],
+        output: &mut [f32],
+    ) -> Result<(), Ternary5Error> {
+        ternary5_matvec_f32_simd_experimental(
+            self.packed_weights,
+            self.rows,
+            self.columns,
+            activations,
+            self.row_scales,
+            output,
+        )
+    }
+
+    /// Número de filas de salida.
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
+    /// Número de columnas de entrada.
+    pub fn columns(&self) -> usize {
+        self.columns
+    }
+}
+
+/// Multiplica una matriz TERNARY5 por un vector F32 validando primero el tensor.
+///
+/// Para reutilizar el mismo peso en muchas iteraciones, construye una
+/// [ValidatedTernary5Matrix] y llama repetidamente a `matvec`.
 pub fn ternary5_matvec_f32(
     packed_weights: &[u8],
     rows: usize,
@@ -29,63 +135,113 @@ pub fn ternary5_matvec_f32(
     scales: &[f32],
     output: &mut [f32],
 ) -> Result<(), Ternary5Error> {
-    if rows == 0 || columns == 0 {
+    if activations.len() != columns || output.len() != rows {
         return Err(Ternary5Error::InvalidLength);
     }
-    if activations.len() != columns || scales.len() != rows || output.len() != rows {
-        return Err(Ternary5Error::InvalidLength);
-    }
+    ValidatedTernary5Matrix::new(packed_weights, rows, columns, scales)?.matvec(activations, output)
+}
 
-    let total_weights = rows
-        .checked_mul(columns)
-        .ok_or(Ternary5Error::InvalidLength)?;
-    let expected_bytes = ternary5_encoded_len(total_weights).ok_or(Ternary5Error::InvalidLength)?;
-    if packed_weights.len() != expected_bytes {
-        return Err(Ternary5Error::InvalidLength);
-    }
+const TERNARY5_SIMD_TILE_WEIGHTS: usize = 256;
 
-    // Valida una sola vez el padding final del tensor, no los límites de fila.
-    let trailing_weights = total_weights % 5;
-    if trailing_weights != 0 {
-        let last_code = *packed_weights.last().ok_or(Ternary5Error::InvalidLength)?;
-        let decoded = decode_ternary5_group(last_code)?;
-        if decoded[trailing_weights..]
+/// Camino packed escalar anterior: decodifica cada grupo TERNARY5 una vez y
+/// consume directamente sus valores. Se conserva como camino predeterminado
+/// hasta que una ruta SIMD demuestre mejorar el throughput real.
+fn ternary5_row_dot_scalar(
+    packed_weights: &[u8],
+    row_start: usize,
+    columns: usize,
+    activations: &[f32],
+) -> Result<f32, Ternary5Error> {
+    let mut row_offset = 0_usize;
+    let mut sum = 0.0_f32;
+
+    while row_offset < columns {
+        let flat_index = row_start
+            .checked_add(row_offset)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let group_index = flat_index / 5;
+        let group_offset = flat_index % 5;
+        let packed_code = *packed_weights
+            .get(group_index)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let decoded = decode_ternary5_group(packed_code)?;
+        let take = (5 - group_offset).min(columns - row_offset);
+        let activation_end = row_offset
+            .checked_add(take)
+            .ok_or(Ternary5Error::InvalidLength)?;
+
+        for (&weight, &activation) in decoded[group_offset..group_offset + take]
             .iter()
-            .any(|weight| *weight != 0)
+            .zip(&activations[row_offset..activation_end])
         {
-            return Err(Ternary5Error::InvalidPadding);
+            sum += f32::from(weight) * activation;
         }
+        row_offset = activation_end;
     }
 
-    // Valida todos los códigos antes de escribir la primera fila. Así un
-    // código reservado tardío no deja el vector de salida a medio actualizar.
-    for &packed_code in packed_weights {
-        decode_ternary5_group(packed_code)?;
-    }
-
-    ternary5_matvec_f32_validated(packed_weights, rows, columns, activations, scales, output)
+    Ok(sum)
 }
 
-#[inline(always)]
-fn accumulate_ternary_segment(sum: &mut f32, weights: &[i8], activations: &[f32]) {
-    for (&weight, &activation) in weights.iter().zip(activations) {
-        *sum += f32::from(weight) * activation;
+/// Prototipo experimental: decodifica tiles pequeños y delega el producto
+/// punto a AVX2/NEON. Las medidas actuales son inferiores al packed escalar,
+/// por lo que este camino no se usa por defecto en inferencia.
+fn ternary5_row_dot_simd_experimental(
+    packed_weights: &[u8],
+    row_start: usize,
+    columns: usize,
+    activations: &[f32],
+) -> Result<f32, Ternary5Error> {
+    let mut decoded_tile = [0_i8; TERNARY5_SIMD_TILE_WEIGHTS];
+    let mut row_offset = 0_usize;
+    let mut sum = 0.0_f32;
+
+    while row_offset < columns {
+        let tile_len = (columns - row_offset).min(TERNARY5_SIMD_TILE_WEIGHTS);
+        let mut decoded_offset = 0_usize;
+
+        while decoded_offset < tile_len {
+            let flat_index = row_start
+                .checked_add(row_offset)
+                .and_then(|value| value.checked_add(decoded_offset))
+                .ok_or(Ternary5Error::InvalidLength)?;
+            let group_index = flat_index / 5;
+            let group_offset = flat_index % 5;
+            let packed_code = *packed_weights
+                .get(group_index)
+                .ok_or(Ternary5Error::InvalidLength)?;
+            let decoded = decode_ternary5_group(packed_code)?;
+            let take = (5 - group_offset).min(tile_len - decoded_offset);
+
+            decoded_tile[decoded_offset..decoded_offset + take]
+                .copy_from_slice(&decoded[group_offset..group_offset + take]);
+            decoded_offset += take;
+        }
+
+        let activation_end = row_offset
+            .checked_add(tile_len)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        sum += crate::simd::ternary5_dot_f32(
+            &decoded_tile[..tile_len],
+            &activations[row_offset..activation_end],
+        );
+        row_offset = activation_end;
     }
+
+    Ok(sum)
 }
 
-/// Variante rápida para matrices ya validadas al construir/cargar el modelo.
-///
-/// La validez de todos los códigos TERNARY5 y del padding final debe haberse
-/// comprobado previamente con validate_matrix_weights. Esta función evita
-/// volver a recorrer todo el tensor antes de cada token.
-pub(crate) fn ternary5_matvec_f32_validated(
+fn ternary5_matvec_f32_validated_with<F>(
     packed_weights: &[u8],
     rows: usize,
     columns: usize,
     activations: &[f32],
     scales: &[f32],
     output: &mut [f32],
-) -> Result<(), Ternary5Error> {
+    row_dot: F,
+) -> Result<(), Ternary5Error>
+where
+    F: Fn(&[u8], usize, usize, &[f32]) -> Result<f32, Ternary5Error>,
+{
     if rows == 0 || columns == 0 {
         return Err(Ternary5Error::InvalidLength);
     }
@@ -110,62 +266,7 @@ pub(crate) fn ternary5_matvec_f32_validated(
         let row_start = row_index
             .checked_mul(columns)
             .ok_or(Ternary5Error::InvalidLength)?;
-        let row_end = row_start
-            .checked_add(columns)
-            .ok_or(Ternary5Error::InvalidLength)?;
-        let first_group = row_start / 5;
-        let last_group = ternary5_encoded_len(row_end).ok_or(Ternary5Error::InvalidLength)? - 1;
-        let first_group_start = first_group
-            .checked_mul(5)
-            .ok_or(Ternary5Error::InvalidLength)?;
-        let first_offset = row_start - first_group_start;
-        let mut sum = 0.0_f32;
-
-        if first_group == last_group {
-            let decoded = decode_ternary5_group(packed_weights[first_group])?;
-            let end_offset = first_offset
-                .checked_add(columns)
-                .ok_or(Ternary5Error::InvalidLength)?;
-            accumulate_ternary_segment(&mut sum, &decoded[first_offset..end_offset], activations);
-        } else {
-            // Primer grupo: consume desde el offset inicial hasta el final
-            // del byte packed.
-            let first_decoded = decode_ternary5_group(packed_weights[first_group])?;
-            let first_weights = &first_decoded[first_offset..];
-            let first_len = first_weights.len();
-            accumulate_ternary_segment(&mut sum, first_weights, &activations[..first_len]);
-
-            // Grupos completamente interiores: siempre son cinco pesos.
-            let mut activation_offset = first_len;
-            for &packed_code in packed_weights.iter().take(last_group).skip(first_group + 1) {
-                let decoded = decode_ternary5_group(packed_code)?;
-                let activation_end = activation_offset
-                    .checked_add(5)
-                    .ok_or(Ternary5Error::InvalidLength)?;
-                accumulate_ternary_segment(
-                    &mut sum,
-                    &decoded,
-                    &activations[activation_offset..activation_end],
-                );
-                activation_offset = activation_end;
-            }
-
-            // Último grupo: consume solo el prefijo que pertenece a la fila.
-            let last_group_start = last_group
-                .checked_mul(5)
-                .ok_or(Ternary5Error::InvalidLength)?;
-            let last_len = row_end - last_group_start;
-            let last_decoded = decode_ternary5_group(packed_weights[last_group])?;
-            let activation_end = activation_offset
-                .checked_add(last_len)
-                .ok_or(Ternary5Error::InvalidLength)?;
-            accumulate_ternary_segment(
-                &mut sum,
-                &last_decoded[..last_len],
-                &activations[activation_offset..activation_end],
-            );
-        }
-
+        let sum = row_dot(packed_weights, row_start, columns, activations)?;
         let scaled = sum * scales[row_index];
         if !scaled.is_finite() {
             return Err(Ternary5Error::InvalidValue);
@@ -173,6 +274,53 @@ pub(crate) fn ternary5_matvec_f32_validated(
         *output_value = scaled;
     }
     Ok(())
+}
+
+/// Matvec de inferencia con pesos ORX ya validados durante la carga.
+///
+/// Mantiene el kernel packed escalar hasta que un prototipo vectorizado supere
+/// esta línea base en las dimensiones y CPUs objetivo.
+pub(crate) fn ternary5_matvec_f32_validated(
+    packed_weights: &[u8],
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    scales: &[f32],
+    output: &mut [f32],
+) -> Result<(), Ternary5Error> {
+    ternary5_matvec_f32_validated_with(
+        packed_weights,
+        rows,
+        columns,
+        activations,
+        scales,
+        output,
+        ternary5_row_dot_scalar,
+    )
+}
+
+/// Ruta SIMD experimental para medir frente al camino packed escalar.
+///
+/// No debe seleccionarse para inferencia de producción hasta demostrar una
+/// mejora repetible en hardware físico; actualmente el benchmark CI muestra
+/// una ligera regresión frente al kernel packed escalar.
+pub fn ternary5_matvec_f32_simd_experimental(
+    packed_weights: &[u8],
+    rows: usize,
+    columns: usize,
+    activations: &[f32],
+    scales: &[f32],
+    output: &mut [f32],
+) -> Result<(), Ternary5Error> {
+    ternary5_matvec_f32_validated_with(
+        packed_weights,
+        rows,
+        columns,
+        activations,
+        scales,
+        output,
+        ternary5_row_dot_simd_experimental,
+    )
 }
 
 #[cfg(test)]
@@ -251,6 +399,106 @@ mod tests {
                 for (actual_value, expected_value) in actual.iter().zip(&expected) {
                     assert!((actual_value - expected_value).abs() < 1.0e-5);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn ternary_matvec_matches_scalar_reference_for_long_rows_and_simd_tails() {
+        for rows in [1_usize, 3, 7] {
+            for columns in [7_usize, 8, 39, 40, 41, 127, 255, 256, 257, 513] {
+                let total = rows * columns;
+                let weights: Vec<i8> = (0..total)
+                    .map(|index| match (index * 17 + index / 7) % 3 {
+                        0 => -1,
+                        1 => 0,
+                        _ => 1,
+                    })
+                    .collect();
+                let mut packed = vec![0_u8; ternary5_encoded_len(total).expect("packed length")];
+                encode_ternary5(&weights, &mut packed).expect("encode");
+                let activations: Vec<f32> = (0..columns)
+                    .map(|index| (index as f32 % 29.0) * 0.0625 - 0.75)
+                    .collect();
+                let scales: Vec<f32> = (0..rows).map(|row| 0.25 + row as f32 * 0.125).collect();
+                let mut actual = vec![0.0_f32; rows];
+
+                ternary5_matvec_f32(&packed, rows, columns, &activations, &scales, &mut actual)
+                    .expect("SIMD packed matvec");
+
+                for row in 0..rows {
+                    let start = row * columns;
+                    let end = start + columns;
+                    let expected_sum = weights[start..end]
+                        .iter()
+                        .zip(&activations)
+                        .fold(0.0_f32, |sum, (&weight, &activation)| {
+                            sum + f32::from(weight) * activation
+                        });
+                    let expected = expected_sum * scales[row];
+                    let tolerance = 1.0e-4 * expected.abs().max(1.0);
+                    assert!(
+                        (actual[row] - expected).abs() <= tolerance,
+                        "rows={rows}, columns={columns}, row={row}, actual={}, expected={expected}",
+                        actual[row]
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn validated_ternary5_view_keeps_scalar_default_and_experimental_simd_equivalent() {
+        let rows = 3_usize;
+        let columns = 257_usize;
+        let total = rows * columns;
+        let logical: Vec<i8> = (0..total)
+            .map(|index| match (index * 19 + index / 11) % 3 {
+                0 => -1,
+                1 => 0,
+                _ => 1,
+            })
+            .collect();
+        let mut packed = vec![0_u8; ternary5_encoded_len(total).expect("packed length")];
+        encode_ternary5(&logical, &mut packed).expect("encode");
+        let scales = [0.5_f32, 0.75, 1.25];
+        let view = ValidatedTernary5Matrix::new(&packed, rows, columns, &scales)
+            .expect("validated matrix");
+        assert_eq!(view.rows(), rows);
+        assert_eq!(view.columns(), columns);
+
+        for seed in 0..4 {
+            let activations: Vec<f32> = (0..columns)
+                .map(|index| ((index * 13 + seed * 7) % 47) as f32 * 0.03125 - 0.5)
+                .collect();
+            let mut actual = [0.0_f32; 3];
+            let mut experimental = [0.0_f32; 3];
+            view.matvec(&activations, &mut actual)
+                .expect("validated scalar matvec");
+            view.matvec_simd_experimental(&activations, &mut experimental)
+                .expect("experimental SIMD matvec");
+
+            for row in 0..rows {
+                let start = row * columns;
+                let end = start + columns;
+                let expected_sum = logical[start..end]
+                    .iter()
+                    .zip(&activations)
+                    .fold(0.0_f32, |sum, (&weight, &activation)| {
+                        sum + f32::from(weight) * activation
+                    });
+                let expected = expected_sum * scales[row];
+                let tolerance = 1.0e-4 * expected.abs().max(1.0);
+                assert!(
+                    (actual[row] - expected).abs() <= tolerance,
+                    "scalar seed={seed}, row={row}, actual={}, expected={expected}",
+                    actual[row]
+                );
+                assert!(
+                    (experimental[row] - expected).abs() <= tolerance,
+                    "SIMD seed={seed}, row={row}, actual={}, expected={expected}",
+                    experimental[row]
+                );
             }
         }
     }

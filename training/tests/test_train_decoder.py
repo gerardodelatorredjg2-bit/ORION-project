@@ -84,6 +84,16 @@ def write_orsq(path: Path, count: int, *, vocab_size: int = 300) -> dict[str, ob
     }
 
 
+def load_checkpoint_tensors(directory: Path) -> dict[str, object]:
+    index = json.loads(
+        (directory / "model.safetensors.index.json").read_text(encoding="utf-8")
+    )
+    tensors: dict[str, object] = {}
+    for shard_name in sorted(set(index["weight_map"].values())):
+        tensors.update(load_file(str(directory / shard_name), device="cpu"))
+    return tensors
+
+
 @unittest.skipIf(torch is None, "PyTorch y Safetensors se prueban en el job CPU dedicado")
 class TrainerTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -246,16 +256,18 @@ class TrainerTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def _train(self) -> dict[str, object]:
-        return train_decoder(
-            run_manifest_path=self.run_path,
-            preflight_report_path=self.preflight_path,
-            sequence_manifest_path=self.sequence_manifest_path,
-            sequence_dir=self.sequence_dir,
-            output_dir=self.output_dir,
-            device_name="cpu",
-            shuffle_buffer=3,
-        )
+    def _train(self, **overrides: object) -> dict[str, object]:
+        options: dict[str, object] = {
+            "run_manifest_path": self.run_path,
+            "preflight_report_path": self.preflight_path,
+            "sequence_manifest_path": self.sequence_manifest_path,
+            "sequence_dir": self.sequence_dir,
+            "output_dir": self.output_dir,
+            "device_name": "cpu",
+            "shuffle_buffer": 3,
+        }
+        options.update(overrides)
+        return train_decoder(**options)
 
     def test_trains_one_step_evaluates_and_writes_safetensors_shards(self) -> None:
         report = self._train()
@@ -339,6 +351,99 @@ class TrainerTests(unittest.TestCase):
         self.output_dir.mkdir()
         with self.assertRaisesRegex(TrainingError, "ya existe"):
             self._train()
+
+
+    def test_same_seed_reproduces_checkpoint_shards_and_restores_backend_settings(self) -> None:
+        algorithms_before = torch.are_deterministic_algorithms_enabled()
+        threads_before = torch.get_num_threads()
+        first = self._train()
+        first_hashes = first["checkpoint"]["shards"]
+        first_losses = (first["train_loss"], first["validation_loss"])
+
+        self.assertTrue(first["determinism"]["torch_deterministic_algorithms"])
+        self.assertTrue(first["determinism"]["cudnn_deterministic"])
+        self.assertFalse(first["determinism"]["cudnn_benchmark"])
+        self.assertFalse(first["determinism"]["cudnn_allow_tf32"])
+        self.assertFalse(first["determinism"]["cuda_matmul_allow_tf32"])
+        self.assertEqual(first["determinism"]["torch_num_threads"], 1)
+        self.assertEqual(first["determinism"]["cublas_workspace_config"], ":4096:8")
+        self.assertEqual(torch.are_deterministic_algorithms_enabled(), algorithms_before)
+        self.assertEqual(torch.get_num_threads(), threads_before)
+
+        self.output_dir = self.root / "checkpoint-repeat"
+        second = self._train()
+        self.assertEqual(first_losses, (second["train_loss"], second["validation_loss"]))
+        first_tensors = load_checkpoint_tensors(self.root / "checkpoint")
+        second_tensors = load_checkpoint_tensors(self.output_dir)
+        self.assertEqual(set(first_tensors), set(second_tensors))
+        for name in sorted(first_tensors):
+            self.assertTrue(
+                torch.equal(first_tensors[name], second_tensors[name]),
+                f"los pesos no son idénticos para {name}",
+            )
+        self.assertEqual(first["optimizer_steps"], second["optimizer_steps"])
+        self.assertEqual(torch.are_deterministic_algorithms_enabled(), algorithms_before)
+        self.assertEqual(torch.get_num_threads(), threads_before)
+
+
+    def test_resume_restores_optimizer_scheduler_rng_and_exact_sampler_position(self) -> None:
+        # Two optimizer steps per epoch: pause after the first, then resume.
+        self.train_info = write_orsq(self.sequence_dir / "train.orsq", 8)
+        preflight = json.loads(self.preflight_path.read_text(encoding="utf-8"))
+        preflight["checked_splits"]["train"]["records"] = 8
+        self.preflight_path.write_text(
+            json.dumps(preflight, ensure_ascii=False, sort_keys=True, indent=2),
+            encoding="utf-8",
+        )
+        self.sequence_manifest["splits"]["train"].update(
+            {
+                **self.train_info,
+                "records": 8,
+                "source_file": "train.jsonl",
+                "source_sha256": "e" * 64,
+                "source_records": 8,
+            }
+        )
+        self.sequence_manifest_path.write_text(
+            json.dumps(self.sequence_manifest, ensure_ascii=False, sort_keys=True, indent=2),
+            encoding="utf-8",
+        )
+
+        resume_path = self.root / "orion-resume-state.pt"
+        paused = self._train(resume_state_path=resume_path, max_steps=1)
+        self.assertEqual(paused["status"], "paused")
+        self.assertEqual(paused["optimizer_steps"], 1)
+        self.assertTrue(resume_path.is_file())
+
+        # Tampered inputs are rejected before the checkpoint can be resumed.
+        train_path = self.sequence_dir / "train.orsq"
+        original_train_bytes = train_path.read_bytes()
+        with train_path.open("ab") as handle:
+            handle.write(b"tamper")
+        self.output_dir = self.root / "must-not-exist"
+        with self.assertRaisesRegex(TrainingError, "tamaño de train.orsq cambió"):
+            self._train(resume_state_path=resume_path)
+        self.assertFalse(self.output_dir.exists())
+        train_path.write_bytes(original_train_bytes)
+
+        self.output_dir = self.root / "resumed-checkpoint"
+        resumed = self._train(resume_state_path=resume_path)
+        self.assertEqual(resumed["status"], "completed")
+        self.assertEqual(resumed["optimizer_steps"], 2)
+        self.assertEqual(resumed["resume_count"], 1)
+
+        self.output_dir = self.root / "uninterrupted-checkpoint"
+        uninterrupted = self._train()
+        self.assertEqual(resumed["train_loss"], uninterrupted["train_loss"])
+        self.assertEqual(resumed["validation_loss"], uninterrupted["validation_loss"])
+        resumed_tensors = load_checkpoint_tensors(self.output_dir)
+        uninterrupted_tensors = load_checkpoint_tensors(self.root / "uninterrupted-checkpoint")
+        self.assertEqual(set(resumed_tensors), set(uninterrupted_tensors))
+        for name in sorted(resumed_tensors):
+            self.assertTrue(
+                torch.equal(resumed_tensors[name], uninterrupted_tensors[name]),
+                f"la reanudación cambió los pesos de {name}",
+            )
 
 
 if __name__ == "__main__":
