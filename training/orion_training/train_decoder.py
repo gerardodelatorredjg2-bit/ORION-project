@@ -410,6 +410,30 @@ def _autocast_context(torch: Any, *, device: Any, precision: str) -> Any:
     return torch.autocast(device_type=device.type, dtype=dtype)
 
 
+def _clip_grad_norm_deterministic(
+    parameters: Any,
+    *,
+    torch: Any,
+    max_norm: float,
+) -> Any:
+    """Clip gradients with a stable, parameter-ordered reduction."""
+    gradients = []
+    parameter_norms = []
+    for parameter in parameters:
+        if parameter.grad is None:
+            continue
+        gradient = parameter.grad
+        gradients.append(gradient)
+        parameter_norms.append(torch.linalg.vector_norm(gradient.detach().float(), ord=2))
+    if not parameter_norms:
+        raise TrainingError("no hay gradientes para aplicar clipping")
+    total_norm = torch.linalg.vector_norm(torch.stack(parameter_norms), ord=2)
+    clip_coefficient = (max_norm / (total_norm + 1e-6)).clamp(max=1.0)
+    for gradient in gradients:
+        gradient.mul_(clip_coefficient.to(device=gradient.device, dtype=gradient.dtype))
+    return total_norm
+
+
 def _optimizer_update(
     *,
     model: Any,
@@ -450,7 +474,11 @@ def _optimizer_update(
         loss_sum_value += float(loss_sum.detach().item())
 
     scaler.unscale_(optimizer)
-    grad_norm = torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+    grad_norm = _clip_grad_norm_deterministic(
+        model.parameters(),
+        torch=torch,
+        max_norm=1.0,
+    )
     if not bool(torch.isfinite(grad_norm).item()):
         raise TrainingError("la norma de gradiente no es finita")
     scaler.step(optimizer)
