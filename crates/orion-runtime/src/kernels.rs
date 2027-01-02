@@ -21,6 +21,100 @@ use orx_format::codec::{decode_ternary5_group, ternary5_encoded_len, Ternary5Err
 ///
 /// La matriz nunca se expande a i8 o f32 y esta función no reserva memoria.
 /// Los buffers y las escalas pertenecen al llamador.
+/// Vista inmutable de una matriz TERNARY5 cuyo contenido y padding ya se validaron.
+///
+/// La vista conserva los bytes packed originales; no reserva ni expande los
+/// pesos. Construirla cuesta un recorrido completo del tensor, pero después
+/// puede reutilizarse para cada token sin volver a validar todos los códigos.
+#[derive(Debug, Clone, Copy)]
+pub struct ValidatedTernary5Matrix<'a> {
+    packed_weights: &'a [u8],
+    rows: usize,
+    columns: usize,
+    row_scales: &'a [f32],
+}
+
+impl<'a> ValidatedTernary5Matrix<'a> {
+    /// Valida formas, escalas, códigos reservados y padding final una sola vez.
+    pub fn new(
+        packed_weights: &'a [u8],
+        rows: usize,
+        columns: usize,
+        row_scales: &'a [f32],
+    ) -> Result<Self, Ternary5Error> {
+        if rows == 0 || columns == 0 || row_scales.len() != rows {
+            return Err(Ternary5Error::InvalidLength);
+        }
+        if row_scales.iter().any(|scale| !scale.is_finite()) {
+            return Err(Ternary5Error::InvalidValue);
+        }
+
+        let total_weights = rows
+            .checked_mul(columns)
+            .ok_or(Ternary5Error::InvalidLength)?;
+        let expected_bytes =
+            ternary5_encoded_len(total_weights).ok_or(Ternary5Error::InvalidLength)?;
+        if packed_weights.len() != expected_bytes {
+            return Err(Ternary5Error::InvalidLength);
+        }
+
+        // Valida una sola vez el padding final del tensor, no los límites de fila.
+        let trailing_weights = total_weights % 5;
+        if trailing_weights != 0 {
+            let last_code = *packed_weights.last().ok_or(Ternary5Error::InvalidLength)?;
+            let decoded = decode_ternary5_group(last_code)?;
+            if decoded[trailing_weights..]
+                .iter()
+                .any(|weight| *weight != 0)
+            {
+                return Err(Ternary5Error::InvalidPadding);
+            }
+        }
+
+        // Valida todos los códigos antes de exponer la vista reutilizable.
+        for &packed_code in packed_weights {
+            decode_ternary5_group(packed_code)?;
+        }
+
+        Ok(Self {
+            packed_weights,
+            rows,
+            columns,
+            row_scales,
+        })
+    }
+
+    /// Ejecuta una proyección usando la matriz validada y el backend SIMD disponible.
+    pub fn matvec(
+        &self,
+        activations: &[f32],
+        output: &mut [f32],
+    ) -> Result<(), Ternary5Error> {
+        ternary5_matvec_f32_validated(
+            self.packed_weights,
+            self.rows,
+            self.columns,
+            activations,
+            self.row_scales,
+            output,
+        )
+    }
+
+    /// Número de filas de salida.
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
+    /// Número de columnas de entrada.
+    pub fn columns(&self) -> usize {
+        self.columns
+    }
+}
+
+/// Multiplica una matriz TERNARY5 por un vector F32 validando primero el tensor.
+///
+/// Para reutilizar el mismo peso en muchas iteraciones, construye una
+/// [ValidatedTernary5Matrix] y llama repetidamente a `matvec`.
 pub fn ternary5_matvec_f32(
     packed_weights: &[u8],
     rows: usize,
@@ -29,41 +123,11 @@ pub fn ternary5_matvec_f32(
     scales: &[f32],
     output: &mut [f32],
 ) -> Result<(), Ternary5Error> {
-    if rows == 0 || columns == 0 {
+    if activations.len() != columns || output.len() != rows {
         return Err(Ternary5Error::InvalidLength);
     }
-    if activations.len() != columns || scales.len() != rows || output.len() != rows {
-        return Err(Ternary5Error::InvalidLength);
-    }
-
-    let total_weights = rows
-        .checked_mul(columns)
-        .ok_or(Ternary5Error::InvalidLength)?;
-    let expected_bytes = ternary5_encoded_len(total_weights).ok_or(Ternary5Error::InvalidLength)?;
-    if packed_weights.len() != expected_bytes {
-        return Err(Ternary5Error::InvalidLength);
-    }
-
-    // Valida una sola vez el padding final del tensor, no los límites de fila.
-    let trailing_weights = total_weights % 5;
-    if trailing_weights != 0 {
-        let last_code = *packed_weights.last().ok_or(Ternary5Error::InvalidLength)?;
-        let decoded = decode_ternary5_group(last_code)?;
-        if decoded[trailing_weights..]
-            .iter()
-            .any(|weight| *weight != 0)
-        {
-            return Err(Ternary5Error::InvalidPadding);
-        }
-    }
-
-    // Valida todos los códigos antes de escribir la primera fila. Así un
-    // código reservado tardío no deja el vector de salida a medio actualizar.
-    for &packed_code in packed_weights {
-        decode_ternary5_group(packed_code)?;
-    }
-
-    ternary5_matvec_f32_validated(packed_weights, rows, columns, activations, scales, output)
+    ValidatedTernary5Matrix::new(packed_weights, rows, columns, scales)?
+        .matvec(activations, output)
 }
 
 const TERNARY5_SIMD_TILE_WEIGHTS: usize = 256;
